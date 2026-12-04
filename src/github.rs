@@ -8,6 +8,7 @@ use serde::Deserialize;
 use serde::de::{self, Deserializer, Visitor};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::fmt;
+use tracing::warn;
 
 /// Find all changes in a repo more cleverly than `git rev-parse begin..end` using the GitHub v4 GraphQL API.
 ///
@@ -34,11 +35,15 @@ pub async fn changes(auth: &Option<Auth>, repo: &Repo, baseref: FromTagBuf, head
 
   let github_info = match repo.github_info(auth) {
     Ok(github_info) => github_info,
-    Err(_) => return Ok(Changes { groups: all_prs, commits: all_commits })
+    Err(e) => {
+      warn!("Not using the GitHub API, commits are not grouped by pull request: {:#}", e);
+      return Ok(Changes { groups: all_prs, commits: all_commits });
+    }
   };
+  let octo = client(&github_info)?;
 
   while let Some(span) = queue.pop_front() {
-    let commit_list = commits_from_v4_api(&github_info, &span).await?;
+    let commit_list = commits_from_v4_api(&octo, &github_info, &span).await?;
     let commit_list: Vec<_> = commit_list
       .into_iter()
       .filter_map(|commit| {
@@ -89,13 +94,20 @@ pub fn line_commits_head(repo: &Repo, base: FromTag) -> Result<Vec<CommitInfoBuf
   repo.commits_to_head(base, false)?.map(|i| i?.buffer()).collect::<Result<_>>()
 }
 
-async fn commits_from_v4_api(github_info: &GithubInfo, span: &Span) -> Result<Vec<ApiCommit>> {
-  let query = r#"query associatedPRs($since:GitTimestamp!, $sha:String!, $repo:String!, $owner:String!){
+fn client(github_info: &GithubInfo) -> Result<Octocrab> {
+  let octo = Octocrab::builder();
+  let octo = match github_info.token() {
+    Some(token) => octo.personal_token(token.clone()),
+    None => octo
+  };
+  Ok(octo.build()?)
+}
+
+const HISTORY_QUERY: &str = r#"query associatedPRs($since:GitTimestamp!, $sha:String!, $repo:String!, $owner:String!, $after:String){
   repository(name:$repo, owner:$owner){
     commit:object(expression: $sha){
       ... on Commit {
-        oid
-        history(first:100, since:$since) {
+        history(first:100, since:$since, after:$after) {
           pageInfo {
             hasNextPage
             endCursor
@@ -130,23 +142,29 @@ fragment commitResult on Commit {
     }
 }"#;
 
-  let variables = format!(
-    r#"{{ "sha": "{}", "since": "{}", "owner": "{}", "repo": "{}" }}"#,
-    span.end(),
-    span.since(),
-    github_info.owner_name(),
-    github_info.repo_name()
-  );
+/// All commits of `span` with their pull requests, following the history pages.
+async fn commits_from_v4_api(octo: &Octocrab, github_info: &GithubInfo, span: &Span) -> Result<Vec<ApiCommit>> {
+  let mut nodes = Vec::new();
+  let mut after: Option<String> = None;
+  loop {
+    let variables = serde_json::json!({
+      "sha": span.end().to_string(),
+      "since": span.since().to_string(),
+      "owner": github_info.owner_name(),
+      "repo": github_info.repo_name(),
+      "after": after
+    });
+    let full_query = serde_json::json!({"query": HISTORY_QUERY, "variables": variables});
+    let response: ChangesResponse = octo.post("/graphql", Some(&full_query)).await?;
+    let history = response.into_history()?;
+    nodes.extend(history.nodes);
+    match history.page_info {
+      PageInfo { has_next_page: true, end_cursor: Some(cursor) } => after = Some(cursor),
+      _ => break
+    }
+  }
 
-  let octo = Octocrab::builder();
-  let token = github_info.token().clone();
-  let octo = if let Some(token) = token { octo.personal_token(token) } else { octo };
-  let octo = octo.build()?;
-  let full_query = serde_json::json!({"query": &query, "variables": &variables});
-  let changes: ChangesResponse = octo.post("/graphql", Some(&full_query)).await?;
-
-  let changes = changes.data.repository.commit.history.nodes;
-  let mut changes: HashMap<String, ApiCommit> = changes.into_iter().map(|c| (c.oid().to_string(), c)).collect();
+  let mut changes: HashMap<String, ApiCommit> = nodes.into_iter().map(|c| (c.oid().to_string(), c)).collect();
 
   // Remove anything reachable by span.begin()
   let mut remqueue = VecDeque::new();
@@ -173,19 +191,42 @@ impl Changes {
   pub fn into_groups(self) -> HashMap<u32, FullPr> { self.groups }
 }
 
+/// A GraphQL response: `data` can be partial or missing when there are `errors`.
 #[derive(Deserialize)]
 struct ChangesResponse {
-  data: Data
+  data: Option<Data>,
+  #[serde(default)]
+  errors: Vec<GraphqlError>
+}
+
+impl ChangesResponse {
+  fn into_history(self) -> Result<History> {
+    if !self.errors.is_empty() {
+      let messages: Vec<_> = self.errors.into_iter().map(|e| e.message).collect();
+      bail!("GitHub API error: {}", messages.join("; "));
+    }
+    self
+      .data
+      .and_then(|d| d.repository)
+      .and_then(|r| r.commit)
+      .map(|c| c.history)
+      .ok_or_else(|| bad!("GitHub API returned no commit history."))
+  }
+}
+
+#[derive(Deserialize)]
+struct GraphqlError {
+  message: String
 }
 
 #[derive(Deserialize)]
 struct Data {
-  repository: RawRepository
+  repository: Option<RawRepository>
 }
 
 #[derive(Deserialize)]
 struct RawRepository {
-  commit: TopCommit
+  commit: Option<TopCommit>
 }
 
 #[derive(Deserialize)]
@@ -195,7 +236,17 @@ struct TopCommit {
 
 #[derive(Deserialize)]
 struct History {
+  #[serde(rename = "pageInfo")]
+  page_info: PageInfo,
   nodes: Vec<ApiCommit>
+}
+
+#[derive(Deserialize)]
+struct PageInfo {
+  #[serde(rename = "hasNextPage")]
+  has_next_page: bool,
+  #[serde(rename = "endCursor")]
+  end_cursor: Option<String>
 }
 
 #[derive(Deserialize)]
@@ -293,4 +344,38 @@ fn deserialize_datetime<'de, D: Deserializer<'de>>(desr: D) -> std::result::Resu
   }
 
   desr.deserialize_any(DateTimeVisitor)
+}
+
+#[cfg(test)]
+mod test {
+  use super::ChangesResponse;
+
+  fn parse(json: &str) -> ChangesResponse { serde_json::from_str(json).unwrap() }
+
+  #[test]
+  fn history_page() {
+    let history = parse(
+      r#"{"data":{"repository":{"commit":{"history":{
+        "pageInfo":{"hasNextPage":true,"endCursor":"abc"},
+        "nodes":[{"oid":"1234","associatedPullRequests":{"edges":[{"node":{"number":7,"title":"t","state":"MERGED",
+          "headRefName":"feat","baseRefOid":"5678","closedAt":"2026-01-02T03:04:05Z"}}]},
+          "parents":{"edges":[{"node":{"oid":"5678"}}]}}]}}}}}"#
+    )
+    .into_history()
+    .unwrap();
+    assert!(history.page_info.has_next_page);
+    assert_eq!(history.page_info.end_cursor.as_deref(), Some("abc"));
+    assert_eq!(history.nodes.len(), 1);
+  }
+
+  #[test]
+  fn errors_are_reported() {
+    let err = parse(r#"{"data":null,"errors":[{"message":"Bad credentials"}]}"#).into_history().err().unwrap();
+    assert!(err.to_string().contains("Bad credentials"), "{}", err);
+  }
+
+  #[test]
+  fn missing_commit_is_an_error() {
+    assert!(parse(r#"{"data":{"repository":{"commit":null}}}"#).into_history().is_err());
+  }
 }
