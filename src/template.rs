@@ -1,10 +1,8 @@
 //! Template and changelog management for Versio.
 
-use crate::bail;
 use crate::errors::Result;
 use crate::mono::{Changelog, ChangelogEntry};
 use crate::output::ProjLine;
-use chrono::prelude::Utc;
 use liquid::ParserBuilder;
 use path_slash::PathBufExt;
 use std::path::{Path, PathBuf};
@@ -30,7 +28,7 @@ pub fn construct_changelog_html(
   cl: &Changelog, proj: ProjLine, new_vers: &str, old_content: String, tmpl: String
 ) -> Result<String> {
   let tmpl = ParserBuilder::with_stdlib().build()?.parse(&tmpl)?;
-  let nowymd = Utc::now().format("%Y-%m-%d").to_string();
+  let nowymd = jiff::Timestamp::now().strftime("%Y-%m-%d").to_string();
 
   let pr_count = cl
     .entries()
@@ -64,11 +62,7 @@ pub fn construct_changelog_html(
         }
 
         let pr_name = if pr.number() == 0 {
-          if pr_count == 1 {
-            "Commits".to_string()
-          } else {
-            "Other commits".to_string()
-          }
+          if pr_count == 1 { "Commits".to_string() } else { "Other commits".to_string() }
         } else {
           format!("PR {}", pr.number())
         };

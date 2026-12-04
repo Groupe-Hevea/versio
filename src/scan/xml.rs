@@ -1,12 +1,11 @@
 //! Utilities to find a mark in a XML file.
 
-use crate::bail;
 use crate::errors::Result;
 use crate::mark::Mark;
+use crate::scan::Scanner;
 #[cfg(test)]
 use crate::scan::parts::ToPart;
-use crate::scan::parts::{is_match_str, IntoPartVec, Part};
-use crate::scan::Scanner;
+use crate::scan::parts::{IntoPartVec, Part, is_match_str};
 use xmlparser::{ElementEnd, Token, Tokenizer};
 
 pub struct XmlScanner {
@@ -55,10 +54,8 @@ fn scan_xml<P: IntoPartVec>(data: &str, loc: P) -> Result<Mark> {
           bail!("Couldn't find version in XML: still expecting {:?}", parts);
         }
       }
-      Token::Text { text } => {
-        if on_target {
-          return Ok(Mark::new(text.as_str().into(), text.start()));
-        }
+      Token::Text { text } if on_target => {
+        return Ok(Mark::new(text.as_str().into(), text.start()));
       }
       _ => ()
     }

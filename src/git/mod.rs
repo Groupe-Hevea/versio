@@ -1,0 +1,656 @@
+//! Interactions with git.
+//!
+//! Reading the repository (history, trees, tags, configuration, status) and fetching go through gitoxide. What it
+//! can't do yet goes through the `git` command: committing and tagging (so the user's signing setup applies),
+//! fast-forwarding the working tree, and pushing, which happens once, atomically, at the end of a release.
+
+mod cli;
+mod github_url;
+mod types;
+
+pub use types::{Auth, CommitInfoBuf, FromTag, FromTagBuf, FullPr, GithubInfo, Span};
+
+use crate::config::{CONFIG_FILENAME, CommitConfig};
+use crate::errors::{Context as _, Result};
+use crate::vcs::{VcsLevel, VcsState};
+use cli::{Git, Identity};
+use gix::ObjectId;
+use gix::bstr::ByteSlice as _;
+use gix::remote::Direction;
+use jiff::Timestamp;
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
+use tracing::{info, trace, warn};
+use types::{epoch, extract_kind, git_time};
+
+pub struct Repo {
+  vcs: GitVcsLevel,
+  ignore_current: bool,
+  commit_config: CommitConfig,
+  /// Whether the working tree was clean: computed once, as it's costly on big repositories.
+  clean: RefCell<Option<std::result::Result<(), String>>>,
+  /// All tags, with the commit they point at.
+  tags: RefCell<Option<Vec<(String, ObjectId)>>>,
+  /// At the remote levels: whether all tags were fetched yet.
+  fetched_tags: RefCell<bool>,
+  /// At the remote levels: remote refs already fetched, with where they pointed.
+  fetches: RefCell<HashMap<String, ObjectId>>,
+  /// What a release changed locally, to push in one go.
+  pending: RefCell<Pending>
+}
+
+#[derive(Default)]
+struct Pending {
+  branch: bool,
+  /// Tags we created or moved, with where they pointed before (if they existed).
+  tags: Vec<(String, Option<ObjectId>)>
+}
+
+enum GitVcsLevel {
+  None { root: PathBuf },
+  Local { repo: gix::Repository, root: PathBuf, branch_name: Option<String> },
+  Remote { repo: gix::Repository, root: PathBuf, branch_name: Option<String>, remote_name: String, smart: bool }
+}
+
+impl Repo {
+  // All member methods of `Repo` should do the "best thing" for the current VCS level. For example,
+  // `commits_to_head` will: if None, return an empty list; if Local, return all commits found from the given
+  // spec to HEAD; if Remote or Smart, first fetch the spec from the remote (fast-forwarding the current directory
+  // if on the current branch), then return everything from the fetched commit to HEAD.
+  //
+  // If a method deals with git OIDs in either in their argument or return, then that method will return an
+  // `Err` if the VCS level is None: OIDs are an opaque artifact of git, and you really need some sort of
+  // repository to do anything with them. On the other hand, methods that only deal with refspecs or other
+  // symbolic references such as `commits_to_head` or `tag_names` must work at any VCS level.
+
+  pub fn commit_config(&self) -> &CommitConfig { &self.commit_config }
+
+  /// Return the vcs level that this repository can support.
+  pub fn detect<P: AsRef<Path>>(path: P) -> Result<VcsLevel> {
+    let Ok(repo) = open_repo(path.as_ref()) else { return Ok(VcsLevel::None) };
+    let Ok(branch_name) = find_branch_name(&repo) else { return Ok(VcsLevel::None) };
+    trace!("Detected branch name: {:?}.", branch_name);
+
+    match find_remote_name(&repo, &branch_name) {
+      Ok(remote_name) => {
+        trace!("Detected remote name: \"{}\".", remote_name);
+        if find_github_info(&repo, &remote_name, &None).is_ok() { Ok(VcsLevel::Smart) } else { Ok(VcsLevel::Remote) }
+      }
+      Err(e) => {
+        trace!("No remote name: {:?}.", e);
+        Ok(VcsLevel::Local)
+      }
+    }
+  }
+
+  pub fn find_working_dir<P: AsRef<Path>>(path: P, vcs: VcsLevel, allow_cwd: bool) -> Result<PathBuf> {
+    if vcs == VcsLevel::None {
+      return match find_root_blind(path.as_ref()) {
+        Ok(path) => Ok(path),
+        Err(_) if allow_cwd => Ok(path.as_ref().to_path_buf()),
+        Err(e) => Err(e)
+      };
+    }
+
+    workdir_of(&open_repo(path.as_ref())?)
+  }
+
+  pub fn open<P: AsRef<Path>>(path: P, vcs: VcsState, commit_config: CommitConfig) -> Result<Repo> {
+    let level = match vcs.level() {
+      VcsLevel::None => GitVcsLevel::None { root: find_root_blind(path.as_ref())? },
+      level => {
+        let repo = open_repo(path.as_ref())?;
+        let root = workdir_of(&repo)?;
+        let branch_name = find_branch_name(&repo)?;
+        if level.is_local() {
+          GitVcsLevel::Local { repo, root, branch_name }
+        } else {
+          let remote_name = find_remote_name(&repo, &branch_name)?;
+          let smart = *level == VcsLevel::Smart;
+          GitVcsLevel::Remote { repo, root, branch_name, remote_name, smart }
+        }
+      }
+    };
+
+    Ok(Repo {
+      vcs: level,
+      ignore_current: vcs.ignore_current(),
+      commit_config,
+      clean: RefCell::new(None),
+      tags: RefCell::new(None),
+      fetched_tags: RefCell::new(false),
+      fetches: RefCell::new(HashMap::new()),
+      pending: RefCell::new(Pending::default())
+    })
+  }
+
+  pub fn working_dir(&self) -> Result<&Path> {
+    match &self.vcs {
+      GitVcsLevel::None { root } | GitVcsLevel::Local { root, .. } | GitVcsLevel::Remote { root, .. } => Ok(root)
+    }
+  }
+
+  /// The commit or object id that `spec` resolves to.
+  pub fn revparse_oid(&self, spec: FromTag) -> Result<String> {
+    let repo = self.repo()?;
+    if !self.ignore_current {
+      self.verify_current().context("Can't complete revparse.")?;
+    }
+    Ok(rev_parse(repo, spec.tag())?.to_string())
+  }
+
+  pub fn slice(&self, refspec: FromTagBuf) -> Slice<'_> { Slice { repo: self, refspec } }
+
+  /// Names of the tags matching the fnmatch-style `pattern` (where `*` also matches `/`), sorted.
+  pub fn tag_names(&self, pattern: Option<&str>) -> Result<Vec<String>> {
+    Ok(self.tags_matching(pattern)?.into_iter().map(|(name, _)| name).collect())
+  }
+
+  /// The tags matching `pattern` (see `tag_names`), each with the commit it points at.
+  pub fn tags_matching(&self, pattern: Option<&str>) -> Result<Vec<(String, ObjectId)>> {
+    let repo = match &self.vcs {
+      GitVcsLevel::None { .. } => return Ok(Vec::new()),
+      GitVcsLevel::Local { repo, .. } => repo,
+      GitVcsLevel::Remote { repo, remote_name, .. } => {
+        if !*self.fetched_tags.borrow() {
+          fetch(repo, remote_name, &["+refs/tags/*:refs/tags/*"]).context("Can't fetch all tags")?;
+          *self.fetched_tags.borrow_mut() = true;
+          self.tags.borrow_mut().take();
+        }
+        repo
+      }
+    };
+
+    let pattern = pattern.map(glob::Pattern::new).transpose()?;
+    let mut cache = self.tags.borrow_mut();
+    let all = match cache.as_ref() {
+      Some(all) => all,
+      None => cache.insert(list_tags(repo)?)
+    };
+    Ok(all.iter().filter(|(name, _)| pattern.as_ref().is_none_or(|p| p.matches(name))).cloned().collect())
+  }
+
+  pub fn github_info(&self, auth: &Option<Auth>) -> Result<GithubInfo> {
+    match &self.vcs {
+      GitVcsLevel::Remote { repo, remote_name, smart: true, .. } => find_github_info(repo, remote_name, auth),
+      _ => bail!("No github info at current level")
+    }
+  }
+
+  /// Return all commits as in `git rev-list from..to_oid`, along with the earliest time in that range.
+  ///
+  /// `from` may be any legal target of `rev-parse`.
+  pub fn commits_between_buf(
+    &self, from: FromTag, to_oid: ObjectId
+  ) -> Result<Option<(Vec<CommitInfoBuf>, Timestamp)>> {
+    let mut earliest: Option<Timestamp> = None;
+    let mut datas = Vec::new();
+    for commit in self.commits_between(from, to_oid, false)? {
+      let commit = commit?;
+      earliest = Some(earliest.map_or(commit.time(), |e| e.min(commit.time())));
+      datas.push(commit.buffer()?);
+    }
+    Ok(earliest.map(|e| (datas, e)))
+  }
+
+  /// Return all commits as in `git rev-list from..to_oid` (or `from^..to_oid` if `incl_from`), children first.
+  ///
+  /// `from` may be any legal target of `rev-parse`.
+  pub fn commits_between(
+    &self, from: FromTag, to_oid: ObjectId, incl_from: bool
+  ) -> Result<impl Iterator<Item = Result<CommitInfo<'_>>> + '_ + use<'_>> {
+    let repo = self.repo()?;
+    let hidden = hidden_from(repo, &from, incl_from)?;
+    let walk = repo.rev_walk([to_oid]).sorting(gix::revision::walk::Sorting::TopoOrder).with_hidden(hidden).all()?;
+    Ok(walk.map(move |info| CommitInfo::new(repo, info?.id)))
+  }
+
+  /// Return all commits as in `git rev-list from..HEAD`.
+  pub fn commits_to_head<'r>(
+    &'r self, from: FromTag, incl_from: bool
+  ) -> Result<Box<dyn Iterator<Item = Result<CommitInfo<'r>>> + 'r>> {
+    if let GitVcsLevel::None { .. } = self.vcs {
+      return Ok(Box::new(std::iter::empty()));
+    }
+    let head = self.get_oid_head()?;
+    Ok(Box::new(self.commits_between(from, head, incl_from)?))
+  }
+
+  pub fn get_oid_head(&self) -> Result<ObjectId> {
+    match self.branch_name()? {
+      Some(branch_name) => self.get_oid(branch_name),
+      None => self.get_oid("HEAD")
+    }
+  }
+
+  /// The commit that `spec` points at. At the remote levels, branches are fetched first, and the current branch
+  /// is fast-forwarded to its remote counterpart.
+  pub fn get_oid(&self, spec: &str) -> Result<ObjectId> {
+    match &self.vcs {
+      GitVcsLevel::None { .. } => bail!("Can't get OID at `none`."),
+      GitVcsLevel::Local { repo, .. } => {
+        if !self.ignore_current {
+          self.verify_current().context("Can't complete get.")?;
+        }
+        peel_to_commit_id(repo, spec)
+      }
+      GitVcsLevel::Remote { repo, .. } if spec == "HEAD" => {
+        if !self.ignore_current {
+          self.verify_current().context("Can't complete HEAD get.")?;
+        }
+        peel_to_commit_id(repo, spec)
+      }
+      GitVcsLevel::Remote { repo, root, branch_name, remote_name, .. } => {
+        if let Some(oid) = self.fetches.borrow().get(spec) {
+          return Ok(*oid);
+        }
+        self.verify_current().context("Can't start fetch.")?;
+
+        let tracking = format!("refs/remotes/{}/{}", remote_name, spec);
+        fetch(repo, remote_name, &[&format!("+refs/heads/{}:{}", spec, tracking)])?;
+        let oid = peel_to_commit_id(repo, &tracking)?;
+
+        if branch_name.as_deref() == Some(spec) {
+          info!("Fast-forwarding \"{}\" to {}.", spec, oid);
+          Git::new(root).merge_ff_only(&oid.to_string())?;
+        }
+        self.fetches.borrow_mut().insert(spec.to_string(), oid);
+        Ok(oid)
+      }
+    }
+  }
+
+  pub fn annotation_of(&self, tag: &str) -> Option<String> {
+    let repo = self.repo().ok()?;
+    let reference = repo.try_find_reference(format!("refs/tags/{}", tag).as_str()).ok()??;
+    let tag = reference.id().object().ok()?.try_into_tag().ok()?;
+    let message = tag.decode().ok()?.message.to_str_lossy().into_owned();
+    Some(message)
+  }
+
+  /// Commit the release: changes to tracked files, plus the `written` files (which may be new, like changelogs).
+  ///
+  /// Returns whether anything was committed.
+  pub fn commit(&self, written: &[&Path]) -> Result<bool> {
+    let (GitVcsLevel::Local { root, .. } | GitVcsLevel::Remote { root, .. }) = &self.vcs else { return Ok(false) };
+    let committed = Git::new(root).commit(self.commit_config.message(), &self.identity(), written)?;
+    if committed {
+      self.pending.borrow_mut().branch = true;
+    }
+    Ok(committed)
+  }
+
+  pub fn update_tag_head(&self, tag: &str) -> Result<()> { self.update_tag(tag, "HEAD") }
+
+  pub fn update_tag_head_anno(&self, tag: &str, msg: &str) -> Result<()> { self.set_tag(tag, "HEAD", Some(msg)) }
+
+  pub fn update_tag(&self, tag: &str, spec: &str) -> Result<()> { self.set_tag(tag, spec, None) }
+
+  fn set_tag(&self, tag: &str, spec: &str, annotation: Option<&str>) -> Result<()> {
+    let (GitVcsLevel::Local { repo, root, .. } | GitVcsLevel::Remote { repo, root, .. }) = &self.vcs else {
+      return Ok(());
+    };
+    let refname = format!("refs/tags/{}", tag);
+    let previous = repo.try_find_reference(refname.as_str())?.map(|r| r.id().detach());
+    Git::new(root).tag(tag, spec, annotation, &self.identity())?;
+    self.tags.borrow_mut().take();
+    self.pending.borrow_mut().tags.push((tag.to_string(), previous));
+    Ok(())
+  }
+
+  /// Publish what the release changed: the branch and all tags, in a single atomic push.
+  ///
+  /// The branch only moves forward. New tags are never forced over existing remote ones; tags that we moved (like
+  /// the `prev_tag`) are leased: they only move if the remote still has them where we last saw them.
+  pub fn publish(&self) -> Result<()> {
+    let GitVcsLevel::Remote { repo, root, branch_name, remote_name, .. } = &self.vcs else { return Ok(()) };
+    let pending = std::mem::take(&mut *self.pending.borrow_mut());
+
+    let mut refspecs = Vec::new();
+    let mut leases = Vec::new();
+    if pending.branch {
+      let branch = branch_name.as_ref().ok_or_else(|| bad!("No branch name for push."))?;
+      refspecs.push(format!("refs/heads/{0}:refs/heads/{0}", branch));
+    }
+
+    // A tag may be set several times in one release: what counts is where it was first, and where it is last.
+    let mut tags: Vec<(String, Option<ObjectId>)> = Vec::new();
+    for (tag, previous) in pending.tags {
+      if !tags.iter().any(|(t, _)| *t == tag) {
+        tags.push((tag, previous));
+      }
+    }
+    for (tag, previous) in tags {
+      let refname = format!("refs/tags/{}", tag);
+      let current = repo.find_reference(refname.as_str())?.id().detach();
+      match previous {
+        Some(previous) if previous == current => continue,
+        Some(previous) => leases.push((refname.clone(), previous.to_string())),
+        None => ()
+      }
+      refspecs.push(format!("{0}:{0}", refname));
+    }
+
+    if refspecs.is_empty() {
+      return Ok(());
+    }
+    info!("Pushing {:?} to {}.", refspecs, remote_name);
+    Git::new(root).push_atomic(remote_name, &refspecs, &leases)
+  }
+
+  pub fn branch_name(&self) -> Result<&Option<String>> {
+    match &self.vcs {
+      GitVcsLevel::None { .. } => err!("No branch name at `none` level."),
+      GitVcsLevel::Local { branch_name, .. } | GitVcsLevel::Remote { branch_name, .. } => Ok(branch_name)
+    }
+  }
+
+  fn identity(&self) -> Identity<'_> {
+    Identity { name: self.commit_config.author(), email: self.commit_config.email() }
+  }
+
+  fn repo(&self) -> Result<&gix::Repository> {
+    match &self.vcs {
+      GitVcsLevel::None { .. } => err!("No repo at `none` level."),
+      GitVcsLevel::Local { repo, .. } | GitVcsLevel::Remote { repo, .. } => Ok(repo)
+    }
+  }
+
+  /// Fails if an operation (merge, rebase...) is in progress, or if the working tree has any change, untracked
+  /// files included.
+  fn verify_current(&self) -> Result<()> {
+    let mut clean = self.clean.borrow_mut();
+    let clean = match clean.as_ref() {
+      Some(clean) => clean,
+      None => clean.insert(check_clean(self.repo()?).map_err(|e| format!("{:#}", e)))
+    };
+    clean.clone().map_err(|e| bad!("{}", e))
+  }
+}
+
+/// A view of the repository at a given commit.
+#[derive(Clone)]
+pub struct Slice<'r> {
+  repo: &'r Repo,
+  refspec: FromTagBuf
+}
+
+impl<'r> Slice<'r> {
+  pub fn slice(&self, refspec: FromTagBuf) -> Slice<'r> { Slice { repo: self.repo, refspec } }
+
+  pub fn has_blob(&self, path: &str) -> Result<bool> { Ok(self.entry(path)?.is_some_and(|e| e.mode().is_blob())) }
+
+  /// The content of the file at `path`.
+  pub fn blob(&self, path: &str) -> Result<Vec<u8>> {
+    let entry = self.entry(path)?.ok_or_else(|| bad!("No file {} at {}.", path, self.refspec.tag()))?;
+    if !entry.mode().is_blob() {
+      bail!("Not a file: {} at {}.", path, self.refspec.tag());
+    }
+    Ok(entry.object()?.detach().data)
+  }
+
+  /// Names of the entries of the directory at `path` (the root if `None`) matching `regex`.
+  pub fn subdirs(&self, path: Option<&String>, regex: &str) -> Result<Vec<String>> {
+    trace!("Finding git subdirs at {:?}", path);
+    let regex = regex::Regex::new(regex)?;
+    let tree = self.tree()?;
+    let tree = match path.map(|p| p.as_str()).filter(|p| !p.is_empty()) {
+      None => tree,
+      Some(path) => {
+        let entry = tree.lookup_entry_by_path(normalize(path))?.ok_or_else(|| bad!("No directory {}.", path))?;
+        entry.object()?.try_into_tree().map_err(|_| bad!("Not a directory: {}", path))?
+      }
+    };
+    let decoded = tree.decode()?;
+    Ok(decoded.entries.iter().map(|e| e.filename.to_str_lossy().into_owned()).filter(|n| regex.is_match(n)).collect())
+  }
+
+  pub fn date(&self) -> Result<Option<Timestamp>> {
+    let repo = self.repo.repo()?;
+    match peel_to_commit_id(repo, self.refspec.tag()) {
+      Ok(oid) => Ok(Some(git_time(repo.find_commit(oid)?.time()?)?)),
+      Err(_) if self.refspec.as_from_tag().else_none() => Ok(None),
+      Err(e) => Err(e)
+    }
+  }
+
+  fn tree(&self) -> Result<gix::Tree<'r>> {
+    let repo = self.repo.repo()?;
+    let oid = peel_to_commit_id(repo, self.refspec.tag())?;
+    Ok(repo.find_commit(oid)?.tree()?)
+  }
+
+  fn entry(&self, path: &str) -> Result<Option<gix::object::tree::Entry<'r>>> {
+    match self.tree() {
+      Ok(tree) => Ok(tree.lookup_entry_by_path(normalize(path))?),
+      Err(e) if self.refspec.as_from_tag().else_none() => {
+        trace!("No tree at {}: {:#}", self.refspec, e);
+        Ok(None)
+      }
+      Err(e) => Err(e)
+    }
+  }
+}
+
+/// A commit found while walking the history; its changed files are only computed on demand.
+pub struct CommitInfo<'a> {
+  repo: &'a gix::Repository,
+  id: ObjectId,
+  summary: String,
+  message: String,
+  time: Timestamp
+}
+
+impl<'a> CommitInfo<'a> {
+  fn new(repo: &'a gix::Repository, id: impl Into<ObjectId>) -> Result<CommitInfo<'a>> {
+    let id = id.into();
+    let commit = repo.find_commit(id)?;
+    let message_ref = commit.message()?;
+    let summary = message_ref.summary().to_str_lossy().into_owned();
+    let message = commit.message_raw()?.to_str_lossy().into_owned();
+    let time = git_time(commit.time()?)?;
+    Ok(CommitInfo { repo, id, summary, message, time })
+  }
+
+  pub fn id(&self) -> String { self.id.to_string() }
+  pub fn summary(&self) -> &str { &self.summary }
+  pub fn message(&self) -> &str { &self.message }
+  pub fn kind(&self) -> String { extract_kind(self.message()) }
+  pub fn time(&self) -> Timestamp { self.time }
+
+  /// The files this commit changed compared to its parent: none for root and merge commits.
+  pub fn files(&self) -> Result<impl Iterator<Item = String> + 'a + use<'a>> {
+    let commit = self.repo.find_commit(self.id)?;
+    let parents: Vec<_> = commit.parent_ids().collect();
+    let changes = match parents.as_slice() {
+      [parent] => {
+        let old = self.repo.find_commit(*parent)?.tree()?;
+        let new = commit.tree()?;
+        let options = gix::diff::Options::default().with_rewrites(None);
+        self.repo.diff_tree_to_tree(&old, &new, options)?
+      }
+      _ => Vec::new()
+    };
+    let mut files: Vec<String> =
+      changes.iter().filter(|c| !c.entry_mode().is_tree()).map(|c| c.location().to_str_lossy().into_owned()).collect();
+    files.dedup();
+    Ok(files.into_iter())
+  }
+
+  pub fn buffer(self) -> Result<CommitInfoBuf> {
+    let files = self.files()?.collect();
+    Ok(CommitInfoBuf::new(self.id(), self.kind(), self.summary, self.message, files, self.time))
+  }
+}
+
+impl FullPr {
+  /// Gather the commits of a pull request from `base` to its head ref; if the ref can't be found, fall back to a
+  /// best guess with no commits.
+  pub fn lookup(
+    repo: &Repo, base: FromTagBuf, headref: String, number: u32, title: String, closed_at: Timestamp,
+    discovery_order: usize
+  ) -> Result<FullPr> {
+    let head = match repo.get_oid(&headref) {
+      Ok(head) => head,
+      Err(e) => {
+        warn!("Couldn't fetch {}: using best-guess instead: {:#}", headref, e);
+        return Ok(FullPr::new(number, title, headref, None, base, epoch(), Vec::new(), closed_at, discovery_order));
+      }
+    };
+
+    let base_time = repo.slice(base.clone()).date()?;
+    let (commits, base_time) = match repo.commits_between_buf(base.as_from_tag(), head)? {
+      Some((commits, earliest)) => (commits, base_time.map_or(earliest, |b| b.min(earliest))),
+      None => (Vec::new(), base_time.unwrap_or_else(epoch))
+    };
+    trace!("lookup from {} to {}: {:?}", base, head, commits.iter().map(|c| c.id()).collect::<Vec<_>>());
+    Ok(FullPr::new(number, title, headref, Some(head), base, base_time, commits, closed_at, discovery_order))
+  }
+}
+
+fn open_repo(path: &Path) -> Result<gix::Repository> {
+  // Canonical, so the working directory we report is absolute, like the paths versio derives from it.
+  let path = path.canonicalize().with_context(|| format!("Can't find {}", path.display()))?;
+  Ok(gix::discover(path)?)
+}
+
+fn workdir_of(repo: &gix::Repository) -> Result<PathBuf> {
+  Ok(repo.workdir().ok_or_else(|| bad!("Repo has no working dir"))?.to_path_buf())
+}
+
+fn find_root_blind(path: &Path) -> Result<PathBuf> {
+  if path.join(CONFIG_FILENAME).exists() {
+    Ok(path.to_path_buf())
+  } else {
+    path.parent().ok_or_else(|| bad!("Not found in path: {}", CONFIG_FILENAME)).and_then(find_root_blind)
+  }
+}
+
+fn find_branch_name(repo: &gix::Repository) -> Result<Option<String>> {
+  match repo.head_name()? {
+    None => Ok(None),
+    Some(name) => match name.as_bstr().to_str_lossy().strip_prefix("refs/heads/") {
+      Some(branch) => Ok(Some(branch.to_string())),
+      None => err!("Current {} is not a branch.", name.as_bstr())
+    }
+  }
+}
+
+fn find_remote_name(repo: &gix::Repository, branch_name: &Option<String>) -> Result<String> {
+  let configured = branch_name
+    .as_deref()
+    .and_then(|branch| repo.branch_remote_name(branch, Direction::Fetch))
+    .and_then(|name| name.as_symbol().map(|s| s.to_string()));
+  if let Some(name) = configured {
+    return Ok(name);
+  }
+
+  let remotes = repo.remote_names();
+  match remotes.len() {
+    0 => err!("No remotes in this repo."),
+    1 => Ok(remotes.iter().next().expect("one remote").to_str_lossy().into_owned()),
+    _ => err!("Too many remotes in this repo, and no remote configured for branch {:?}.", branch_name)
+  }
+}
+
+fn find_github_info(repo: &gix::Repository, remote_name: &str, auth: &Option<Auth>) -> Result<GithubInfo> {
+  let remote = repo.find_remote(remote_name)?;
+  let url = remote.url(Direction::Fetch).ok_or_else(|| bad!("Remote {} has no url.", remote_name))?;
+  let path = url.path.to_str_lossy();
+  let (owner, name) = github_url::owner_repo(url.host(), &path)
+    .ok_or_else(|| bad!("Can't find github in remote url {}", url.to_bstring()))?;
+  let token = auth.as_ref().and_then(|auth| auth.github_token().clone());
+  Ok(GithubInfo::new(owner, name, token))
+}
+
+fn rev_parse(repo: &gix::Repository, spec: &str) -> Result<ObjectId> {
+  Ok(repo.rev_parse_single(spec).with_context(|| format!("Can't find {}", spec))?.detach())
+}
+
+fn peel_to_commit_id(repo: &gix::Repository, spec: &str) -> Result<ObjectId> {
+  let id = repo.rev_parse_single(spec).with_context(|| format!("Can't find {}", spec))?;
+  Ok(id.object()?.peel_to_commit().with_context(|| format!("{} isn't a commit", spec))?.id)
+}
+
+/// The commits to hide from a walk starting at `from`: `from` itself, or its parents if it's included.
+fn hidden_from(repo: &gix::Repository, from: &FromTag, incl_from: bool) -> Result<Vec<ObjectId>> {
+  match peel_to_commit_id(repo, from.tag()) {
+    Ok(oid) if incl_from => Ok(repo.find_commit(oid)?.parent_ids().map(|p| p.detach()).collect()),
+    Ok(oid) => Ok(vec![oid]),
+    Err(_) if from.else_none() => Ok(Vec::new()),
+    Err(e) => Err(e).with_context(|| format!("Can't find commits start {}", from.tag()))
+  }
+}
+
+fn list_tags(repo: &gix::Repository) -> Result<Vec<(String, ObjectId)>> {
+  let platform = repo.references()?;
+  let mut tags = Vec::new();
+  for reference in platform.tags()? {
+    let mut reference = reference.map_err(|e| bad!("Can't read tag: {}", e))?;
+    let name = reference.name().shorten().to_str_lossy().into_owned();
+    match reference.peel_to_commit() {
+      Ok(commit) => tags.push((name, commit.id)),
+      Err(e) => trace!("Ignoring tag {}, which isn't on a commit: {:#}", name, e)
+    }
+  }
+  tags.sort();
+  Ok(tags)
+}
+
+fn check_clean(repo: &gix::Repository) -> Result<()> {
+  if let Some(state) = repo.state() {
+    bail!("Repository is in the middle of an operation: {:?}.", state);
+  }
+  let status = repo.status(gix::progress::Discard)?.untracked_files(gix::status::UntrackedFiles::Files);
+  if let Some(item) = status.into_iter(None)?.next() {
+    bail!("Repository is not current: {} has changed.", item?.location());
+  }
+  Ok(())
+}
+
+/// Fetch `refspecs` from the remote. Credentials come from git's configuration (credential helpers, ssh agent), or
+/// from `GITHUB_USER` / `GITHUB_TOKEN` when both are set.
+fn fetch(repo: &gix::Repository, remote_name: &str, refspecs: &[&str]) -> Result<()> {
+  if let Some(state) = repo.state() {
+    bail!("Can't fetch: repository is in the middle of an operation: {:?}.", state);
+  }
+  info!("Fetching {:?} from {}.", refspecs, remote_name);
+
+  let remote = repo
+    .find_remote(remote_name)?
+    .with_refspecs(refspecs.iter().copied(), Direction::Fetch)?
+    .with_fetch_tags(gix::remote::fetch::Tags::None);
+  let connection = remote.connect(Direction::Fetch)?;
+
+  let interrupt = AtomicBool::new(false);
+  let outcome = match env_credentials() {
+    Some((username, password)) => connection
+      .with_credentials(move |action| match action {
+        gix::credentials::helper::Action::Get(ctx) => Ok(Some(gix::credentials::protocol::Outcome {
+          credentials: gix::sec::identity::Credentials::UsernamePassword {
+            username: username.clone(),
+            password: password.clone(),
+            oauth_refresh_token: None
+          },
+          next: ctx.into()
+        })),
+        _ => Ok(None)
+      })
+      .prepare_fetch(gix::progress::Discard, Default::default())?
+      .receive(gix::progress::Discard, &interrupt)?,
+    None => connection
+      .prepare_fetch(gix::progress::Discard, Default::default())?
+      .receive(gix::progress::Discard, &interrupt)?
+  };
+  trace!("Fetched: {:?}", outcome.status);
+  Ok(())
+}
+
+fn env_credentials() -> Option<(String, String)> {
+  Some((std::env::var("GITHUB_USER").ok()?, std::env::var("GITHUB_TOKEN").ok()?))
+}
+
+/// Paths in git trees always use `/`.
+fn normalize(path: &str) -> String { path.replace('\\', "/") }

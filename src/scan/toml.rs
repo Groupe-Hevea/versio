@@ -2,10 +2,10 @@
 
 use crate::errors::Result;
 use crate::mark::Mark;
+use crate::scan::Scanner;
 #[cfg(test)]
 use crate::scan::parts::ToPart;
 use crate::scan::parts::{IntoPartVec, Part};
-use crate::scan::Scanner;
 use serde::de::{self, DeserializeSeed, Deserializer, IgnoredAny, MapAccess, SeqAccess, Unexpected, Visitor};
 use toml::Spanned;
 
@@ -29,7 +29,7 @@ fn scan_toml<P: IntoPartVec>(data: &str, loc: P) -> Result<Mark> {
   let mut parts = loc.into_part_vec();
   parts.reverse();
 
-  let value = pop(parts).deserialize(toml::Deserializer::new(data))?;
+  let value = pop(parts).deserialize(toml::Deserializer::parse(data)?)?;
   let index = value.span().start;
 
   Ok(Mark::new(value.into_inner(), index + 1))

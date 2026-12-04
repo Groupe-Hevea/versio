@@ -29,7 +29,7 @@ macro_rules! bail {
 
 #[macro_export]
 macro_rules! try_iter {
-  ($arg:expr) => {
+  ($arg:expr_2021) => {
     match $arg {
       Ok(x) => x,
       Err(e) => return $crate::either::IterEither2::A(once(Err(e.into())))
@@ -39,7 +39,7 @@ macro_rules! try_iter {
 
 #[macro_export]
 macro_rules! try_iter3 {
-  ($arg:expr) => {
+  ($arg:expr_2021) => {
     match $arg {
       Ok(x) => x,
       Err(e) => return E3::B(once(Err(e.into())))
@@ -49,7 +49,7 @@ macro_rules! try_iter3 {
 
 #[macro_export]
 macro_rules! assert_ok {
-  ($t:expr, $($er:tt)*) => {
+  ($t:expr_2021, $($er:tt)*) => {
     match ($t).then(|| ()).ok_or_else(|| $crate::bad!($($er)*)) {
       Ok(v) => v,
       Err(e) => return $crate::err!(e)

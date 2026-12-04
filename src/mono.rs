@@ -1,18 +1,17 @@
 //! A monorepo can read and alter the current state of all projects.
 
-use crate::analyze::{analyze, Analysis};
-use crate::bail;
+use crate::analyze::{Analysis, analyze};
 use crate::config::{Config, ConfigFile, Depends, FsConfig, Project, ProjectId, Size};
 use crate::either::{IterEither2 as E2, IterEither3 as E3};
 use crate::errors::Result;
 use crate::git::{Auth, CommitInfoBuf, FromTag, FromTagBuf, FullPr, GithubInfo, Repo};
-use crate::github::{changes, line_commits_head, Changes};
+use crate::github::{Changes, changes, line_commits_head};
 use crate::state::{CommitArgs, CurrentState, OldTags, PrevFiles, PrevTagMessage, StateRead, StateWrite};
 use crate::vcs::VcsState;
-use chrono::{DateTime, FixedOffset};
+use jiff::Timestamp;
 use serde::Deserialize;
-use std::cmp::{max, Ordering};
-use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
+use std::cmp::{Ordering, max};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 use std::iter::{empty, once};
 use std::path::{Path, PathBuf};
 use tracing::trace;
@@ -23,7 +22,7 @@ const USER_PREFS_FILE: &str = "prefs.toml";
 pub struct Mono {
   current: Config<CurrentState>,
   next: StateWrite,
-  last_commits: HashMap<ProjectId, String>,
+  last_commits: BTreeMap<ProjectId, String>,
   repo: Repo,
   user_prefs: UserPrefs
 }
@@ -52,24 +51,21 @@ impl Mono {
   }
 
   pub fn check_branch(&self) -> std::result::Result<(), (String, String)> {
-    if let Ok(branch_name) = self.repo.branch_name() {
-      if let Some(branch_name) = branch_name {
-        if let Some(cfg_name) = self.current.branch() {
-          if branch_name != cfg_name {
-            Err((cfg_name.clone(), branch_name.clone()))
+    match self.repo.branch_name() {
+      Ok(branch_name) => {
+        if let Some(branch_name) = branch_name {
+          if let Some(cfg_name) = self.current.branch() {
+            if branch_name != cfg_name { Err((cfg_name.clone(), branch_name.clone())) } else { Ok(()) }
           } else {
             Ok(())
           }
+        } else if let Some(cfg_name) = self.current.branch() {
+          Err((cfg_name.clone(), "((No branch))".to_string()))
         } else {
           Ok(())
         }
-      } else if let Some(cfg_name) = self.current.branch() {
-        Err((cfg_name.clone(), "((No branch))".to_string()))
-      } else {
-        Ok(())
       }
-    } else {
-      Ok(())
+      _ => Ok(())
     }
   }
 
@@ -93,7 +89,7 @@ impl Mono {
     self.current.get_project(id).ok_or_else(|| bad!("No such project {}", id))
   }
 
-  pub fn write_chains(&mut self, ids: &[(ProjectId, ProjectId)], vers: &HashMap<ProjectId, String>) -> Result<()> {
+  pub fn write_chains(&mut self, ids: &[(ProjectId, ProjectId)], vers: &BTreeMap<ProjectId, String>) -> Result<()> {
     for (id, dpid) in ids {
       let dproj =
         self.current.get_project(dpid).ok_or_else(|| bad!("No such dependent {} project for {}.", dpid, id))?;
@@ -247,7 +243,7 @@ impl UserPrefs {
 }
 
 /// Find the last covering commit ID, if any, for each current project.
-fn find_last_commits(current: &Config<CurrentState>, repo: &Repo) -> Result<HashMap<ProjectId, String>> {
+fn find_last_commits(current: &Config<CurrentState>, repo: &Repo) -> Result<BTreeMap<ProjectId, String>> {
   let prev_spec = current.prev_tag();
   let mut last_commits = LastCommitBuilder::create(repo, current);
 
@@ -316,14 +312,14 @@ impl PlanInfo {
 }
 
 pub struct Plan {
-  incrs: HashMap<ProjectId, (Size, Changelog)>, // proj ID, incr size, changelog
-  ineffective: Vec<LoggedPr>,                   // PRs that didn't apply to any project
+  incrs: BTreeMap<ProjectId, (Size, Changelog)>, // proj ID, incr size, changelog
+  ineffective: Vec<LoggedPr>,                    // PRs that didn't apply to any project
   chain_writes: Vec<(ProjectId, ProjectId)>,
   info: PlanInfo
 }
 
 impl Plan {
-  pub fn incrs(&self) -> &HashMap<ProjectId, (Size, Changelog)> { &self.incrs }
+  pub fn incrs(&self) -> &BTreeMap<ProjectId, (Size, Changelog)> { &self.incrs }
   pub fn ineffective(&self) -> &[LoggedPr] { &self.ineffective }
   pub fn chain_writes(&self) -> &[(ProjectId, ProjectId)] { &self.chain_writes }
   pub fn info(&self) -> &PlanInfo { &self.info }
@@ -353,7 +349,7 @@ impl Changelog {
 pub struct LoggedPr {
   number: u32,
   title: String,
-  _closed_at: DateTime<FixedOffset>,
+  _closed_at: Timestamp,
   discovery_order: usize,
   commits: Vec<LoggedCommit>,
   url: Option<String>
@@ -373,7 +369,7 @@ impl LoggedPr {
 
   pub fn number(&self) -> u32 { self.number }
   pub fn title(&self) -> &str { &self.title }
-  pub fn _closed_at(&self) -> &DateTime<FixedOffset> { &self._closed_at }
+  pub fn _closed_at(&self) -> &Timestamp { &self._closed_at }
   pub fn discovery_order(&self) -> usize { self.discovery_order }
   pub fn commits(&self) -> &[LoggedCommit] { &self.commits }
   pub fn url(&self) -> &Option<String> { &self.url }
@@ -405,12 +401,12 @@ impl LoggedCommit {
 }
 
 struct PlanBuilder<'s> {
-  on_pr_sizes: HashMap<ProjectId, LoggedPr>,
+  on_pr_sizes: BTreeMap<ProjectId, LoggedPr>,
   on_ineffective: Option<LoggedPr>,
   on_commit: Option<CommitInfoBuf>,
   prev: Slicer<'s>,
   current: &'s ConfigFile,
-  incrs: HashMap<ProjectId, (Size, Changelog)>,
+  incrs: BTreeMap<ProjectId, (Size, Changelog)>,
   // proj ID, incr size, changelog
   ineffective: Vec<LoggedPr>,
   // PRs that didn't apply to any project
@@ -424,12 +420,12 @@ impl<'s> PlanBuilder<'s> {
     let prev = Slicer::init(repo);
     let github_info = repo.github_info(auth).ok();
     PlanBuilder {
-      on_pr_sizes: HashMap::new(),
+      on_pr_sizes: BTreeMap::new(),
       on_ineffective: None,
       on_commit: None,
       prev,
       current,
-      incrs: HashMap::new(),
+      incrs: BTreeMap::new(),
       ineffective: Vec::new(),
       github_info,
       chain_writes: Vec::new(),
@@ -456,7 +452,7 @@ impl<'s> PlanBuilder<'s> {
   pub fn finish_pr(&mut self) -> Result<()> {
     trace!("planning PR done.");
     let mut found = false;
-    for (proj_id, logged_pr) in self.on_pr_sizes.drain() {
+    for (proj_id, logged_pr) in std::mem::take(&mut self.on_pr_sizes) {
       let (size, changelog) = self.incrs.entry(proj_id).or_insert((Size::Empty, Changelog::empty()));
       let pr_size = logged_pr.commits.iter().filter(|c| c.applies).map(|c| c.size).max();
       if let Some(pr_size) = pr_size {
@@ -534,7 +530,7 @@ impl<'s> PlanBuilder<'s> {
     // Use a modified Kahn's algorithm to traverse deps in order.
     let mut queue: VecDeque<ProjectId> = VecDeque::new();
 
-    let mut dependents: HashMap<ProjectId, HashMap<ProjectId, Depends>> = HashMap::new();
+    let mut dependents: BTreeMap<ProjectId, BTreeMap<ProjectId, Depends>> = BTreeMap::new();
     for project in self.current.projects() {
       for (dep_id, dep) in project.depends() {
         dependents.entry(dep_id.clone()).or_default().insert(project.id().clone(), dep.clone());
@@ -547,7 +543,7 @@ impl<'s> PlanBuilder<'s> {
 
     while let Some(id) = queue.pop_front() {
       let size = self.incrs.get(&id).map(|s| s.0).unwrap_or(Size::Empty);
-      let depds: Option<HashMap<ProjectId, Depends>> = dependents.get(&id).cloned();
+      let depds: Option<BTreeMap<ProjectId, Depends>> = dependents.get(&id).cloned();
       if let Some(depds) = depds {
         for (depd_id, dep) in depds {
           dependents.get_mut(&id).unwrap().remove(&depd_id);
@@ -607,7 +603,7 @@ impl<'s> PlanBuilder<'s> {
 
 struct LastCommitBuilder<'s, C: StateRead> {
   on_line_commit: Option<String>,
-  last_commits: HashMap<ProjectId, String>,
+  last_commits: BTreeMap<ProjectId, String>,
   prev: Slicer<'s>,
   current: &'s Config<C>
 }
@@ -615,7 +611,7 @@ struct LastCommitBuilder<'s, C: StateRead> {
 impl<'s, C: StateRead> LastCommitBuilder<'s, C> {
   fn create(repo: &'s Repo, current: &'s Config<C>) -> LastCommitBuilder<'s, C> {
     let prev = Slicer::init(repo);
-    LastCommitBuilder { on_line_commit: None, last_commits: HashMap::new(), prev, current }
+    LastCommitBuilder { on_line_commit: None, last_commits: BTreeMap::new(), prev, current }
   }
 
   pub fn start_line_commit(&mut self, commit: &CommitInfoBuf) -> Result<()> {
@@ -644,7 +640,7 @@ impl<'s, C: StateRead> LastCommitBuilder<'s, C> {
 
   pub fn finish_line_file(&mut self) -> Result<()> { Ok(()) }
 
-  pub fn build(self) -> Result<HashMap<ProjectId, String>> { Ok(self.last_commits) }
+  pub fn build(self) -> Result<BTreeMap<ProjectId, String>> { Ok(self.last_commits) }
 }
 
 #[allow(clippy::large_enum_variant)]
@@ -673,19 +669,16 @@ impl<'r> Slicer<'r> {
 }
 
 fn find_old_tags<'s, I: Iterator<Item = &'s Project>>(projects: I, prev_tag: &str, repo: &Repo) -> Result<OldTags> {
-  let mut by_proj_oid = HashMap::new(); // Map<proj_id, Map<oid, Vec<tag>>>
-  let mut proj_ids = HashSet::new();
+  let mut by_proj_oid = BTreeMap::new(); // Map<proj_id, Map<oid, Vec<tag>>>
+  let mut proj_ids = BTreeSet::new();
 
-  // TODO(performance): tags requests on the server can take a while. We should combine all tag patterns for all
-  // projects into a single list and make only one `repo.tag_names()` request. Then, we can collate the results
-  // into their respective projects using the patterns.
-
+  // The repository lists (and at remote levels, fetches) all tags once; each project only filters them.
   for proj in projects {
     proj_ids.insert(proj.id().clone());
     for fnmatch in tag_fnmatches(proj) {
       trace!("Searching tags for proj {} matching \"{}\".", proj.id(), fnmatch);
-      for tag in repo.tag_names(Some(fnmatch.as_str()))?.iter().flatten() {
-        let oid = repo.revparse_oid(FromTag::new(&format!("{}^{{}}", tag), false))?;
+      for (tag, oid) in repo.tags_matching(Some(fnmatch.as_str()))? {
+        let oid = oid.to_string();
         trace!("Found proj {} tag {} at {}.", proj.id(), tag, oid);
         let by_id = by_proj_oid
           .entry(proj.id().clone())
@@ -695,7 +688,7 @@ fn find_old_tags<'s, I: Iterator<Item = &'s Project>>(projects: I, prev_tag: &st
     }
   }
 
-  let mut current = HashMap::new();
+  let mut current = BTreeMap::new();
   for commit_oid in repo.commits_to_head(FromTag::new(prev_tag, true), false)?.map(|c| c.map(|c| c.id())) {
     let commit_oid = commit_oid?;
     by_proj_oid.retain(|proj_id, (sep, by_id)| {
@@ -718,7 +711,7 @@ fn find_old_tags<'s, I: Iterator<Item = &'s Project>>(projects: I, prev_tag: &st
   Ok(old_tags)
 }
 
-fn pull_from_annotation(repo: &Repo, prev_tag: &str) -> Result<HashMap<ProjectId, String>> {
+fn pull_from_annotation(repo: &Repo, prev_tag: &str) -> Result<BTreeMap<ProjectId, String>> {
   repo
     .annotation_of(prev_tag)
     .map(|anno| {
@@ -732,13 +725,13 @@ fn pull_from_annotation(repo: &Repo, prev_tag: &str) -> Result<HashMap<ProjectId
 }
 
 fn fill_from_prev(
-  prev: &HashMap<ProjectId, String>, proj_ids: &HashSet<ProjectId>, current: &mut HashMap<ProjectId, String>
+  prev: &BTreeMap<ProjectId, String>, proj_ids: &BTreeSet<ProjectId>, current: &mut BTreeMap<ProjectId, String>
 ) {
   for id in proj_ids {
-    if !current.contains_key(id) {
-      if let Some(tag) = prev.get(id) {
-        current.insert(id.clone(), tag.clone());
-      }
+    if !current.contains_key(id)
+      && let Some(tag) = prev.get(id)
+    {
+      current.insert(id.clone(), tag.clone());
     }
   }
 }

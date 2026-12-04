@@ -1,13 +1,12 @@
 //! Utilities to find a mark in a YAML file.
 
-use crate::errors::Result;
+use crate::errors::{Error, Result};
 use crate::mark::{CharMark, Mark};
+use crate::scan::Scanner;
 #[cfg(test)]
 use crate::scan::parts::ToPart;
 use crate::scan::parts::{IntoPartVec, Part};
-use crate::scan::Scanner;
-use yaml_rust::parser::{Event, MarkedEventReceiver, Parser};
-use yaml_rust::scanner::{Marker, TScalarStyle};
+use serde_saphyr::granit_parser::{Event, Parser, ScalarStyle, Span, TrySpannedEventReceiver};
 
 pub struct YamlScanner {
   target: Vec<Part>
@@ -31,135 +30,111 @@ impl Scanner for YamlScanner {
 
 fn scan_yaml<P: IntoPartVec>(data: &str, loc: P) -> Result<CharMark> {
   let mut rcvr = Receiver::new(loc.into_part_vec());
-  let mut parser = Parser::new(data.chars());
-
-  parser.load(&mut rcvr, false)?;
-
-  Ok(rcvr.result.unwrap())
+  let mut parser = Parser::new_from_str(data);
+  match parser.try_load(&mut rcvr, false) {
+    Ok(()) => (),
+    // Stopping early is how the receiver reports what it found, or a mismatch between the file and the path.
+    Err(e) => match rcvr.error.take() {
+      Some(error) => return Err(error),
+      None if rcvr.result.is_some() => (),
+      None => bail!("Unable to parse YAML: {:?}", e)
+    }
+  }
+  rcvr.result.ok_or_else(|| bad!("No value found in YAML at {:?}.", rcvr.parts))
 }
+
+/// Marks the early stop of a scan: either the value was found, or the error is in `Receiver::error`.
+#[derive(Debug)]
+struct Stop;
 
 struct Receiver {
   parts: Vec<Part>,
   stack: Vec<Loc>,
   depth: usize,
-  result: Option<CharMark>
+  result: Option<CharMark>,
+  error: Option<Error>
 }
 
 impl Receiver {
-  pub fn new(parts: Vec<Part>) -> Receiver { Receiver { parts, stack: Vec::new(), depth: 0, result: None } }
+  pub fn new(parts: Vec<Part>) -> Receiver {
+    Receiver { parts, stack: Vec::new(), depth: 0, result: None, error: None }
+  }
 
   fn found_key(&mut self) { self.depth += 1; }
 
   fn before_object(&mut self) {
-    if self.stack.is_empty() {
-      return;
-    }
-
-    let i = match self.stack.last().unwrap() {
-      Loc::Seq(i) => Some(*i),
-      _ => None
-    };
-
-    if let Some(i) = i {
-      if self.stack.len() == self.depth + 1 && self.parts.get(self.depth).unwrap().seq_ind() == i {
-        self.depth += 1;
-      }
+    if let (Some(Loc::Seq(i)), Some(Part::Seq(target))) = (self.stack.last(), self.parts.get(self.depth))
+      && self.stack.len() == self.depth + 1
+      && target == i
+    {
+      self.depth += 1;
     }
   }
 
-  fn after_object(&mut self, unnest: bool) {
+  fn after_object(&mut self, unnest: bool) -> Result<()> {
     if unnest && self.stack.len() == self.depth {
-      panic!("Completed seq/map without finding value.");
+      bail!("No value found in YAML at {:?}: the containing sequence or map ended.", self.parts);
     }
 
-    if self.stack.is_empty() {
-      return;
+    match self.stack.last_mut() {
+      Some(Loc::Map(val)) => *val = !*val,
+      Some(Loc::Seq(i)) => *i += 1,
+      None => ()
     }
-
-    match self.stack.last_mut().unwrap() {
-      Loc::Map(val) => {
-        *val = !*val;
-      }
-      Loc::Seq(i) => {
-        *i += 1;
-      }
-    }
+    Ok(())
   }
 
-  fn expecting(&self) -> Expect {
-    if self.stack.len() < self.depth {
-      panic!("Not as much stack as expected.")
+  fn expecting(&self) -> Result<Expect> {
+    let expect = if self.stack.len() < self.depth {
+      bail!("YAML ended its nesting before reaching {:?}.", self.parts);
     } else if self.stack.len() == self.depth {
-      if self.parts.len() <= self.depth {
-        Expect::Scalar
-      } else {
-        match self.parts.get(self.depth).unwrap() {
-          Part::Map(_) => Expect::Map,
-          Part::Seq(_) => Expect::Seq
-        }
+      match self.parts.get(self.depth) {
+        None => Expect::Scalar,
+        Some(Part::Map(_)) => Expect::Map,
+        Some(Part::Seq(_)) => Expect::Seq
       }
     } else if self.stack.len() == self.depth + 1 {
-      match self.parts.get(self.depth).unwrap() {
-        Part::Map(key) => {
-          if !self.stack.last().unwrap().is_map_value() {
-            Expect::Key(key.clone())
-          } else {
-            Expect::None
-          }
-        }
+      match (self.parts.get(self.depth), self.stack.last()) {
+        (Some(Part::Map(key)), Some(Loc::Map(false))) => Expect::Key(key.clone()),
         _ => Expect::None
       }
     } else {
       Expect::None
-    }
+    };
+    Ok(expect)
   }
-}
 
-impl MarkedEventReceiver for Receiver {
-  fn on_event(&mut self, ev: Event, mark: Marker) {
-    if self.result.is_some() {
-      return;
-    }
-
+  fn handle(&mut self, ev: Event, span: Span) -> Result<()> {
     match ev {
-      Event::MappingStart(_) => {
+      Event::MappingStart(..) => {
         self.before_object();
-        match self.expecting() {
-          Expect::Map => (),
-          Expect::None => (),
-          _ => panic!("Got unexpected map.")
+        match self.expecting()? {
+          Expect::Map | Expect::None => (),
+          other => bail!("Found a map in YAML where {} was expected, looking for {:?}.", other, self.parts)
         }
         self.stack.push(Loc::Map(false));
       }
-      Event::MappingEnd => {
-        self.stack.pop();
-        self.after_object(true);
-      }
-      Event::SequenceStart(_) => {
+      Event::SequenceStart(..) => {
         self.before_object();
-        match self.expecting() {
-          Expect::Seq => (),
-          Expect::None => (),
-          _ => panic!("Got unexpected seq.")
+        match self.expecting()? {
+          Expect::Seq | Expect::None => (),
+          other => bail!("Found a sequence in YAML where {} was expected, looking for {:?}.", other, self.parts)
         }
         self.stack.push(Loc::Seq(0));
       }
-      Event::SequenceEnd => {
+      Event::MappingEnd | Event::SequenceEnd => {
         self.stack.pop();
-        self.after_object(true);
+        self.after_object(true)?;
       }
-      Event::Scalar(val, style, _anchor, _tag) => {
+      Event::Scalar(val, style, ..) => {
         self.before_object();
-        match self.expecting() {
+        match self.expecting()? {
           Expect::Scalar => {
-            let mut index = mark.index();
-            match style {
-              TScalarStyle::SingleQuoted | TScalarStyle::DoubleQuoted => {
-                index += 1;
-              }
-              _ => ()
+            let mut index = span.start.index();
+            if matches!(style, ScalarStyle::SingleQuoted | ScalarStyle::DoubleQuoted) {
+              index += 1;
             }
-            self.result = Some(CharMark::new(val, index));
+            self.result = Some(CharMark::new(val.into_owned(), index));
           }
           Expect::Key(key) => {
             if val == key {
@@ -167,12 +142,24 @@ impl MarkedEventReceiver for Receiver {
             }
           }
           Expect::None => (),
-          _ => panic!("Got unexpected scalar \"{}\". {}, {:?}", val, self.depth, self.stack)
+          other => bail!("Found value \"{}\" in YAML where {} was expected, looking for {:?}.", val, other, self.parts)
         }
-        self.after_object(false);
+        self.after_object(false)?;
       }
       _ => ()
     }
+    Ok(())
+  }
+}
+
+impl<'input> TrySpannedEventReceiver<'input> for Receiver {
+  type Error = Stop;
+
+  fn on_event(&mut self, ev: Event<'input>, span: Span) -> std::result::Result<(), Stop> {
+    if let Err(e) = self.handle(ev, span) {
+      self.error = Some(e);
+    }
+    if self.result.is_some() || self.error.is_some() { Err(Stop) } else { Ok(()) }
   }
 }
 
@@ -180,15 +167,6 @@ impl MarkedEventReceiver for Receiver {
 enum Loc {
   Map(bool),
   Seq(usize)
-}
-
-impl Loc {
-  fn is_map_value(&self) -> bool {
-    match self {
-      Loc::Map(v) => *v,
-      _ => panic!("Loc is not map")
-    }
-  }
 }
 
 #[derive(Debug)]
@@ -200,9 +178,21 @@ enum Expect {
   None
 }
 
+impl std::fmt::Display for Expect {
+  fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+    match self {
+      Expect::Map => write!(f, "a map"),
+      Expect::Seq => write!(f, "a sequence"),
+      Expect::Scalar => write!(f, "a value"),
+      Expect::Key(key) => write!(f, "key \"{}\"", key),
+      Expect::None => write!(f, "nothing")
+    }
+  }
+}
+
 #[cfg(test)]
 mod test {
-  use super::{scan_yaml, YamlScanner};
+  use super::{YamlScanner, scan_yaml};
   use crate::scan::Scanner;
 
   #[test]
@@ -270,5 +260,18 @@ package:
     let mark = YamlScanner::from_parts(&[&"package", &"0", &"the.version"]).find(doc).unwrap();
     assert_eq!("0.0.6", mark.value());
     assert_eq!(31, mark.start());
+  }
+
+  #[test]
+  fn test_yaml_missing_key_is_an_error() {
+    let err = YamlScanner::new("package.version").find("package:\n  name: x\n").unwrap_err();
+    assert!(err.to_string().contains("No value found"), "{}", err);
+  }
+
+  #[test]
+  fn test_yaml_shape_mismatch_is_an_error() {
+    // The path expects a sequence where the file has a map: this used to panic.
+    let err = YamlScanner::new("package.0").find("package:\n  name: x\n").unwrap_err();
+    assert!(err.to_string().contains("map"), "{}", err);
   }
 }

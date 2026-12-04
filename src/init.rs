@@ -1,10 +1,9 @@
 //! Simple implementation of the `init` command.
 
-use crate::bail;
 use crate::config::CONFIG_FILENAME;
 use crate::errors::{Error, Result};
 use crate::mark::Mark;
-use crate::scan::{find_reg_data, JsonScanner, Scanner, TomlScanner, XmlScanner};
+use crate::scan::{JsonScanner, Scanner, TomlScanner, XmlScanner, find_reg_data};
 use ignore::WalkBuilder;
 use path_slash::PathExt;
 use std::collections::{HashMap, HashSet};
@@ -171,7 +170,7 @@ fn generate_yaml(projs: &[ProjSummary]) -> String {
     }
     if !proj.labels().is_empty() {
       if proj.labels().len() == 1 {
-        writeln!(yaml, "    labels: {}", &proj.labels()[0]).unwrap();
+        writeln!(yaml, "    labels: {}", proj.labels()[0]).unwrap();
       } else {
         yaml.push_str("    labels:\n");
         for l in proj.labels() {
@@ -184,7 +183,7 @@ fn generate_yaml(projs: &[ProjSummary]) -> String {
 
     if !proj.hooks().is_empty() {
       let mut hooks: Vec<_> = proj.hooks().iter().collect();
-      hooks.sort_by(|(k1, _), (k2, _)| k1.cmp(k2));
+      hooks.sort_by_key(|(k1, _)| *k1);
       yaml.push_str("    hooks:\n");
       for (k, v) in hooks {
         writeln!(yaml, "      {}: '{}'", k, yaml_escape_single(v)).unwrap();

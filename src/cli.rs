@@ -373,11 +373,13 @@ fn verify_cli(cli: &Cli, id_required: bool) -> Result<()> {
     }
   }
 
-  if let Commands::Plan { id, template } = &cli.command {
-    if template.is_some() && id.is_none() && id_required {
-      let mut cmd = Cli::command();
-      cmd.error(ErrorKind::ValueValidation, "Choose an ID for template plan.").exit();
-    }
+  if let Commands::Plan { id, template } = &cli.command
+    && template.is_some()
+    && id.is_none()
+    && id_required
+  {
+    let mut cmd = Cli::command();
+    cmd.error(ErrorKind::ValueValidation, "Choose an ID for template plan.").exit();
   }
 
   if let Commands::Release { dry_run, changelog_only, lock_tags, pause, resume, abort, .. } = &cli.command {

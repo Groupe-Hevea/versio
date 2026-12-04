@@ -1,6 +1,5 @@
 //! Simple management of the current VCS level that we're running at.
 
-use crate::bail;
 use crate::errors::Result;
 use crate::git::Repo;
 use std::cmp::{max, min};

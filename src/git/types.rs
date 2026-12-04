@@ -1,0 +1,320 @@
+//! Plain data types describing commits, pull requests and refs: they don't depend on any git library.
+
+use crate::errors::Result;
+use gix::ObjectId;
+use jiff::Timestamp;
+use regex::Regex;
+use serde::Deserialize;
+use std::cmp::Ordering;
+use std::fmt;
+use std::sync::LazyLock;
+
+/// A git commit-ish (hash, branch, tag, ...) to walk "from" (a.k.a. "hide"), which may be allowed to not exist.
+#[derive(Clone)]
+pub struct FromTag<'a> {
+  tag: &'a str,
+  else_none: bool
+}
+
+impl<'a> FromTag<'a> {
+  pub fn new(tag: &'a str, else_none: bool) -> FromTag<'a> { FromTag { tag, else_none } }
+  pub fn tag(&self) -> &'a str { self.tag }
+  pub fn else_none(&self) -> bool { self.else_none }
+}
+
+impl<'a> From<&'a str> for FromTag<'a> {
+  fn from(a: &'a str) -> FromTag<'a> { FromTag::new(a, false) }
+}
+
+impl fmt::Display for FromTag<'_> {
+  fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+    write!(f, "[from {}{}]", self.tag, if self.else_none { " (else none)" } else { "" })
+  }
+}
+
+#[derive(Clone)]
+pub struct FromTagBuf {
+  tag: String,
+  else_none: bool
+}
+
+impl FromTagBuf {
+  pub fn new(tag: String, else_none: bool) -> FromTagBuf { FromTagBuf { tag, else_none } }
+  pub fn as_from_tag(&self) -> FromTag<'_> { FromTag::new(&self.tag, self.else_none) }
+  pub fn tag(&self) -> &str { &self.tag }
+}
+
+impl fmt::Display for FromTagBuf {
+  fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result { self.as_from_tag().fmt(f) }
+}
+
+pub struct GithubInfo {
+  owner_name: String,
+  repo_name: String,
+  token: Option<String>
+}
+
+impl GithubInfo {
+  pub fn new(owner_name: String, repo_name: String, token: Option<String>) -> GithubInfo {
+    GithubInfo { owner_name, repo_name, token }
+  }
+
+  pub fn owner_name(&self) -> &str { &self.owner_name }
+  pub fn repo_name(&self) -> &str { &self.repo_name }
+  pub fn token(&self) -> &Option<String> { &self.token }
+}
+
+#[derive(Deserialize, Default)]
+pub struct Auth {
+  github_token: Option<String>
+}
+
+impl Auth {
+  pub fn new(github_token: Option<String>) -> Auth { Auth { github_token } }
+  pub fn github_token(&self) -> &Option<String> { &self.github_token }
+  pub fn set_github_token(&mut self, token: Option<String>) { self.github_token = token; }
+}
+
+/// Never print the token itself.
+impl fmt::Debug for Auth {
+  fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+    f.debug_struct("Auth").field("github_token", &self.github_token.as_ref().map(|_| "<redacted>")).finish()
+  }
+}
+
+#[derive(Clone)]
+pub struct CommitInfoBuf {
+  id: String,
+  summary: String,
+  message: String,
+  kind: String,
+  files: Vec<String>,
+  time: Timestamp
+}
+
+impl PartialEq for CommitInfoBuf {
+  fn eq(&self, other: &CommitInfoBuf) -> bool { self.id == other.id }
+}
+
+impl Eq for CommitInfoBuf {}
+
+impl PartialOrd for CommitInfoBuf {
+  fn partial_cmp(&self, other: &CommitInfoBuf) -> Option<Ordering> { Some(self.cmp(other)) }
+}
+
+/// Chronological, with the id breaking ties: two distinct commits made in the same second stay distinct.
+impl Ord for CommitInfoBuf {
+  fn cmp(&self, other: &CommitInfoBuf) -> Ordering {
+    if self.id == other.id { Ordering::Equal } else { self.time.cmp(&other.time).then_with(|| self.id.cmp(&other.id)) }
+  }
+}
+
+impl CommitInfoBuf {
+  pub fn new(
+    id: String, kind: String, summary: String, message: String, files: Vec<String>, time: Timestamp
+  ) -> CommitInfoBuf {
+    CommitInfoBuf { id, summary, message, kind, files, time }
+  }
+
+  /// A placeholder for a commit we know only by its id.
+  pub fn guess(id: String) -> CommitInfoBuf {
+    CommitInfoBuf::new(id, "-".into(), "-".into(), "".into(), Vec::new(), Timestamp::now())
+  }
+
+  pub fn id(&self) -> &str { &self.id }
+  pub fn summary(&self) -> &str { &self.summary }
+  pub fn message(&self) -> &str { &self.message }
+  pub fn kind(&self) -> &str { &self.kind }
+  pub fn files(&self) -> &[String] { &self.files }
+}
+
+pub struct FullPr {
+  number: u32,
+  title: String,
+  head_ref: String,
+  head_oid: Option<ObjectId>,
+  base_oid: FromTagBuf,
+  base_time: Timestamp,
+  commits: Vec<CommitInfoBuf>,
+  excludes: Vec<String>,
+  closed_at: Timestamp,
+  discovery_order: usize
+}
+
+impl FullPr {
+  #[allow(clippy::too_many_arguments)]
+  pub fn new(
+    number: u32, title: String, head_ref: String, head_oid: Option<ObjectId>, base_oid: FromTagBuf,
+    base_time: Timestamp, commits: Vec<CommitInfoBuf>, closed_at: Timestamp, discovery_order: usize
+  ) -> FullPr {
+    FullPr {
+      number,
+      title,
+      head_ref,
+      head_oid,
+      base_oid,
+      base_time,
+      commits,
+      excludes: Vec::new(),
+      closed_at,
+      discovery_order
+    }
+  }
+
+  pub fn number(&self) -> u32 { self.number }
+  pub fn title(&self) -> &str { &self.title }
+  pub fn head_ref(&self) -> &str { &self.head_ref }
+  pub fn head_oid(&self) -> &Option<ObjectId> { &self.head_oid }
+  pub fn base_oid(&self) -> FromTag<'_> { self.base_oid.as_from_tag() }
+  pub fn commits(&self) -> &[CommitInfoBuf] { &self.commits }
+  pub fn excludes(&self) -> &[String] { &self.excludes }
+  pub fn best_guess(&self) -> bool { self.head_oid.is_none() }
+  pub fn has_exclude(&self, oid: &str) -> bool { self.excludes.iter().any(|c| c == oid) }
+  pub fn closed_at(&self) -> &Timestamp { &self.closed_at }
+  pub fn discovery_order(&self) -> usize { self.discovery_order }
+
+  pub fn included_commits(&self) -> impl Iterator<Item = &CommitInfoBuf> + '_ {
+    self.commits.iter().filter(move |c| !self.has_exclude(c.id()))
+  }
+
+  pub fn span(&self) -> Option<Span> {
+    self.head_oid.map(|hoid| Span::new(self.number, hoid, self.base_time, self.base_oid.clone()))
+  }
+
+  pub fn add_commit(&mut self, data: CommitInfoBuf) {
+    if !self.contains(data.id()) {
+      self.commits.push(data)
+    }
+  }
+
+  pub fn add_exclude(&mut self, commit_oid: &str) {
+    if !self.has_exclude(commit_oid) {
+      self.excludes.push(commit_oid.to_string());
+    }
+  }
+
+  pub fn contains(&self, commit_oid: &str) -> bool { self.commits.iter().any(|c| c.id() == commit_oid) }
+}
+
+pub struct Span {
+  number: u32,
+  end: ObjectId,
+  since: Timestamp,
+  begin: FromTagBuf
+}
+
+impl Span {
+  pub fn new(number: u32, end: ObjectId, since: Timestamp, begin: FromTagBuf) -> Span {
+    Span { number, end, since, begin }
+  }
+
+  pub fn number(&self) -> u32 { self.number }
+  pub fn end(&self) -> ObjectId { self.end }
+  pub fn begin(&self) -> FromTag<'_> { self.begin.as_from_tag() }
+  pub fn since(&self) -> &Timestamp { &self.since }
+}
+
+/// The epoch, for spans with no known start.
+pub fn epoch() -> Timestamp { Timestamp::UNIX_EPOCH }
+
+/// Converts a git timestamp to an instant.
+pub fn git_time(time: gix::date::Time) -> Result<Timestamp> {
+  Timestamp::from_second(time.seconds).map_err(|e| bad!("Invalid commit time {}: {}", time.seconds, e))
+}
+
+static BREAKING: LazyLock<Regex> = LazyLock::new(|| {
+  Regex::new("^(?s).*?\\n\\n((BREAKING CHANGE|BREAKING-CHANGE):|.*\n(BREAKING CHANGE|BREAKING-CHANGE):)")
+    .expect("valid regex")
+});
+
+/// Finds a conventional commit "type" from a commit message.
+///
+/// The type can be one of the special characters "-" (no type found) or "!" ("BREAKING CHANGE:" or
+/// "BREAKING-CHANGE:" starting footer, or "!" after type/scope)
+pub fn extract_kind(message: &str) -> String {
+  if BREAKING.is_match(message) {
+    return "!".into();
+  }
+
+  match message.char_indices().find(|(_, c)| *c == ':' || *c == '\n') {
+    Some((i, ':')) => {
+      let kind = message[.. i].trim();
+      let kind = match kind.find('(') {
+        Some(paren) if !kind.ends_with('!') => kind[.. paren].trim(),
+        _ => kind
+      };
+      if kind.ends_with('!') { "!".into() } else { kind.to_lowercase() }
+    }
+    _ => "-".to_string()
+  }
+}
+
+#[cfg(test)]
+mod test {
+  use super::extract_kind;
+
+  #[test]
+  fn test_kind_simple() {
+    assert_eq!(&extract_kind("thing: this is thing"), "thing");
+  }
+
+  #[test]
+  fn test_kind_bang() {
+    assert_eq!(&extract_kind("thing! : this is thing"), "!");
+  }
+
+  #[test]
+  fn test_kind_paren() {
+    assert_eq!(&extract_kind("thing(scope): this is thing"), "thing");
+  }
+
+  #[test]
+  fn test_kind_complex() {
+    assert_eq!(&extract_kind("thing(scope)!: this is thing"), "!");
+  }
+
+  #[test]
+  fn test_kind_backwards() {
+    assert_eq!(&extract_kind("thing!(scope): this is thing"), "!");
+  }
+
+  #[test]
+  fn test_kind_breaking() {
+    assert_eq!(&extract_kind("thing(scope): this is thing\n\nbody\n\nBREAKING CHANGE: yup"), "!");
+  }
+
+  #[test]
+  fn test_kind_breaking_no_body() {
+    assert_eq!(&extract_kind("thing(scope): this is thing\n\nBREAKING CHANGE: yup"), "!");
+  }
+
+  #[test]
+  fn test_kind_breaking_later() {
+    assert_eq!(&extract_kind("thing(scope): this is thing\n\nbody\n\nfoot: 1\nBREAKING CHANGE: yup"), "!");
+  }
+
+  #[test]
+  fn test_kind_breaking_both() {
+    assert_eq!(&extract_kind("thing(scope)!: this is thing\n\nbody\n\nBREAKING CHANGE: yup"), "!");
+  }
+
+  #[test]
+  fn test_kind_breaking_dash() {
+    assert_eq!(&extract_kind("thing(scope): this is thing\n\nbody\n\nBREAKING-CHANGE: yup"), "!");
+  }
+
+  #[test]
+  fn test_empty() {
+    assert_eq!(&extract_kind(""), "-");
+  }
+
+  #[test]
+  fn test_unconventional() {
+    assert_eq!(&extract_kind("-"), "-");
+  }
+
+  #[test]
+  fn test_uncertain() {
+    assert_eq!(&extract_kind("ENG-123: I forgot to conventinal commit"), "eng-123");
+  }
+}

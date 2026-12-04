@@ -7,7 +7,7 @@ use crate::mark::{NamedData, Picker};
 use path_slash::{PathBufExt as _, PathExt as _};
 use regex::Regex;
 use serde::{Deserialize, Serialize};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs::OpenOptions;
 use std::mem::take;
 use std::path::{Path, PathBuf};
@@ -66,7 +66,9 @@ impl FilesRead for CurrentFiles {
   fn subdirs(&self, root: Option<&String>, regex: &str) -> Result<Vec<String>> {
     let filter = Regex::new(regex)?;
     let root = root.map(|s| s.as_str()).unwrap_or(".");
-    PathBuf::from_slash(root)
+    self
+      .root
+      .join(PathBuf::from_slash(root))
       .read_dir()?
       .filter_map(|e| e.map(|e| e.file_name().into_string().ok()).transpose())
       .filter(|n| n.as_ref().map(|n| filter.is_match(n)).unwrap_or(true))
@@ -118,31 +120,31 @@ impl<'r> PrevFiles<'r> {
 
 #[derive(Debug)]
 pub struct OldTags {
-  current: HashMap<ProjectId, String>,
-  prev: HashMap<ProjectId, String>
+  current: BTreeMap<ProjectId, String>,
+  prev: BTreeMap<ProjectId, String>
 }
 
 impl OldTags {
-  pub fn new(current: HashMap<ProjectId, String>, prev: HashMap<ProjectId, String>) -> OldTags {
+  pub fn new(current: BTreeMap<ProjectId, String>, prev: BTreeMap<ProjectId, String>) -> OldTags {
     OldTags { current, prev }
   }
 
   pub fn latest(&self, proj: &ProjectId) -> Option<&String> { self.current.get(proj) }
-  pub fn current(&self) -> &HashMap<ProjectId, String> { &self.current }
+  pub fn current(&self) -> &BTreeMap<ProjectId, String> { &self.current }
 
-  pub fn slice_to_prev(&self) -> Result<OldTags> { Ok(OldTags::new(self.prev.clone(), HashMap::new())) }
+  pub fn slice_to_prev(&self) -> Result<OldTags> { Ok(OldTags::new(self.prev.clone(), BTreeMap::new())) }
 }
 
 #[derive(Deserialize, Serialize)]
 pub struct StateWrite {
   writes: Vec<FileWrite>,
-  proj_writes: HashSet<ProjectId>,
+  proj_writes: BTreeSet<ProjectId>,
   commands: Vec<SetCommand>,
-  proj_commands: HashSet<ProjectId>,
+  proj_commands: BTreeSet<ProjectId>,
   tag_head: Vec<String>,
   tag_commit: HashMap<String, String>,
   tag_head_or_last: Vec<(String, ProjectId)>,
-  new_tags: HashMap<ProjectId, String>
+  new_tags: BTreeMap<ProjectId, String>
 }
 
 impl Default for StateWrite {
@@ -153,13 +155,13 @@ impl StateWrite {
   pub fn new() -> StateWrite {
     StateWrite {
       writes: Vec::new(),
-      proj_writes: HashSet::new(),
+      proj_writes: BTreeSet::new(),
       commands: Vec::new(),
-      proj_commands: HashSet::new(),
+      proj_commands: BTreeSet::new(),
       tag_head: Vec::new(),
       tag_commit: HashMap::new(),
       tag_head_or_last: Vec::new(),
-      new_tags: HashMap::new()
+      new_tags: BTreeMap::new()
     }
   }
 
@@ -204,7 +206,9 @@ impl StateWrite {
     for write in &self.writes {
       write.write()?;
     }
-    let did_write = !self.writes.is_empty();
+    // Setter commands change files too, even if versio doesn't know which ones.
+    let did_write = !self.writes.is_empty() || !self.commands.is_empty();
+    let written = self.writes.iter().map(|w| w.path().to_path_buf()).collect();
     self.writes.clear();
 
     for cmd in &self.commands {
@@ -225,6 +229,7 @@ impl StateWrite {
     let mut commit_state = CommitState::new(
       me,
       did_write,
+      written,
       prev_tag,
       last_commits,
       old_tags,
@@ -243,23 +248,23 @@ impl StateWrite {
 
 pub struct CommitArgs<'a> {
   prev_tag: &'a str,
-  last_commits: &'a HashMap<ProjectId, String>,
-  old_tags: &'a HashMap<ProjectId, String>,
+  last_commits: &'a BTreeMap<ProjectId, String>,
+  old_tags: &'a BTreeMap<ProjectId, String>,
   advance_prev: bool,
-  hooks: &'a HashMap<ProjectId, (Option<&'a String>, &'a HookSet)>,
+  hooks: &'a BTreeMap<ProjectId, (Option<&'a String>, &'a HookSet)>,
   pause: bool
 }
 
 impl<'a> CommitArgs<'a> {
   pub fn new(
-    prev_tag: &'a str, last_commits: &'a HashMap<ProjectId, String>, old_tags: &'a HashMap<ProjectId, String>,
-    advance_prev: bool, hooks: &'a HashMap<ProjectId, (Option<&'a String>, &'a HookSet)>, pause: bool
+    prev_tag: &'a str, last_commits: &'a BTreeMap<ProjectId, String>, old_tags: &'a BTreeMap<ProjectId, String>,
+    advance_prev: bool, hooks: &'a BTreeMap<ProjectId, (Option<&'a String>, &'a HookSet)>, pause: bool
   ) -> CommitArgs<'a> {
     CommitArgs { prev_tag, last_commits, old_tags, advance_prev, hooks, pause }
   }
 }
 
-fn fill_from_old(old: &HashMap<ProjectId, String>, new_tags: &mut HashMap<ProjectId, String>) {
+fn fill_from_old(old: &BTreeMap<ProjectId, String>, new_tags: &mut BTreeMap<ProjectId, String>) {
   for (proj_id, tag) in old {
     if !new_tags.contains_key(proj_id) {
       new_tags.insert(proj_id.clone(), tag.clone());
@@ -272,35 +277,33 @@ fn fill_from_old(old: &HashMap<ProjectId, String>, new_tags: &mut HashMap<Projec
 pub struct CommitState {
   write: StateWrite,
   did_write: bool,
+  /// Files versio wrote, which must be committed even if they're new (like a first changelog).
+  #[serde(default)]
+  written: Vec<PathBuf>,
   prev_tag: String,
-  last_commits: HashMap<ProjectId, String>,
-  old_tags: HashMap<ProjectId, String>,
+  last_commits: BTreeMap<ProjectId, String>,
+  old_tags: BTreeMap<ProjectId, String>,
   advance_prev: bool,
   commit_config: CommitConfig
 }
 
 impl CommitState {
+  #[allow(clippy::too_many_arguments)]
   pub fn new(
-    write: StateWrite, did_write: bool, prev_tag: String, last_commits: HashMap<ProjectId, String>,
-    old_tags: HashMap<ProjectId, String>, advance_prev: bool, commit_config: CommitConfig
+    write: StateWrite, did_write: bool, written: Vec<PathBuf>, prev_tag: String,
+    last_commits: BTreeMap<ProjectId, String>, old_tags: BTreeMap<ProjectId, String>, advance_prev: bool,
+    commit_config: CommitConfig
   ) -> CommitState {
-    CommitState { write, did_write, prev_tag, last_commits, old_tags, advance_prev, commit_config }
+    CommitState { write, did_write, written, prev_tag, last_commits, old_tags, advance_prev, commit_config }
   }
 
   pub fn commit_config(&self) -> &CommitConfig { &self.commit_config }
 
   pub fn resume(&mut self, repo: &Repo) -> Result<()> {
-    // TODO(later): executing a setter command may have changed the local filesystem: should we check the repo
-    // state for _MODIFIED instead of relying on did_write ?
-    //
-    //  repo.statuses(Some(&mut status_opts))?.iter().filter(|s| {
-    //    let s = s.status();
-    //    s.is_wt_modified() || s.is_wt_deleted() || s.is_wt_renamed() || s.is_wt_typechange() || s.is_wt_new()
-    //  }).any()
-
     if self.did_write {
       trace!("Wrote files, so committing.");
-      repo.commit()?;
+      let written: Vec<&Path> = self.written.iter().map(|p| p.as_path()).collect();
+      repo.commit(&written)?;
     } else {
       trace!("No files written, so not committing.");
     }
@@ -311,7 +314,7 @@ impl CommitState {
     self.write.tag_head.clear();
 
     for (tag, proj_id) in &self.write.tag_head_or_last {
-      if self.write.proj_writes.contains(proj_id) {
+      if self.write.proj_writes.contains(proj_id) || self.write.proj_commands.contains(proj_id) {
         repo.update_tag_head(tag)?;
       } else if let Some(oid) = self.last_commits.get(proj_id) {
         repo.update_tag(tag, oid)?;
@@ -334,7 +337,7 @@ impl CommitState {
       repo.update_tag_head_anno(&self.prev_tag, &msg)?;
     }
 
-    repo.finish_tags()?;
+    repo.publish()?;
 
     Ok(())
   }
@@ -342,12 +345,12 @@ impl CommitState {
 
 #[derive(Deserialize, Serialize, Default)]
 pub struct PrevTagMessage {
-  versions: HashMap<ProjectId, String>
+  versions: BTreeMap<ProjectId, String>
 }
 
 impl PrevTagMessage {
-  pub fn new(versions: HashMap<ProjectId, String>) -> PrevTagMessage { PrevTagMessage { versions } }
-  pub fn into_versions(self) -> HashMap<ProjectId, String> { self.versions }
+  pub fn new(versions: BTreeMap<ProjectId, String>) -> PrevTagMessage { PrevTagMessage { versions } }
+  pub fn into_versions(self) -> BTreeMap<ProjectId, String> { self.versions }
 }
 
 #[derive(Deserialize, Serialize)]
@@ -357,6 +360,13 @@ enum FileWrite {
 }
 
 impl FileWrite {
+  fn path(&self) -> &Path {
+    match self {
+      FileWrite::Write { path, .. } => path,
+      FileWrite::Update { pick, .. } => &pick.file
+    }
+  }
+
   pub fn is_changelog(&self) -> bool {
     match self {
       FileWrite::Write { changelog, .. } => *changelog,
@@ -427,6 +437,5 @@ impl PickPath {
 pub fn read_from_slice<P: AsRef<Path>>(slice: &Slice, path: P) -> Result<String> {
   let path = path.as_ref().to_slash_lossy();
   let blob = slice.blob(&path)?;
-  let cont: &str = std::str::from_utf8(blob.content()).with_context(|| format!("Not UTF8 content: {}", path))?;
-  Ok(cont.to_string())
+  String::from_utf8(blob).with_context(|| format!("Not UTF8 content: {}", path))
 }

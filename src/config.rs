@@ -1,28 +1,27 @@
 //! The configuration and top-level commands for Versio.
 
 use crate::analyze::AnnotatedMark;
-use crate::bail;
 use crate::either::IterEither2 as E2;
 use crate::errors::{Context as _, Result};
 use crate::git::{FromTagBuf, Repo, Slice};
 use crate::mark::{FilePicker, LinePicker, Picker, ScanningPicker};
 use crate::mono::Changelog;
 use crate::output::ProjLine;
-use crate::scan::parts::{deserialize_parts, Part};
+use crate::scan::parts::{Part, deserialize_parts};
 use crate::state::{CurrentFiles, CurrentState, FilesRead, OldTags, PickPath, PrevFiles, PrevState, StateRead,
                    StateWrite};
 use crate::template::{construct_changelog_html, extract_old_content, read_template};
-use glob::{glob_with, MatchOptions, Pattern};
+use glob::{MatchOptions, Pattern, glob_with};
 use liquid::ParserBuilder;
 use path_slash::PathBufExt as _;
-use regex::{escape, Regex};
-use schemars::{json_schema, JsonSchema, Schema, SchemaGenerator};
+use regex::{Regex, escape};
+use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
 use serde::de::{self, DeserializeSeed, Deserializer, MapAccess, SeqAccess, Unexpected, Visitor};
 use serde::ser::Serializer;
 use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 use std::cmp::{Ord, Ordering};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt;
 use std::iter::once;
 use std::path::{Path, PathBuf};
@@ -31,7 +30,7 @@ use tracing::trace;
 
 pub const CONFIG_FILENAME: &str = ".versio.yaml";
 
-#[derive(Hash, Debug, Eq, PartialEq, Clone)]
+#[derive(Hash, Debug, Eq, PartialEq, Ord, PartialOrd, Clone)]
 pub struct ProjectId {
   id: u32,
   majors: Vec<u32>
@@ -54,11 +53,7 @@ impl FromStr for ProjectId {
 
 impl fmt::Display for ProjectId {
   fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
-    if self.majors.is_empty() {
-      write!(f, "{}", self.id)
-    } else {
-      write!(f, "{} {:?}", self.id, self.majors)
-    }
+    if self.majors.is_empty() { write!(f, "{}", self.id) } else { write!(f, "{} {:?}", self.id, self.majors) }
   }
 }
 
@@ -141,7 +136,7 @@ impl Config<CurrentState> {
 
   pub fn old_tags(&self) -> &OldTags { self.state.old_tags() }
 
-  pub fn hooks(&self) -> HashMap<ProjectId, (Option<&String>, &HookSet)> { self.file.hooks() }
+  pub fn hooks(&self) -> BTreeMap<ProjectId, (Option<&String>, &HookSet)> { self.file.hooks() }
 }
 
 impl<S: StateRead> Config<S> {
@@ -256,7 +251,7 @@ impl ConfigFile {
   }
 
   fn read(data: &str) -> Result<ConfigFile> {
-    let file: ConfigFile = serde_yaml::from_str(data)?;
+    let file: ConfigFile = serde_saphyr::from_str(data)?;
     file.validate()?;
     Ok(file)
   }
@@ -274,7 +269,7 @@ impl ConfigFile {
   pub fn sizes(&self) -> &HashMap<String, Size> { &self.sizes }
   pub fn branch(&self) -> &Option<String> { self.options.branch() }
 
-  pub fn hooks(&self) -> HashMap<ProjectId, (Option<&String>, &HookSet)> {
+  pub fn hooks(&self) -> BTreeMap<ProjectId, (Option<&String>, &HookSet)> {
     self.projects.iter().map(|p| (p.id().clone(), (p.root(), p.hooks()))).collect()
   }
 
@@ -345,7 +340,7 @@ pub struct Project {
   #[serde(default)]
   excludes: Vec<String>,
   #[serde(default)]
-  depends: HashMap<ProjectId, Depends>,
+  depends: BTreeMap<ProjectId, Depends>,
   changelog: Option<ChangelogConfig>,
   version: Location,
   #[serde(default)]
@@ -364,8 +359,8 @@ pub struct Project {
 impl Project {
   pub fn id(&self) -> &ProjectId { &self.id }
   pub fn name(&self) -> &str { &self.name }
-  pub fn depends(&self) -> &HashMap<ProjectId, Depends> { &self.depends }
-  pub fn root(&self) -> Option<&String> { self.root.as_ref().and_then(|r| if r == "." { None } else { Some(r) }) }
+  pub fn depends(&self) -> &BTreeMap<ProjectId, Depends> { &self.depends }
+  pub fn root(&self) -> Option<&String> { self.root.as_ref().filter(|&r| r != ".") }
   pub fn hooks(&self) -> &HookSet { &self.hooks }
   pub fn labels(&self) -> &[String] { &self.labels }
 
@@ -375,15 +370,15 @@ impl Project {
 
   pub fn verify_restrictions(&self, vers: &str) -> Result<()> {
     let major = Size::parts(vers)?[0];
-    if let Some(tag_majors) = self.tag_majors() {
-      if !tag_majors.contains(&major) {
-        bail!("Illegal version {} for restricted project \"{}\" with majors {:?}.", vers, self.id, tag_majors);
-      }
+    if let Some(tag_majors) = self.tag_majors()
+      && !tag_majors.contains(&major)
+    {
+      bail!("Illegal version {} for restricted project \"{}\" with majors {:?}.", vers, self.id, tag_majors);
     }
     Ok(())
   }
 
-  pub fn changelog(&self) -> Option<(Cow<str>, &str)> {
+  pub fn changelog(&self) -> Option<(Cow<'_, str>, &str)> {
     self.changelog.as_ref().map(|changelog| {
       if let Some(root) = self.root() {
         (
@@ -545,7 +540,7 @@ impl Project {
     }
   }
 
-  fn expand<R: FilesRead>(self, read: &R) -> Result<impl Iterator<Item = Project>> {
+  fn expand<R: FilesRead>(self, read: &R) -> Result<impl Iterator<Item = Project> + use<R>> {
     if let Some(subs) = self.read_subs(read)? {
       Ok(E2::A(subs.into_iter().map(move |sub| Project {
         name: expand_name(&self.name, &sub),
@@ -775,10 +770,10 @@ impl Serialize for HookSet {
 impl JsonSchema for HookSet {
   fn schema_name() -> Cow<'static, str> { "HookSet".into() }
 
-  fn json_schema(gen: &mut SchemaGenerator) -> Schema {
+  fn json_schema(generator: &mut SchemaGenerator) -> Schema {
     json_schema!({
       "type": "object",
-      "additionalProperties": gen.subschema_for::<Hook>()
+      "additionalProperties": generator.subschema_for::<Hook>()
     })
   }
 }
@@ -843,12 +838,8 @@ fn expand_excludes(excludes: &[String], sub: &SubExtent) -> Vec<String> {
   result
 }
 
-fn expand_depends(depends: &HashMap<ProjectId, Depends>, sub: &SubExtent) -> HashMap<ProjectId, Depends> {
-  if sub.is_largest() {
-    depends.clone()
-  } else {
-    HashMap::new()
-  }
+fn expand_depends(depends: &BTreeMap<ProjectId, Depends>, sub: &SubExtent) -> BTreeMap<ProjectId, Depends> {
+  if sub.is_largest() { depends.clone() } else { BTreeMap::new() }
 }
 
 fn expand_version(version: &Location, sub: &SubExtent) -> Location {
@@ -1078,7 +1069,7 @@ impl<'de> Deserialize<'de> for Location {
 impl JsonSchema for Location {
   fn schema_name() -> Cow<'static, str> { "Location".into() }
 
-  fn json_schema(gen: &mut SchemaGenerator) -> Schema {
+  fn json_schema(generator: &mut SchemaGenerator) -> Schema {
     struct PartSpec;
     impl JsonSchema for PartSpec {
       fn schema_name() -> Cow<'static, str> { "PartSpec".into() }
@@ -1103,7 +1094,7 @@ impl JsonSchema for Location {
       format: Option<String>
     }
 
-    <InnerLoc>::json_schema(gen)
+    <InnerLoc>::json_schema(generator)
   }
 }
 
@@ -1216,7 +1207,7 @@ impl CommitConfig {
 
   pub fn default_message() -> String { "build(deploy): Versio update versions".into() }
   pub fn default_author() -> String { "Versio".into() }
-  pub fn default_email() -> String { "github.com/chaaz/versio".into() }
+  pub fn default_email() -> String { "noreply@versio.invalid".into() }
 }
 
 impl Default for CommitConfig {
@@ -1454,7 +1445,7 @@ fn deser_sizes<'de, D: Deserializer<'de>>(desr: D) -> std::result::Result<HashMa
   desr.deserialize_map(MapVisitor)
 }
 
-fn schema_sizes(gen: &mut SchemaGenerator) -> Schema {
+fn schema_sizes(generator: &mut SchemaGenerator) -> Schema {
   #[derive(JsonSchema)]
   #[allow(dead_code)]
   struct InnerSizes {
@@ -1467,7 +1458,7 @@ fn schema_sizes(gen: &mut SchemaGenerator) -> Schema {
     empty: Option<Vec<String>>
   }
 
-  <InnerSizes>::json_schema(gen)
+  <InnerSizes>::json_schema(generator)
 }
 
 fn insert_angular(result: &mut HashMap<String, Size>) {
@@ -1494,7 +1485,7 @@ fn match_opts() -> MatchOptions { MatchOptions { require_literal_separator: true
 
 #[cfg(test)]
 mod test {
-  use super::{ConfigFile, FileLocation, HashMap, Location, Picker, Project, ProjectId, ScanningPicker, Size};
+  use super::{ConfigFile, FileLocation, Location, Picker, Project, ProjectId, ScanningPicker, Size};
   use crate::scan::parts::Part;
 
   #[test]
@@ -1701,7 +1692,7 @@ sizes:
       root: Some("base".into()),
       includes: vec!["**/*".into()],
       excludes: Vec::new(),
-      depends: HashMap::new(),
+      depends: std::collections::BTreeMap::new(),
       changelog: None,
       version: Location::File(FileLocation {
         file: "package.json".into(),
@@ -1728,7 +1719,7 @@ sizes:
       root: Some("base".into()),
       includes: vec!["**/*".into()],
       excludes: vec!["internal/**/*".into()],
-      depends: HashMap::new(),
+      depends: std::collections::BTreeMap::new(),
       changelog: None,
       version: Location::File(FileLocation {
         file: "package.json".into(),
@@ -1754,7 +1745,7 @@ sizes:
       root: Some("base".into()),
       includes: vec![],
       excludes: vec!["internal/**/*".into()],
-      depends: HashMap::new(),
+      depends: std::collections::BTreeMap::new(),
       changelog: None,
       version: Location::File(FileLocation {
         file: "package.json".into(),

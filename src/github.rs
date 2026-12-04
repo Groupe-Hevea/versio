@@ -1,11 +1,11 @@
 //! Interactions with github API v4.
 
 use crate::errors::Result;
-use crate::git::{time_to_datetime, Auth, CommitInfoBuf, FromTag, FromTagBuf, FullPr, GithubInfo, Repo, Span};
-use chrono::{DateTime, FixedOffset, TimeZone, Utc};
+use crate::git::{Auth, CommitInfoBuf, FromTag, FromTagBuf, FullPr, GithubInfo, Repo, Span};
+use jiff::Timestamp;
 use octocrab::Octocrab;
-use serde::de::{self, Deserializer, Visitor};
 use serde::Deserialize;
+use serde::de::{self, Deserializer, Visitor};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::fmt;
 
@@ -27,16 +27,7 @@ pub async fn changes(auth: &Option<Auth>, repo: &Repo, baseref: FromTagBuf, head
 
   let mut discover_order = 0;
   let mut queue = VecDeque::new();
-  let offset = FixedOffset::west_opt(0).expect("0 should be in bounds");
-  let pr_zero = FullPr::lookup(
-    repo,
-    baseref,
-    headref.clone(),
-    0,
-    "".into(),
-    offset.timestamp_opt(Utc::now().timestamp(), 0).single().expect("utc/0 in bounds"),
-    discover_order
-  )?;
+  let pr_zero = FullPr::lookup(repo, baseref, headref.clone(), 0, "".into(), Timestamp::now(), discover_order)?;
   discover_order += 1;
   queue.push_back(pr_zero.span().ok_or_else(|| bad!("Unable to get oid for seed ref \"{}\".", headref))?);
   all_prs.insert(pr_zero.number(), pr_zero);
@@ -88,7 +79,7 @@ pub async fn changes(auth: &Option<Auth>, repo: &Repo, baseref: FromTagBuf, head
       })
       .collect::<Result<_>>()?;
 
-    all_commits.extend(commit_list.into_iter());
+    all_commits.extend(commit_list);
   }
 
   Ok(Changes { commits: all_commits, groups: all_prs })
@@ -142,7 +133,7 @@ fragment commitResult on Commit {
   let variables = format!(
     r#"{{ "sha": "{}", "since": "{}", "owner": "{}", "repo": "{}" }}"#,
     span.end(),
-    time_to_datetime(span.since()).to_rfc3339(),
+    span.since(),
     github_info.owner_name(),
     github_info.repo_name()
   );
@@ -261,7 +252,7 @@ struct PrEdgeNode {
   #[serde(rename = "baseRefOid")]
   base_ref_oid: String,
   #[serde(rename = "closedAt", deserialize_with = "deserialize_datetime")]
-  closed_at: DateTime<FixedOffset>
+  closed_at: Timestamp
 }
 
 impl PrEdgeNode {
@@ -281,11 +272,11 @@ impl PrEdgeNode {
   }
 }
 
-fn deserialize_datetime<'de, D: Deserializer<'de>>(desr: D) -> std::result::Result<DateTime<FixedOffset>, D::Error> {
+fn deserialize_datetime<'de, D: Deserializer<'de>>(desr: D) -> std::result::Result<Timestamp, D::Error> {
   struct DateTimeVisitor;
 
   impl Visitor<'_> for DateTimeVisitor {
-    type Value = DateTime<FixedOffset>;
+    type Value = Timestamp;
 
     fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result { formatter.write_str("an RFC 3339 datetime") }
 
@@ -293,13 +284,10 @@ fn deserialize_datetime<'de, D: Deserializer<'de>>(desr: D) -> std::result::Resu
       if v.is_empty() || v.trim() == "null" {
         return self.visit_none();
       }
-      DateTime::parse_from_rfc3339(v).map_err(|e| de::Error::custom(format!("Couldn't parse date {}: {:?}", v, e)))
+      v.parse().map_err(|e| de::Error::custom(format!("Couldn't parse date {}: {}", v, e)))
     }
 
-    fn visit_none<E: de::Error>(self) -> std::result::Result<Self::Value, E> {
-      let offset = FixedOffset::west_opt(0).expect("0 in bounds");
-      Ok(offset.timestamp_opt(Utc::now().timestamp(), 0).single().expect("utc/0 in bounds"))
-    }
+    fn visit_none<E: de::Error>(self) -> std::result::Result<Self::Value, E> { Ok(Timestamp::now()) }
 
     fn visit_unit<E: de::Error>(self) -> std::result::Result<Self::Value, E> { self.visit_none() }
   }

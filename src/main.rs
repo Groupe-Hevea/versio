@@ -2,13 +2,13 @@
 
 mod cli;
 
-use tokio::runtime::Runtime;
-use tracing_subscriber::{fmt, prelude::*, EnvFilter};
+use tracing_subscriber::{EnvFilter, fmt, prelude::*};
 use versio::commands::early_info;
 use versio::errors::Result;
 
-fn main() {
-  if let Err(e) = Runtime::new().unwrap().block_on(run()) {
+#[tokio::main(flavor = "current_thread")]
+async fn main() {
+  if let Err(e) = run().await {
     use std::io::Write;
     let stderr = &mut std::io::stderr();
 

@@ -2,10 +2,10 @@
 
 use crate::errors::Result;
 use crate::mark::Mark;
+use crate::scan::Scanner;
 #[cfg(test)]
 use crate::scan::parts::ToPart;
 use crate::scan::parts::{IntoPartVec, Part};
-use crate::scan::Scanner;
 use serde::de::{self, DeserializeSeed, Deserializer, IgnoredAny, MapAccess, SeqAccess, Unexpected, Visitor};
 use std::sync::{Arc, Mutex};
 

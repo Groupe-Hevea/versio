@@ -49,21 +49,8 @@ pub enum Part {
   Map(String)
 }
 
-impl Part {
-  pub fn seq_ind(&self) -> usize {
-    match self {
-      Part::Seq(i) => *i,
-      _ => panic!("Part is not seq")
-    }
-  }
-}
-
 pub fn is_match_str(key: &str, part: Option<&Part>) -> bool {
-  if let Some(Part::Map(k)) = part {
-    key == k
-  } else {
-    false
-  }
+  if let Some(Part::Map(k)) = part { key == k } else { false }
 }
 
 pub fn deserialize_parts<'de, D: Deserializer<'de>>(desr: D) -> std::result::Result<Vec<Part>, D::Error> {

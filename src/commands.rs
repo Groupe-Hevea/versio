@@ -1,6 +1,5 @@
 //! The command-line options for the executable.
 
-use crate::bail;
 use crate::config::{Config, ConfigFile, ProjectId, Size};
 use crate::errors::{Context as _, Result};
 use crate::git::Repo;
@@ -10,8 +9,7 @@ use crate::state::{CommitState, StateRead};
 use crate::template::read_template;
 use crate::vcs::{VcsLevel, VcsRange, VcsState};
 use schemars::schema_for;
-use std::collections::HashMap;
-use std::fs::{remove_file, File};
+use std::fs::{File, remove_file};
 use std::io::BufReader;
 use std::path::{Path, PathBuf};
 
@@ -317,7 +315,7 @@ pub async fn release(
     return Ok(());
   }
 
-  let mut final_sizes = HashMap::new();
+  let mut final_sizes = std::collections::BTreeMap::new();
   for (id, (size, changelog)) in plan.incrs() {
     let proj = mono.get_project(id)?;
     let name = proj.name().to_string();

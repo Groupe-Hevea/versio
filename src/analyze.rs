@@ -1,12 +1,11 @@
 //! Some simple routines to compare the difference between sets of projects.
 
 use crate::config::ProjectId;
-use std::collections::HashMap;
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashMap};
 
 pub fn analyze(olds: Vec<AnnotatedMark>, news: Vec<AnnotatedMark>) -> Analysis {
-  let olds_ids: HashSet<ProjectId> = olds.iter().map(|m| m.id.clone()).collect();
-  let news_ids: HashSet<ProjectId> = news.iter().map(|m| m.id.clone()).collect();
+  let olds_ids: BTreeSet<ProjectId> = olds.iter().map(|m| m.id.clone()).collect();
+  let news_ids: BTreeSet<ProjectId> = news.iter().map(|m| m.id.clone()).collect();
 
   let (older, old_matches): (Vec<_>, Vec<_>) = olds.into_iter().partition(|m| !news_ids.contains(&m.id));
   let (newer, new_matches): (Vec<_>, Vec<_>) = news.into_iter().partition(|m| !olds_ids.contains(&m.id));
@@ -61,19 +60,11 @@ impl Change {
   pub fn new_mark(&self) -> &AnnotatedMark { &self.new_mark }
 
   pub fn name(&self) -> Option<(&str, &str)> {
-    if self.name_change {
-      Some((self.old_mark.name(), self.new_mark.name()))
-    } else {
-      None
-    }
+    if self.name_change { Some((self.old_mark.name(), self.new_mark.name())) } else { None }
   }
 
   pub fn value(&self) -> Option<(&str, &str)> {
-    if self.value_change {
-      Some((&self.old_mark.mark, &self.new_mark.mark))
-    } else {
-      None
-    }
+    if self.value_change { Some((&self.old_mark.mark, &self.new_mark.mark)) } else { None }
   }
 }
 

@@ -1,7 +1,7 @@
 //! The way we output things to the user.
 
 use crate::analyze::Analysis;
-use crate::commands::{failed_hashes, InfoShow};
+use crate::commands::{InfoShow, failed_hashes};
 use crate::config::{Project, ProjectId, Size};
 use crate::errors::{Context as _, Result};
 use crate::github::Changes;
@@ -94,33 +94,35 @@ impl ProjOutput {
     let name_width = self.proj_lines.iter().map(|l| l.name.len()).max().unwrap_or(0);
     let id_width = self.proj_lines.iter().map(|l| l.id.to_string().len()).max().unwrap_or(0);
     if self.info_only {
-      let val = json!(self
-        .proj_lines
-        .iter()
-        .map(|line| {
-          let root = line.root.as_deref().unwrap_or(".");
-          let mut val = json!({});
-          if self.show.name() {
-            val["name"] = json!(line.name);
-          }
-          if self.show.root() {
-            val["root"] = json!(root);
-          }
-          if self.show.id() {
-            val["id"] = json!(line.id);
-          }
-          if self.show.full_version() {
-            val["full_version"] = json!(line.full_version);
-          }
-          if self.show.tag_prefix() {
-            val["tag_prefix"] = json!(line.tag_prefix);
-          }
-          if self.show.version() {
-            val["version"] = json!(line.version);
-          }
-          val
-        })
-        .collect::<Vec<_>>());
+      let val = json!(
+        self
+          .proj_lines
+          .iter()
+          .map(|line| {
+            let root = line.root.as_deref().unwrap_or(".");
+            let mut val = json!({});
+            if self.show.name() {
+              val["name"] = json!(line.name);
+            }
+            if self.show.root() {
+              val["root"] = json!(root);
+            }
+            if self.show.id() {
+              val["id"] = json!(line.id);
+            }
+            if self.show.full_version() {
+              val["full_version"] = json!(line.full_version);
+            }
+            if self.show.tag_prefix() {
+              val["tag_prefix"] = json!(line.tag_prefix);
+            }
+            if self.show.version() {
+              val["version"] = json!(line.version);
+            }
+            val
+          })
+          .collect::<Vec<_>>()
+      );
       println!("{}", serde_json::to_string(&val)?);
     } else {
       for line in &self.proj_lines {
@@ -362,10 +364,10 @@ impl PlanOutput {
     }
 
     for (id, (size, changelog)) in plan.incrs() {
-      if let Some(self_id) = self.id.as_ref() {
-        if id != self_id {
-          continue;
-        }
+      if let Some(self_id) = self.id.as_ref()
+        && id != self_id
+      {
+        continue;
       }
 
       let curt_proj = mono.get_project(id).unwrap();
@@ -457,10 +459,10 @@ impl PlanOutput {
     let template = read_template(tmpl, Some(orig_dir), false).await?;
 
     for (id, (_, changelog)) in plan.incrs() {
-      if let Some(self_id) = self.id.as_ref() {
-        if id != self_id {
-          continue;
-        }
+      if let Some(self_id) = self.id.as_ref()
+        && id != self_id
+      {
+        continue;
       }
 
       let curt_config = mono.config();
