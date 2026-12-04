@@ -202,7 +202,8 @@ impl StateWrite {
     Ok(())
   }
 
-  pub fn commit(&mut self, repo: &Repo, data: CommitArgs) -> Result<()> {
+  /// Writes, then commits and publishes unless `data.pause`; returns whether a commit was made.
+  pub fn commit(&mut self, repo: &Repo, data: CommitArgs) -> Result<bool> {
     for write in &self.writes {
       write.write()?;
     }
@@ -239,7 +240,8 @@ impl StateWrite {
 
     if data.pause {
       let file = OpenOptions::new().create(true).write(true).truncate(true).open(".versio-paused")?;
-      Ok(serde_json::to_writer(file, &commit_state)?)
+      serde_json::to_writer(file, &commit_state)?;
+      Ok(false)
     } else {
       commit_state.resume(repo)
     }
@@ -299,14 +301,16 @@ impl CommitState {
 
   pub fn commit_config(&self) -> &CommitConfig { &self.commit_config }
 
-  pub fn resume(&mut self, repo: &Repo) -> Result<()> {
-    if self.did_write {
+  /// Commits, tags and publishes; returns whether a commit was made.
+  pub fn resume(&mut self, repo: &Repo) -> Result<bool> {
+    let committed = if self.did_write {
       trace!("Wrote files, so committing.");
       let written: Vec<&Path> = self.written.iter().map(|p| p.as_path()).collect();
-      repo.commit(&written)?;
+      repo.commit(&written)?
     } else {
       trace!("No files written, so not committing.");
-    }
+      false
+    };
 
     for tag in &self.write.tag_head {
       repo.update_tag_head(tag)?;
@@ -339,7 +343,7 @@ impl CommitState {
 
     repo.publish()?;
 
-    Ok(())
+    Ok(committed)
   }
 }
 
@@ -405,10 +409,11 @@ impl SetCommand {
     if let Some(root) = self.root.as_ref() {
       command.current_dir(root);
     }
-    let full_command = format!("{} {}", self.cmd, self.val);
-    let status = command.args(["-e", "-c", &full_command]).status()?;
+    // The value goes in as `$1`, so the shell never parses it.
+    let full_command = format!("{} \"$1\"", self.cmd);
+    let status = command.args(["-e", "-c", &full_command, "versio-set", &self.val]).status()?;
     if !status.success() {
-      bail!("Unable to run hook {}.", self.cmd);
+      bail!("Unable to run setter {}.", self.cmd);
     } else {
       Ok(())
     }

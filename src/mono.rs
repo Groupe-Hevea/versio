@@ -71,7 +71,7 @@ impl Mono {
 
   pub fn write_changelogs(&mut self) -> Result<()> { self.next.write_changelogs() }
 
-  pub fn commit(&mut self, advance_prev: bool, pause: bool) -> Result<()> {
+  pub fn commit(&mut self, advance_prev: bool, pause: bool) -> Result<bool> {
     self.next.commit(
       &self.repo,
       CommitArgs::new(
@@ -127,10 +127,8 @@ impl Mono {
   }
 
   pub fn set_by_only(&mut self, val: &str) -> Result<()> {
-    if self.current.projects().len() != 1 {
-      bail!("No solo project.");
-    }
-    let id = self.current.projects().first().unwrap().id().clone();
+    let [solo] = self.current.projects() else { bail!("No solo project.") };
+    let id = solo.id().clone();
     self.set_by_id(&id, val)
   }
 
@@ -680,9 +678,7 @@ fn find_old_tags<'s, I: Iterator<Item = &'s Project>>(projects: I, prev_tag: &st
       for (tag, oid) in repo.tags_matching(Some(fnmatch.as_str()))? {
         let oid = oid.to_string();
         trace!("Found proj {} tag {} at {}.", proj.id(), tag, oid);
-        let by_id = by_proj_oid
-          .entry(proj.id().clone())
-          .or_insert_with(|| (proj.tag_prefix_separator().to_string(), HashMap::new()));
+        let by_id = by_proj_oid.entry(proj.id().clone()).or_insert_with(|| (version_stem(proj), HashMap::new()));
         by_id.1.entry(oid).or_insert_with(Vec::new).push(tag.to_string());
       }
     }
@@ -691,14 +687,17 @@ fn find_old_tags<'s, I: Iterator<Item = &'s Project>>(projects: I, prev_tag: &st
   let mut current = BTreeMap::new();
   for commit_oid in repo.commits_to_head(FromTag::new(prev_tag, true), false)?.map(|c| c.map(|c| c.id())) {
     let commit_oid = commit_oid?;
-    by_proj_oid.retain(|proj_id, (sep, by_id)| {
-      if let Some(tags) = by_id.remove(&commit_oid) {
-        let mut versions = tags_to_versions(sep, &tags);
-        versions.sort_unstable_by(version_sort);
-        current.insert(proj_id.clone(), versions[0].clone());
-        false
-      } else {
-        true
+    by_proj_oid.retain(|proj_id, (stem, by_id)| {
+      let Some(tags) = by_id.remove(&commit_oid) else { return true };
+      let mut versions = tags_to_versions(stem, &tags);
+      versions.sort_unstable_by(version_sort);
+      match versions.into_iter().next() {
+        Some(version) => {
+          current.insert(proj_id.clone(), version);
+          false
+        }
+        // Only tags that look like versions without being one (`v1.2`): keep looking further back.
+        None => true
       }
     });
   }
@@ -758,14 +757,20 @@ fn tag_fnmatches(proj: &Project) -> impl Iterator<Item = String> + '_ {
   }
 }
 
-fn tags_to_versions(prefix_sep: &str, tags: &[String]) -> Vec<String> {
+/// What precedes the version number in the project's tags: `{prefix}{separator}v`, or `v` with an empty prefix.
+fn version_stem(proj: &Project) -> String {
+  match proj.tag_prefix().as_deref() {
+    None | Some("") => "v".to_string(),
+    Some(pref) => format!("{}{}v", pref, proj.tag_prefix_separator())
+  }
+}
+
+fn tags_to_versions(stem: &str, tags: &[String]) -> Vec<String> {
   tags
     .iter()
-    .map(|tag| {
-      let v = tag.rfind(prefix_sep).map(|d| d + 1).unwrap_or(0);
-      tag[v + 1 ..].to_string()
-    })
+    .filter_map(|tag| tag.strip_prefix(stem))
     .filter(|v| Size::parts(v).is_ok())
+    .map(|v| v.to_string())
     .collect()
 }
 
@@ -798,5 +803,20 @@ fn version_sort(a: &String, b: &String) -> Ordering {
     Ordering::Less
   } else {
     Ordering::Equal
+  }
+}
+
+#[cfg(test)]
+mod test {
+  use super::tags_to_versions;
+
+  #[test]
+  fn versions_from_tags() {
+    let tags: Vec<String> = ["alpha--v1.2.3", "alpha--v1.2", "alpha--v2.0.0-rc", "beta--v9.9.9", "alpha--v1.10.0"]
+      .iter()
+      .map(|t| t.to_string())
+      .collect();
+    assert_eq!(tags_to_versions("alpha--v", &tags), vec!["1.2.3", "1.10.0"]);
+    assert_eq!(tags_to_versions("v", &["v0.1.0".to_string(), "x0.1.0".to_string()]), vec!["0.1.0"]);
   }
 }

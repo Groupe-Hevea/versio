@@ -211,3 +211,29 @@ fn remote_release_over_ssh() {
   assert_eq!(sb.tags(), sb.remote_tags(), "tags pushed");
   assert_eq!(sb.git(&["log", "-1", "--format=%an <%ae>"]), "Versio <noreply@versio.invalid>\n");
 }
+
+#[test]
+fn setter_receives_the_version_as_one_argument() {
+  let sb = Sandbox::local();
+  let config = r#"options:
+  prev_tag: "versio-prev"
+projects:
+  - name: tool
+    id: 1
+    tag_prefix: ""
+    version:
+      get: "cat ver.txt"
+      set: "printf '%s|%s' \"$#\" > ver.txt"
+sizes:
+  use_angular: true
+"#;
+  sb.commit("chore: seed", &[(".versio.yaml", config), ("ver.txt", "0.1.0")]);
+  sb.git(&["tag", "-a", "-m", r#"{"versions":{}}"#, "versio-prev"]);
+  sb.commit("feat: something", &[("src.txt", "x\n")]);
+
+  sb.versio(&["-l", "local", "release"]);
+
+  // One argument: the version, after the command's own words.
+  assert_eq!(sb.read("ver.txt"), "1|0.2.0");
+  assert_eq!(sb.git(&["status", "--porcelain"]), "", "setter changes are committed");
+}

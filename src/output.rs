@@ -56,6 +56,9 @@ impl Default for ResumeOutput {
 impl ResumeOutput {
   pub fn new() -> ResumeOutput { ResumeOutput {} }
   pub fn write_done(&mut self) -> Result<()> { Ok(()) }
+  pub fn write_commit(&mut self) {
+    println!("Changes committed.");
+  }
 
   pub fn commit(&mut self) -> Result<()> {
     println!("Release complete.");
@@ -370,7 +373,7 @@ impl PlanOutput {
         continue;
       }
 
-      let curt_proj = mono.get_project(id).unwrap();
+      let curt_proj = mono.get_project(id)?;
       println!("{} : {}", curt_proj.name(), size);
 
       let curt_config = mono.config();
@@ -379,7 +382,7 @@ impl PlanOutput {
       let curt_vers = curt_config
         .get_value(id)
         .with_context(|| format!("Unable to find project {} value.", id))?
-        .unwrap_or_else(|| panic!("No such project {}.", id));
+        .ok_or_else(|| bad!("No such project {}.", id))?;
 
       if let Some(prev_vers) = prev_vers {
         if size.is_failure() {
@@ -469,7 +472,7 @@ impl PlanOutput {
       let curt_vers = curt_config
         .get_value(id)
         .with_context(|| format!("Unable to find project {} value.", id))?
-        .unwrap_or_else(|| panic!("No such project {}.", id));
+        .ok_or_else(|| bad!("No such project {}.", id))?;
 
       let proj = curt_config.get_project(id).ok_or_else(|| bad!("No such project ID {}", id))?;
       let proj = ProjLine::from_version(proj, curt_vers.clone())?;

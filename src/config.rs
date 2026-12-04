@@ -78,34 +78,32 @@ impl<'de> Deserialize<'de> for ProjectId {
 
       fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result { formatter.write_str("a project id") }
 
-      fn visit_i8<E: de::Error>(self, v: i8) -> DeResult<E> { Ok(ProjectId::from_id(v as u32)) }
-      fn visit_i16<E: de::Error>(self, v: i16) -> DeResult<E> { Ok(ProjectId::from_id(v as u32)) }
-      fn visit_i32<E: de::Error>(self, v: i32) -> DeResult<E> { Ok(ProjectId::from_id(v as u32)) }
-      fn visit_i64<E: de::Error>(self, v: i64) -> DeResult<E> { Ok(ProjectId::from_id(v as u32)) }
-      fn visit_i128<E: de::Error>(self, v: i128) -> DeResult<E> { Ok(ProjectId::from_id(v as u32)) }
-      fn visit_u8<E: de::Error>(self, v: u8) -> DeResult<E> { Ok(ProjectId::from_id(v as u32)) }
-      fn visit_u16<E: de::Error>(self, v: u16) -> DeResult<E> { Ok(ProjectId::from_id(v as u32)) }
-      fn visit_u32<E: de::Error>(self, v: u32) -> DeResult<E> { Ok(ProjectId::from_id(v)) }
-      fn visit_u64<E: de::Error>(self, v: u64) -> DeResult<E> { Ok(ProjectId::from_id(v as u32)) }
-      fn visit_u128<E: de::Error>(self, v: u128) -> DeResult<E> { Ok(ProjectId::from_id(v as u32)) }
-      fn visit_f32<E: de::Error>(self, v: f32) -> DeResult<E> { Ok(ProjectId::from_id(v as u32)) }
-      fn visit_f64<E: de::Error>(self, v: f64) -> DeResult<E> { Ok(ProjectId::from_id(v as u32)) }
+      fn visit_i64<E: de::Error>(self, v: i64) -> DeResult<E> {
+        let id = u32::try_from(v).map_err(|_| E::invalid_value(Unexpected::Signed(v), &self))?;
+        Ok(ProjectId::from_id(id))
+      }
 
+      fn visit_u64<E: de::Error>(self, v: u64) -> DeResult<E> {
+        let id = u32::try_from(v).map_err(|_| E::invalid_value(Unexpected::Unsigned(v), &self))?;
+        Ok(ProjectId::from_id(id))
+      }
+
+      /// Either `1` or, for a major subdirectory, `1 [2, 3]` as written by `Display`.
       fn visit_str<E: de::Error>(self, v: &str) -> DeResult<E> {
-        let id_majors: Vec<&str> = v.splitn(2, ' ').collect();
-        if id_majors.len() > 1 {
-          let v = id_majors[0].parse().map_err(|_| E::invalid_value(Unexpected::Str(v), &self))?;
-          let maj = id_majors[1];
-          let maj = maj[1 .. id_majors[1].len() - 1]
-            .split(", ")
-            .map(|m| m.parse())
-            .collect::<std::result::Result<Vec<u32>, std::num::ParseIntError>>()
-            .map_err(|_| E::invalid_value(Unexpected::Str(maj), &self))?;
-          Ok(ProjectId::new(v, maj))
-        } else {
-          let v = id_majors[0].parse().map_err(|_| E::invalid_value(Unexpected::Str(v), &self))?;
-          Ok(ProjectId::from_id(v))
-        }
+        let invalid = || E::invalid_value(Unexpected::Str(v), &self);
+        let (id, majors) = match v.split_once(' ') {
+          Some((id, majors)) => (id, Some(majors)),
+          None => (v, None)
+        };
+        let id = id.parse().map_err(|_| invalid())?;
+        let Some(majors) = majors else { return Ok(ProjectId::from_id(id)) };
+        let majors = majors.strip_prefix('[').and_then(|m| m.strip_suffix(']')).ok_or_else(invalid)?;
+        let majors = majors
+          .split(',')
+          .map(|m| m.trim().parse())
+          .collect::<std::result::Result<Vec<u32>, _>>()
+          .map_err(|_| invalid())?;
+        Ok(ProjectId::new(id, majors))
       }
     }
 
@@ -1485,6 +1483,19 @@ fn match_opts() -> MatchOptions { MatchOptions { require_literal_separator: true
 
 #[cfg(test)]
 mod test {
+  #[test]
+  fn test_project_id_forms() {
+    let parse = |s: &str| serde_json::from_str::<ProjectId>(s);
+    assert_eq!(parse("3").unwrap(), ProjectId::from_id(3));
+    assert_eq!(parse("\"3\"").unwrap(), ProjectId::from_id(3));
+    assert_eq!(parse("\"3 [1, 2]\"").unwrap(), ProjectId::new(3, vec![1, 2]));
+    let id = ProjectId::new(4, vec![2]);
+    assert_eq!(parse(&serde_json::to_string(&id).unwrap()).unwrap(), id);
+    for bad in ["-1", "4294967296", "\"3 [1\"", "\"3 x\"", "\"3 []\"", "\"a\""] {
+      assert!(parse(bad).is_err(), "{} should be refused", bad);
+    }
+  }
+
   use super::{ConfigFile, FileLocation, Location, Picker, Project, ProjectId, ScanningPicker, Size};
   use crate::scan::parts::Part;
 

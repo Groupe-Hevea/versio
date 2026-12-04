@@ -90,10 +90,8 @@ fn get_using_cfg<R: StateRead>(
     let id = cfg.find_exact(name)?;
     output.write_project(ProjLine::from(cfg.get_project(id).ok_or_else(ensure)?, reader)?)?;
   } else {
-    if cfg.projects().len() != 1 {
-      bail!("No solo project.");
-    }
-    let id = cfg.projects().first().unwrap().id();
+    let [solo] = cfg.projects() else { bail!("No solo project.") };
+    let id = solo.id();
     output.write_project(ProjLine::from(cfg.get_project(id).ok_or_else(ensure)?, reader)?)?;
   }
 
@@ -132,7 +130,8 @@ pub fn set(pref_vcs: Option<VcsRange>, id: Option<&u32>, name: &NameMatch, value
     mono.set_by_only(value)?;
   }
 
-  mono.commit(false, false)
+  mono.commit(false, false)?;
+  Ok(())
 }
 
 pub fn diff(pref_vcs: Option<VcsRange>, ignore_current: bool) -> Result<()> {
@@ -325,7 +324,7 @@ pub async fn release(
     let curt_vers = curt_config
       .get_value(id)
       .with_context(|| format!("Unable to find project {} value.", id))?
-      .unwrap_or_else(|| panic!("No such project {}.", id));
+      .ok_or_else(|| bad!("No such project {}.", id))?;
     let prev_vers = prev_config.get_value(id).with_context(|| format!("Unable to find prev {} value.", id))?;
     let new_vers = if size == &Size::Empty {
       output.write_no_change(all, false, name.clone(), prev_vers.clone(), curt_vers.clone());
@@ -373,11 +372,13 @@ pub async fn release(
 
   match dry {
     Engagement::Full => {
-      mono.commit(true, pause)?;
+      let committed = mono.commit(true, pause)?;
       if pause {
         output.write_pause();
       } else {
-        output.write_commit();
+        if committed {
+          output.write_commit();
+        }
         output.write_done();
       }
     }
@@ -409,7 +410,9 @@ pub fn resume(user_pref_vcs: Option<VcsRange>) -> Result<()> {
     commit
   };
   let repo = Repo::open(".", VcsState::new(vcs.max(), false), commit.commit_config().clone())?;
-  commit.resume(&repo)?;
+  if commit.resume(&repo)? {
+    output.write_commit();
+  }
 
   output.write_done()?;
   output.commit()?;
