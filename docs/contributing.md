@@ -54,14 +54,14 @@ can run it locally as described in the [use cases doc](./use_cases.md).
 
 [dev guidelines]: #dev-guidelines
 
-Here are the development guidelines for Versio. In order to practice
-them, you may need to install some tools:
+Here are the development guidelines for Versio. The project's tools are
+pinned in `aqua.yaml` and `rust-toolchain.toml`; with
+[aqua](https://aquaproj.github.io/) and rustup installed:
 
 ```
-$ rustup toolchain install nightly
-$ rustup component add rustfmt --toolchain nightly
-$ cargo install cargo-audit
-$ rustup component add clippy
+$ aqua install
+$ rustup toolchain install nightly --component rustfmt   # for rustfmt.toml
+$ task ci                                                # what the CI checks
 ```
 
 ### Warnings
@@ -120,10 +120,9 @@ linter. Run `cargo clippy` to run all lint checks.
 **Always audit your dependencies!** If you don't, your PR will be
 rejected.
 
-We use the default [cargo audit](https://github.com/RustSec/cargo-audit)
-command. Run `cargo audit --deny-warnings` to perform a vulnerability
-scan on all dependencies. The `--deny-warnings` flag treats warnings as
-errors.
+We use [cargo deny](https://embarkstudios.github.io/cargo-deny/),
+configured in `deny.toml`: run `task deny` to check advisories,
+licenses, banned crates and sources.
 
 ### Testing
 
@@ -134,67 +133,22 @@ Any new modules created should have their own set of unit tests.
 Additions to modules should also expand that module's unit tests. New
 functionality should expand the application's integration tests.
 
-Run `cargo test` to run all unit tests.
+Run `task test` to run all unit and end-to-end tests. The end-to-end
+tests (`tests/release.rs`) build throwaway git repositories, run the
+`versio` binary in them and compare the outcome with the snapshots in
+`tests/snapshots` ([insta](https://insta.rs/)): review any snapshot
+change carefully before accepting it.
 
-## GitHub Actions
+## Releasing
 
-Versio uses
-[Yambler](https://github.com/chaaz/versio-actions/tree/main/yambler) in
-order to more easily handle repetitive GitHub Actions. The main
-workflows are saved in `.github/workflows-src/` and snippets in
-`.github/snippets/`. When you create or change workflows, just run the
-script `yamble-repo.sh` (available from
-[here](https://github.com/chaaz/versio-actions/blob/main/scripts/yamble-repo.sh))
-which generates workflow files into `~/.github/workflows`.
+The `release` workflow (run manually from GitHub Actions) uses Versio
+itself, built from the current commit, to bump the version and write the
+changelog; it then builds the binaries and publishes them, with their
+`SHA256SUMS`, on a GitHub release.
 
-**DON'T EDIT THE WORKFLOW FILES DIRECTLY**. You should only edit the
-workflow sources in `workflow-src`, or the snippets in `snippets`, and
-then run the `yamble-repo` script. You will still need to
-add/commit/push the generated files in `workflow`, however, in order for
-GitHub Actions to use them.
-
-As mentioned in the Yambler README, you can copy the companion script
-`yamble-repo-pre-push.sh` to a file named `.git/hooks/pre-push` in your
-local copy of the `versio` repo. This will ensure that your workflows
-are synced before you share them.
-
-## Platform-specific help
-
-[platform-specific help]: #platform-specific-help
-
-### Linux
-
-[linux]: #linux
-
-When building on linux, you should set the following environment
-variables before running `cargo build` or `cargo install`. The options
-below are the standard locations for Ubuntu 18 (bionic).
+To build the release binaries locally:
 
 ```
-$ export RUSTFLAGS='-D warnings -C link-args=-s'
+$ task build:musl                                 # static Linux x86_64 and arm64
+$ task build:target TARGET=aarch64-apple-darwin   # on macOS
 ```
-
-`link-args=-s` passes `--strip-debug` to the linker, and ensures that
-the resulting executable is a reasonable size: without that option, the
-binary easily expand to over 100M. If you forget to include this option,
-you should manually run `strip` on the resulting executable.
-
-### Windows
-
-[windows]: #windows
-
-We compile using the MSVC ([M]icro[S]oft [V]isual studio [C]omponents)
-toolchain, which is the default. The latest version of Rust allows you
-to install Community Edition C Components as part of the Rust MSVC
-target installation; this is the easiest option if you don't already
-have Visual Studio installed. Otherwise, you'll need to install MSVC
-Visual Studio (Community Edition 2017 is tested) or its runtime
-components yourself.
-
-### MacOS
-
-[macos]: #macos
-
-No additional configuration is needed to build Versio for MacOS
-platforms, although you may want to set `RUSTFLAGS='-D warnings'` to
-ensure the highest-quality build.

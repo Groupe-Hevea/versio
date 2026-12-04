@@ -12,7 +12,7 @@ don't have to deal with the same frustration.
 
 If you think you've found a bug, or if you're frustrated by some
 behavior and you want Versio to act better, let us know! We're using 
-[issue tracking](https://github.com/chaaz/versio/issues) on this
+[issue tracking](https://github.com/Groupe-Hevea/versio/issues) on this
 repository, so just open a issue. You may also want to browse through
 the open issues first, so that you're not duplicating work. If you
 find an existing issue that matches what you're seeing, do
@@ -20,7 +20,7 @@ comment there how it effects you--a high traffic issue will let us
 prioritize what's important to build.
 
 You might also want to look at the [installation
-page](https://github.com/chaaz/versio/blob/main/docs/installing.md), to
+page](https://github.com/Groupe-Hevea/versio/blob/main/docs/installing.md), to
 make sure that all of Versio's external requirements are available.
 
 Also, take a look at our [use case page](./use_cases.md): in case you're

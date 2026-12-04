@@ -407,7 +407,8 @@ relative to the base of the repo; other paths are relative to that root
   - `author`: (optional) The listed author of the commit. If not
     specified, this will be the name of this application, `"Versio"`.
   - `email`: (optional) The email of the commitor. If not specified,
-    this will be Versio's github location: `"github.com/chaaz/versio"`.
+    this will be `"noreply@versio.invalid"`, an address that belongs
+    to nobody.
 
 - `sizes`
 

@@ -12,10 +12,26 @@ Versio is especially intelligent when dealing with
 individual control of each project within the repo, but also managing
 dependencies and references among them.
 
+## About this fork
+
+This is Groupe Hévéa's maintained fork of
+[chaaz/versio](https://github.com/chaaz/versio), which is no longer
+maintained. Compared with upstream 0.8.5, it:
+
+- reads repositories with [gitoxide](https://github.com/GitoxideLabs/gitoxide)
+  and leaves commits, tags and pushes to the `git` command, so your git
+  configuration (identity, signing, credentials) applies;
+- publishes a release in a single atomic push: the branch only moves
+  forward, tags are never forced, and the prev tag only moves if nobody
+  else moved it;
+- ships static Linux binaries (x86_64 and arm64) that run on any
+  distribution, with no OpenSSL, libgit2 or GnuPG dependency;
+- produces deterministic output (projects and hooks in id order).
+
 ## Getting Started
 
 The fastest way to install is to use one of the pre-built programs from
-our [Releases](https://github.com/chaaz/versio/releases). See the
+our [Releases](https://github.com/Groupe-Hevea/versio/releases). See the
 [Installation docs](./docs/installing.md) for more details and alternate
 methods to install Versio.
 
@@ -37,7 +53,7 @@ can use Versio in your projects.
 
 Versio is listed some places, and used by some projects. If you find
 Versio in the wild--or if you use it yourself--and it's not shown here,
-please submit an [issue](https://github.com/chaaz/versio/issues). We'll
+please submit an [issue](https://github.com/Groupe-Hevea/versio/issues). We'll
 make sure you're mentioned.
 
 We're listed here!
