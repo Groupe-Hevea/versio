@@ -1,0 +1,13 @@
+---
+# aqua - Declarative CLI Version Manager
+# https://aquaproj.github.io/
+registries:
+  - type: standard
+    ref: v4.596.0 # renovate: depName=aquaproj/aqua-registry
+packages:
+  - name: go-task/task@v3.55.0
+  - name: ziglang/zig@0.15.1
+  - name: rust-cross/cargo-zigbuild@v0.24.1
+  - name: EmbarkStudios/cargo-deny@0.22.3
+  - name: rhysd/actionlint@v1.7.12
+  - name: suzuki-shunsuke/ghalint@v1.6.0

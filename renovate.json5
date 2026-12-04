@@ -1,0 +1,18 @@
+{
+  extends: [
+    'config:recommended',
+    'github>aquaproj/aqua-renovate-config#2.15.0',
+    'helpers:pinGitHubActionDigests',
+    ':semanticCommitTypeAll(build)',
+  ],
+  dependencyDashboard: true,
+  schedule: ['every weekend'],
+  timezone: 'Europe/Paris',
+  packageRules: [
+    {
+      groupName: 'cargo (non-major)',
+      matchManagers: ['cargo'],
+      matchUpdateTypes: ['minor', 'patch'],
+    },
+  ],
+}

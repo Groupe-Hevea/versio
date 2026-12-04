@@ -1,0 +1,67 @@
+# https://taskfile.dev
+version: '3'
+
+vars:
+  MUSL_TARGETS: x86_64-unknown-linux-musl aarch64-unknown-linux-musl
+
+tasks:
+  default:
+    cmds:
+      - task --list
+    silent: true
+
+  fmt:
+    desc: Format the code (the rustfmt options in use need nightly)
+    cmds:
+      - cargo +nightly fmt
+
+  lint:
+    desc: Check formatting and lints
+    cmds:
+      - cargo +nightly fmt --check
+      - cargo clippy --all-targets --locked -- -D warnings
+
+  test:
+    desc: Run unit and end-to-end tests
+    cmds:
+      - cargo test --locked
+
+  deny:
+    desc: Check advisories, licenses, banned or duplicate crates and sources
+    cmds:
+      - cargo deny check
+
+  lint:workflows:
+    desc: Check the GitHub workflows
+    cmds:
+      - actionlint
+      - ghalint run
+
+  ci:
+    desc: Everything the CI checks on a pull request
+    cmds:
+      - task: lint
+      - task: lint:workflows
+      - task: test
+      - task: deny
+
+  build:musl:
+    desc: Build static Linux binaries (x86_64 and arm64) into dist/
+    # zig is an aqua shim, which resolves its version from the current directory. Build scripts run from each
+    # crate's source directory, outside this repository: put the real zig binary first in the PATH.
+    cmds:
+      - mkdir -p dist
+      - for: { var: MUSL_TARGETS }
+        cmd: |
+          PATH="$(dirname "$(aqua which zig)"):$PATH" cargo zigbuild --release --locked --target {{.ITEM}}
+          cp target/{{.ITEM}}/release/versio dist/versio__{{.ITEM}}
+
+  build:target:
+    desc: Build a release binary for TARGET into dist/, with the native toolchain
+    requires:
+      vars: [TARGET]
+    cmds:
+      - mkdir -p dist
+      - rustup target add {{.TARGET}}
+      - cargo build --release --locked --target {{.TARGET}}
+      - cp target/{{.TARGET}}/release/versio dist/versio__{{.TARGET}}

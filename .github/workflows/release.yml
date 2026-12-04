@@ -1,229 +1,99 @@
 ---
-# DO NOT EDIT
-# Created from template "release.yml".
 name: release
-"on":
-  - workflow_dispatch
-env:
-  RUSTFLAGS: "-D warnings"
-  GITHUB_TOKEN: "${{ secrets.FULL_GITHUB_TOKEN }}"
-  GITHUB_USER: "${{ github.actor }}"
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
 jobs:
-  project-matrixes:
+  version:
     runs-on: ubuntu-latest
-    environment: Build
-    if: "!contains(github.event.head_commit.message, 'skip ci')"
+    timeout-minutes: 30
+    permissions:
+      contents: write
     outputs:
-      cargo-matrix: "${{ steps.find-cargo-matrix.outputs.matrix }}"
-      all-matrix: "${{ steps.find-all-matrix.outputs.matrix }}"
+      tag: ${{ steps.release.outputs.tag }}
+      released: ${{ steps.release.outputs.released }}
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-      - name: Get versio
-        uses: chaaz/versio-actions/install@v1.3
-      - name: Find cargo matrix
-        id: find-cargo-matrix
-        run: "echo \"::set-output name=matrix::{\\\"include\\\":$(versio -l none info -l cargo -R -N)}\""
-      - name: Find all matrix
-        id: find-all-matrix
-        run: "echo \"::set-output name=matrix::{\\\"include\\\":$(versio -l none info -a -R -N)}\""
-  versio-checks:
-    runs-on: ubuntu-latest
-    environment: Build
-    if: "!contains(github.event.head_commit.message, 'skip ci')"
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-      - name: Get versio
-        uses: chaaz/versio-actions/install@v1.3
-      - name: Fetch history
-        run: git fetch --unshallow
-      - name: Check projects
-        run: versio -l local check
-      - name: Output plan
-        run: versio -l local plan
-  cargo-checks:
-    needs: project-matrixes
-    runs-on: ubuntu-latest
-    environment: Build
-    strategy:
-      matrix: "${{ fromJson(needs.project-matrixes.outputs.cargo-matrix) }}"
-    if: "!contains(github.event.head_commit.message, 'skip ci')"
-    defaults:
-      run:
-        working-directory: "${{ matrix.root }}"
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-      - name: Get cargo nightly
-        uses: dtolnay/rust-toolchain@nightly
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          components: rustfmt
-      - name: Get cargo stable
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          components: clippy
-      - name: Find paths
-        id: cargo-find-paths
-        run: "echo ::set-output name=cargo-lock-glob::\"${{ matrix.root }}\"/**/Cargo.lock"
-      - name: Cache cargo and target
-        uses: actions/cache@v3
-        with:
-          path: "~/.cargo/registry\n~/.cargo/git\n${{ matrix.root }}/target\n"
-          key: "${{ runner.os }}-cargo-${{ hashFiles(steps.cargo-find-paths.outputs.cargo-lock-glob) }}"
-      - name: Check structure
-        run: cargo clippy
-      - name: Check format
-        run: cargo +nightly fmt -- --check
-      - name: Check tests
-        run: cargo test
-  versio-release:
-    needs:
-      - cargo-checks
-      - versio-checks
-    runs-on: ubuntu-latest
-    environment: Build
-    if: "!contains(github.event.head_commit.message, 'skip ci')"
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-      - name: Get versio
-        uses: chaaz/versio-actions/install@v1.3
-      - name: Get cargo stable
-        uses: dtolnay/rust-toolchain@stable
-      - name: Cache cargo
-        uses: actions/cache@v3
-        with:
-          path: "~/.cargo/registry\n~/.cargo/git\n"
-          key: "${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}"
-      - name: Fetch history
-        run: git fetch --unshallow
-      - name: Generate release
-        run: versio -l local release
-      - name: Push release
-        run: git push
-      - name: Push release tags
-        run: git push --tags --force
-  cratesio-publish:
-    needs:
-      - project-matrixes
-      - versio-release
-    runs-on: ubuntu-latest
-    environment: Build
-    strategy:
-      matrix: "${{fromJson(needs.project-matrixes.outputs.cargo-matrix)}}"
-    if: "!contains(github.event.head_commit.message, 'skip ci')"
-    defaults:
-      run:
-        working-directory: "${{ matrix.root }}"
-    steps:
-      - name: Checkout release
-        uses: actions/checkout@v4
-        with:
-          ref: main
-      - name: Get cargo nightly
-        uses: dtolnay/rust-toolchain@nightly
-        with:
-          components: rustfmt
-      - name: Get cargo stable
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          components: clippy
-      - name: Find paths
-        id: cargo-find-paths
-        run: "echo ::set-output name=cargo-lock-glob::\"${{ matrix.root }}\"/**/Cargo.lock"
-      - name: Cache cargo and target
-        uses: actions/cache@v3
-        with:
-          path: "~/.cargo/registry\n~/.cargo/git\n${{ matrix.root }}/target\n"
-          key: "${{ runner.os }}-cargo-${{ hashFiles(steps.cargo-find-paths.outputs.cargo-lock-glob) }}"
-      - name: Login to crates.io
-        run: "cargo login ${CRATES_IO_TOKEN}"
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install toolchain
+        run: rustup toolchain install # from rust-toolchain.toml
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Build versio from this commit
+        run: cargo build --release --locked
+      - name: Release
+        id: release
         env:
-          CRATES_IO_TOKEN: "${{ secrets.CRATES_IO_TOKEN }}"
-      - name: Publish to crates.io
-        run: cargo publish
-  github-publish:
-    needs: versio-release
-    runs-on: ubuntu-latest
-    environment: Build
-    if: "!contains(github.event.head_commit.message, 'skip ci')"
-    outputs:
-      upload_url: "${{ steps.publish-to-github.outputs.upload_url }}"
-    steps:
-      - name: Checkout release
-        uses: actions/checkout@v4
-        with:
-          ref: main
-      - name: Get versio
-        uses: chaaz/versio-actions/install@v1.3
-      - name: Find version
-        id: find-version
-        run: "echo ::set-output name=version::$(versio -l none info -i 0 -F | jq -r '.[0].full_version')"
-      - name: Publish to GitHub
-        id: publish-to-github
-        uses: softprops/action-gh-release@v1
-        with:
-          token: "${{ secrets.FULL_GITHUB_TOKEN }}"
-          tag_name: "${{ steps.find-version.outputs.version }}"
-          name: "(TODO) RELEASE FOR ${{ steps.find-version.outputs.version }}"
-          body: "(TODO) SUMMARY\n- (TODO) FEATURE1\n\nNew to Versio? The [repository](https://github.com/chaaz/versio) is the best place to learn about Versio and what it can do. If you want to report a bug or request a feature, you can do so at our [Issues](https://github.com/chaaz/versio/issues) link, but we ask you first read the [Troubleshooting](https://github.com/chaaz/versio/blob/main/docs/troubleshooting.md) page learn about problems and their solutions.\n\nINSTALLATION: \n\nTo install, follow the instructions for your platform; some files might be zipped for improved download speed. For example, on MacOS you can do something like this (assuming `~/bin` exists and is in your PATH):\n\n```sh\ncurl -L https://github.com/chaaz/versio/releases/download/${{ steps.find-version.outputs.version }}/versio__x86_64-apple-darwin -o ~/bin/versio\nchmod +x ~/bin/versio\n```\n\n**MacOS:** download `versio__x86_64-apple-darwin`, copy to `versio` in your PATH.\n**GNU Linux 64:** download `versio__x86_64-unknown-linux-gnu`, copy to `versio` in your PATH.\n**Windows:** download `versio__x86_64-pc-win32.exe`, copy to `versio.exe` in your %PATH.\n\nIf you have any questions, you should view the [Installation page](https://github.com/chaaz/versio/blob/main/docs/installing.md) for information about installing and testing dependencies.\n"
-          draft: true
-          prerelease: false
-          target_commitish: main
-  publish-versio:
-    needs: github-publish
+          # versio authenticates its fetches and its push with these, without persisting the token in .git/config.
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_USER: x-access-token
+        run: |
+          versio=./target/release/versio
+          before=$("$versio" -l none info -i 0 -F | jq -r '.[0].full_version')
+          "$versio" release
+          tag=$("$versio" -l none info -i 0 -F | jq -r '.[0].full_version')
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          if [ "$tag" != "$before" ]; then echo "released=true"; else echo "released=false"; fi >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: version
+    if: needs.version.outputs.released == 'true'
     strategy:
       matrix:
         include:
           - os: ubuntu-latest
-            target: x86_64-unknown-linux-gnu
-            root: "."
-            rustflags: "-D warnings -C link-args=-s"
-            bin_name: versio
+            task: build:musl
           - os: macos-latest
-            target: x86_64-apple-darwin
-            root: "."
-            rustflags: "-D warnings"
-            bin_name: versio
-          - os: windows-latest
-            target: x86_64-pc-windows-msvc
-            root: "."
-            rustflags: "-D warnings"
-            bin_name: versio.exe
-    if: "!contains(github.event.head_commit.message, 'skip ci')"
-    runs-on: "${{ matrix.os }}"
-    environment: Build
+            task: build:target TARGET=aarch64-apple-darwin && task build:target TARGET=x86_64-apple-darwin
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    permissions:
+      contents: read
     steps:
-      - name: Checkout release
-        uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: main
-      - name: Get cargo nightly
-        uses: dtolnay/rust-toolchain@nightly
+          ref: ${{ needs.version.outputs.tag }}
+          persist-credentials: false
+      - uses: aquaproj/aqua-installer@b8be739961814ee66b9e0d505f4d5de0d2eff047 # v4.1.2
         with:
-          components: rustfmt
-      - name: Get cargo stable
-        uses: dtolnay/rust-toolchain@stable
+          aqua_version: v2.66.1
+      - name: Install toolchain
+        run: rustup toolchain install # from rust-toolchain.toml
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Build
+        run: task ${{ matrix.task }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          components: clippy
-      - name: Find paths
-        id: cargo-find-paths
-        run: "echo ::set-output name=cargo-lock-glob::\"${{ matrix.root }}\"/**/Cargo.lock"
-      - name: Cache cargo and target
-        uses: actions/cache@v3
+          name: dist-${{ matrix.os }}
+          path: dist/
+
+  publish:
+    needs: [version, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          path: "~/.cargo/registry\n~/.cargo/git\n${{ matrix.root }}/target\n"
-          key: "${{ runner.os }}-cargo-${{ hashFiles(steps.cargo-find-paths.outputs.cargo-lock-glob) }}"
-      - name: Build binary
-        run: cargo build --release
-        working-directory: "${{ matrix.root }}"
+          pattern: dist-*
+          path: dist
+          merge-multiple: true
+      - name: Publish the GitHub release
         env:
-          RUSTFLAGS: "${{ matrix.rustflags }}"
-      - name: Upload binary
-        uses: actions/upload-release-asset@v1
-        with:
-          upload_url: "${{ needs.github-publish.outputs.upload_url }}"
-          asset_path: "target/release/${{ matrix.bin_name }}"
-          asset_name: "versio__${{ matrix.target }}"
-          asset_content_type: application/octet-stream
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.version.outputs.tag }}
+        run: |
+          cd dist
+          chmod +x versio__*
+          sha256sum versio__* > SHA256SUMS
+          gh release create "$TAG" --repo "${{ github.repository }}" --verify-tag --generate-notes ./*
