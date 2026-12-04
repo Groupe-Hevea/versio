@@ -82,7 +82,7 @@ fn find_project(name: &OsStr, file: &Path) -> Result<Option<ProjSummary>> {
     && file
       .read_dir()?
       .filter_map(|e| e.ok().and_then(|e| e.file_name().into_string().ok()))
-      .any(|n| n.ends_with("*.tf"))
+      .any(|n| n.ends_with(".tf"))
   {
     return Ok(Some(ProjSummary::new_tags("terraform", file.to_slash_lossy(), false, &["terraform"])));
   }
@@ -159,22 +159,22 @@ fn generate_yaml(projs: &[ProjSummary]) -> String {
 
   let mut prefixes = HashSet::new();
   for (id, proj) in projs.iter().enumerate() {
-    writeln!(yaml, "  - name: \"{}\"", proj.name()).unwrap();
+    writeln!(yaml, "  - name: {}", quoted(proj.name())).unwrap();
     if let Some(root) = proj.root() {
-      writeln!(yaml, "    root: \"{}\"", root).unwrap();
+      writeln!(yaml, "    root: {}", quoted(root)).unwrap();
     }
     writeln!(yaml, "    id: {}", id + 1).unwrap();
-    writeln!(yaml, "    tag_prefix: \"{}\"", proj.tag_prefix(projs.len(), &mut prefixes)).unwrap();
+    writeln!(yaml, "    tag_prefix: {}", quoted(&proj.tag_prefix(projs.len(), &mut prefixes))).unwrap();
     if proj.tag_prefix_separator() != "-" {
-      writeln!(yaml, "    tag_prefix_separator: \"{}\"", proj.tag_prefix_separator()).unwrap();
+      writeln!(yaml, "    tag_prefix_separator: {}", quoted(proj.tag_prefix_separator())).unwrap();
     }
     if !proj.labels().is_empty() {
       if proj.labels().len() == 1 {
-        writeln!(yaml, "    labels: {}", proj.labels()[0]).unwrap();
+        writeln!(yaml, "    labels: {}", quoted(&proj.labels()[0])).unwrap();
       } else {
         yaml.push_str("    labels:\n");
         for l in proj.labels() {
-          writeln!(yaml, "      - {}", l).unwrap();
+          writeln!(yaml, "      - {}", quoted(l)).unwrap();
         }
       }
     }
@@ -203,9 +203,22 @@ fn generate_yaml(projs: &[ProjSummary]) -> String {
   yaml
 }
 
+const PAUSE_IGNORE: &str = "/.versio-paused";
+
 fn append_ignore() -> Result<()> {
+  let existing = match std::fs::read_to_string(".gitignore") {
+    Ok(existing) => existing,
+    Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+    Err(e) => return Err(e.into())
+  };
+  if existing.lines().any(|l| l.trim() == PAUSE_IGNORE) {
+    return Ok(());
+  }
   let mut file = OpenOptions::new().create(true).append(true).open(".gitignore")?;
-  Ok(file.write_all(b"/.versio-paused\n")?)
+  if !existing.is_empty() && !existing.ends_with('\n') {
+    file.write_all(b"\n")?;
+  }
+  Ok(writeln!(file, "{}", PAUSE_IGNORE)?)
 }
 
 struct ProjSummary {
@@ -310,16 +323,19 @@ impl FileVersionSummary {
   }
 
   pub fn append(&self, yaml: &mut String) {
-    writeln!(yaml, "      file: \"{}\"", self.file).unwrap();
+    writeln!(yaml, "      file: {}", quoted(&self.file)).unwrap();
     if self.file_type == "pattern" {
       writeln!(yaml, "      {}: '{}'", self.file_type, yaml_escape_single(&self.parts)).unwrap();
     } else {
-      writeln!(yaml, "      {}: \"{}\"", self.file_type, self.parts).unwrap();
+      writeln!(yaml, "      {}: {}", self.file_type, quoted(&self.parts)).unwrap();
     }
   }
 }
 
 fn yaml_escape_single(val: &str) -> String { val.replace('\'', "''") }
+
+/// A YAML double-quoted scalar: JSON strings are valid YAML, escapes included.
+fn quoted(val: &str) -> String { serde_json::Value::from(val).to_string() }
 
 struct TagVersionSummary {}
 
