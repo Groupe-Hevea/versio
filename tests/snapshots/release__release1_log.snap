@@ -1,0 +1,38 @@
+---
+source: tests/release.rs
+expression: sb.log()
+---
+chore(versio): generate release
+
+
+A	CHANGELOG.md
+M	Version.toml
+A	actions/alpha/CHANGELOG.md
+M	actions/alpha/README.md
+M	actions/alpha/Version.toml
+M	actions/beta/package.json
+M	wf/main.yml
+docs: unrelated readme
+
+
+A	README.md
+fix: beta stops crashing
+
+
+M	actions/beta/index.js
+feat: alpha learns a trick
+
+
+M	actions/alpha/action.sh
+chore: initial import
+
+
+A	.versio.yaml
+A	Version.toml
+A	actions/alpha/README.md
+A	actions/alpha/Version.toml
+A	actions/alpha/action.sh
+A	actions/beta/index.js
+A	actions/beta/package.json
+A	changelog.liquid
+A	wf/main.yml

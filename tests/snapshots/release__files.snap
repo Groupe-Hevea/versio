@@ -1,0 +1,7 @@
+---
+source: tests/release.rs
+expression: "sb.versio(&[\"-l\", \"local\", \"files\"])"
+---
+docs : README.md
+fix : actions/beta/index.js
+feat : actions/alpha/action.sh

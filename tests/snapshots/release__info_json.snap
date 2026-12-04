@@ -1,0 +1,5 @@
+---
+source: tests/release.rs
+expression: "sb.versio(&[\"-l\", \"local\", \"info\", \"--all\", \"-N\", \"-T\", \"-V\", \"-F\", \"-R\",\n\"-I\"])"
+---
+[{"full_version":"v1.0.0","id":0,"name":"workflows","root":".","tag_prefix":"","version":"1.0.0"},{"full_version":"alpha/v0.1.0","id":1,"name":"alpha","root":"actions/alpha","tag_prefix":"alpha","version":"0.1.0"},{"full_version":"beta/v0.3.0","id":2,"name":"beta","root":"actions/beta","tag_prefix":"beta","version":"0.3.0"}]
