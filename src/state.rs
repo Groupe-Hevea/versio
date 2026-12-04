@@ -423,19 +423,27 @@ impl SetCommand {
 #[derive(Deserialize, Serialize)]
 pub struct PickPath {
   file: PathBuf,
-  picker: Picker
+  picker: Picker,
+  /// A missing file or value is skipped with a warning.
+  #[serde(default)]
+  optional: bool
 }
 
 impl PickPath {
-  pub fn new(file: PathBuf, picker: Picker) -> PickPath { PickPath { file, picker } }
+  pub fn new(file: PathBuf, picker: Picker, optional: bool) -> PickPath { PickPath { file, picker, optional } }
 
   pub fn write_value(&self, val: &str) -> Result<()> {
-    let data = std::fs::read_to_string(&self.file)
-      .with_context(|| format!("Can't read file {}.", self.file.to_string_lossy()))?;
-    let data = NamedData::new(self.file.clone(), data);
-    let mut mark = self.picker.scan(data)?;
-    mark.write_new_value(val)?;
-    Ok(())
+    let mark = std::fs::read_to_string(&self.file)
+      .with_context(|| format!("Can't read file {}.", self.file.to_string_lossy()))
+      .and_then(|data| self.picker.scan(NamedData::new(self.file.clone(), data)));
+    match mark {
+      Ok(mut mark) => mark.write_new_value(val),
+      Err(e) if self.optional => {
+        warn!("Skipping optional {}: {:#}", self.file.to_string_lossy(), e);
+        Ok(())
+      }
+      Err(e) => Err(e)
+    }
   }
 }
 

@@ -237,3 +237,44 @@ sizes:
   assert_eq!(sb.read("ver.txt"), "1|0.2.0");
   assert_eq!(sb.git(&["status", "--porcelain"]), "", "setter changes are committed");
 }
+
+#[test]
+fn floating_tags_and_optional_also() {
+  let sb = Sandbox::with_remote();
+  let config = CONFIG.replace(
+    "    tag_prefix: \"alpha\"\n",
+    "    tag_prefix: \"alpha\"\n    floating_tags: [major, minor]\n"
+  ).replace(
+    "        pattern: 'uses: acme/ci/actions/alpha@alpha/v(\\d+\\.\\d+\\.\\d+)'\n",
+    "        pattern: 'uses: acme/ci/actions/alpha@alpha/v(\\d+\\.\\d+\\.\\d+)'\n      \
+     - file: \"USAGE.md\"\n        pattern: 'v(\\d+\\.\\d+\\.\\d+)'\n        optional: true\n      \
+     - file: \"absent.md\"\n        pattern: 'v(\\d+\\.\\d+\\.\\d+)'\n        optional: true\n"
+  );
+  assert_ne!(config, CONFIG);
+  seed(&sb);
+  sb.commit("chore: floating tags", &[(".versio.yaml", &config), ("actions/alpha/USAGE.md", "no version here\n")]);
+  feature_work(&sb);
+  sb.git(&["push", "-q", "origin", "main", "--tags"]);
+
+  sb.versio(&["-l", "remote", "release"]);
+  let first = sb.git(&["rev-parse", "alpha/v0.2.0^{commit}"]);
+  for floating in ["alpha/v0", "alpha/v0.2"] {
+    assert_eq!(sb.git(&["rev-parse", &format!("{}^{{commit}}", floating)]), first, "{} follows the release", floating);
+  }
+
+  sb.commit("fix: alpha edge case", &[("actions/alpha/action.sh", "echo alpha fixed\n")]);
+  sb.git(&["push", "-q", "origin", "main"]);
+  sb.versio(&["-l", "remote", "release"]);
+  let second = sb.git(&["rev-parse", "alpha/v0.2.1^{commit}"]);
+  assert_ne!(first, second);
+  for floating in ["alpha/v0", "alpha/v0.2"] {
+    assert_eq!(
+      sb.remote_git(&["rev-parse", &format!("{}^{{commit}}", floating)]),
+      second,
+      "{} moved on the remote",
+      floating
+    );
+  }
+  assert_eq!(sb.tags(), sb.remote_tags());
+  assert_eq!(sb.read("actions/alpha/USAGE.md"), "no version here\n");
+}

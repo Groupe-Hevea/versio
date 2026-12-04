@@ -383,6 +383,12 @@ relative to the base of the repo; other paths are relative to that root
     separator used between the tag prefix and the version number when
     generating the full tag for this project. In the above example, the
     first project's version tags would look like `proj1/v1.2.3`.
+  - `floating_tags`: (optional, requires `tag_prefix`) A list of
+    `major` and/or `minor`. With each release, Versio also points
+    `proj1/v1` (`major`) and `proj1/v1.2` (`minor`) at the new
+    version, as GitHub Actions users expect. These tags move: on the
+    remote, they only move if nobody else moved them since Versio
+    fetched.
   - `subs`: If provided, allows a project to be subdivided into "major"
     versions, each in its own subdirectory. See [Major
     Subdirectories](./subs.md) for more info on this feature.
@@ -574,6 +580,18 @@ documentation, examples, or other versioned files. You can use the
 also:
   - file: "examples/simple/main.tf"
     pattern: 'source = .*/g2c-compute-gcp-(\d+\.\d+\.\d+)\.zip'
+```
+
+An `also` entry can be marked `optional: true`: if its file is
+missing, or its pattern doesn't match, Versio warns and goes on instead
+of failing the release. The `version` location itself can't be
+optional.
+
+```
+also:
+  - file: "README.md"
+    pattern: 'uses: acme/actions/proj1@proj1/v(\d+\.\d+\.\d+)'
+    optional: true
 ```
 
 Files in the `also` property are listed relative to the `root` of the

@@ -298,6 +298,12 @@ impl ConfigFile {
           bail!("illegal tag_prefix \"{}\"", pref);
         }
         prefs.insert(pref.clone());
+      } else if !p.floating_tags.is_empty() {
+        bail!("project {} has floating_tags but no tag_prefix", p.id);
+      }
+
+      if p.version.is_optional() {
+        bail!("the version of project {} can't be optional", p.id);
       }
     }
 
@@ -348,6 +354,9 @@ pub struct Project {
   labels: Vec<String>,
   tag_prefix: Option<String>,
   tag_prefix_separator: Option<String>,
+  /// Tags such as `v1` or `v1.2` that versio moves to each new release of that major or minor version.
+  #[serde(default)]
+  floating_tags: Vec<FloatingTag>,
   #[serde(default)]
   subs: Option<Subs>,
   #[serde(default)]
@@ -510,6 +519,11 @@ impl Project {
   pub fn forward_tag(&self, write: &mut StateWrite, vers: &str) -> Result<()> {
     if let Some(full_tag) = self.full_version(vers) {
       write.tag_head_or_last(vers, full_tag, &self.id)?;
+      for floating in &self.floating_tags {
+        if let Some(tag) = self.full_version(&floating.truncate(vers)?) {
+          write.tag_head_or_last(vers, tag, &self.id)?;
+        }
+      }
     }
     Ok(())
   }
@@ -553,6 +567,7 @@ impl Project {
         labels: Default::default(),
         tag_prefix: self.tag_prefix.clone(),
         tag_prefix_separator: self.tag_prefix_separator.clone(),
+        floating_tags: self.floating_tags.clone(),
         subs: None,
         hooks: self.hooks.clone()
       })))
@@ -943,6 +958,8 @@ impl Location {
 
   pub fn is_tag(&self) -> bool { matches!(self, Location::Tag(..)) }
 
+  pub fn is_optional(&self) -> bool { matches!(self, Location::File(FileLocation { optional: true, .. })) }
+
   #[cfg(test)]
   pub fn picker(&self) -> &Picker {
     match self {
@@ -985,6 +1002,7 @@ impl<'de> Deserialize<'de> for Location {
         let mut format: Option<String> = None;
         let mut set: Option<String> = None;
         let mut get: Option<String> = None;
+        let mut optional = false;
 
         while let Some(key) = map.next_key::<String>()? {
           match key.as_str() {
@@ -1010,8 +1028,15 @@ impl<'de> Deserialize<'de> for Location {
             "format" => {
               format = Some(map.next_value()?);
             }
+            "optional" => {
+              optional = map.next_value()?;
+            }
             other => return Err(de::Error::invalid_value(Unexpected::Str(other), &"a location key"))
           }
+        }
+
+        if optional && file.is_none() {
+          return Err(de::Error::custom("only 'file' locations can be optional"));
         }
 
         if let Some(file) = file {
@@ -1020,20 +1045,42 @@ impl<'de> Deserialize<'de> for Location {
           } else if get.is_some() || set.is_some() {
             Err(de::Error::custom("cant have both 'file' and 'get'/'set' for location"))
           } else if pattern.is_none() && parts.is_none() {
-            Ok(Location::File(FileLocation { file, format, picker: Picker::File(FilePicker {}) }))
+            Ok(Location::File(FileLocation { file, format, optional, picker: Picker::File(FilePicker {}) }))
           } else if let Some(pattern) = pattern {
             if parts.is_some() {
               Err(de::Error::custom("can't have both 'pattern' and parts field"))
             } else {
-              Ok(Location::File(FileLocation { file, format, picker: Picker::Line(LinePicker::new(pattern)) }))
+              Ok(Location::File(FileLocation {
+                file,
+                format,
+                optional,
+                picker: Picker::Line(LinePicker::new(pattern))
+              }))
             }
           } else {
             let parts = parts.unwrap();
             let loc = match code.unwrap().as_str() {
-              "json" => Location::File(FileLocation { file, format, picker: Picker::Json(ScanningPicker::new(parts)) }),
-              "yaml" => Location::File(FileLocation { file, format, picker: Picker::Yaml(ScanningPicker::new(parts)) }),
-              "toml" => Location::File(FileLocation { file, format, picker: Picker::Toml(ScanningPicker::new(parts)) }),
-              "xml" => Location::File(FileLocation { file, format, picker: Picker::Xml(ScanningPicker::new(parts)) }),
+              "json" => Location::File(FileLocation {
+                file,
+                format,
+                optional,
+                picker: Picker::Json(ScanningPicker::new(parts))
+              }),
+              "yaml" => Location::File(FileLocation {
+                file,
+                format,
+                optional,
+                picker: Picker::Yaml(ScanningPicker::new(parts))
+              }),
+              "toml" => Location::File(FileLocation {
+                file,
+                format,
+                optional,
+                picker: Picker::Toml(ScanningPicker::new(parts))
+              }),
+              "xml" => {
+                Location::File(FileLocation { file, format, optional, picker: Picker::Xml(ScanningPicker::new(parts)) })
+              }
               other => return Err(de::Error::custom(format!("unrecognized part {}", other)))
             };
             Ok(loc)
@@ -1089,10 +1136,29 @@ impl JsonSchema for Location {
       toml: Option<PartSpec>,
       xml: Option<PartSpec>,
       pattern: Option<String>,
-      format: Option<String>
+      format: Option<String>,
+      optional: Option<bool>
     }
 
     <InnerLoc>::json_schema(generator)
+  }
+}
+
+/// A version tag that follows the latest release of its major (`v1`) or minor (`v1.2`) version.
+#[derive(Clone, Copy, Deserialize, JsonSchema, Debug, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum FloatingTag {
+  Major,
+  Minor
+}
+
+impl FloatingTag {
+  fn truncate(self, vers: &str) -> Result<String> {
+    let [major, minor, _] = Size::parts(vers)?;
+    Ok(match self {
+      FloatingTag::Major => major.to_string(),
+      FloatingTag::Minor => format!("{}.{}", major, minor)
+    })
   }
 }
 
@@ -1154,14 +1220,17 @@ struct FileLocation {
   file: String,
   #[serde(flatten)]
   picker: Picker,
-  format: Option<String>
+  format: Option<String>,
+  /// When set, a missing file or value is skipped with a warning instead of failing the release.
+  #[serde(default)]
+  optional: bool
 }
 
 impl FileLocation {
   pub fn write_value(&self, write: &mut StateWrite, root: Option<&String>, vers: &str, id: &ProjectId) -> Result<()> {
     let file = self.rooted(root);
     let val = self.format_vers(vers)?;
-    write.update_mark(PickPath::new(file, self.picker.clone()), val, id)
+    write.update_mark(PickPath::new(file, self.picker.clone(), self.optional), val, id)
   }
 
   fn format_vers(&self, vers: &str) -> Result<String> {
@@ -1483,6 +1552,53 @@ fn match_opts() -> MatchOptions { MatchOptions { require_literal_separator: true
 
 #[cfg(test)]
 mod test {
+  const FLOATING: &str = r#"
+projects:
+  - name: proj
+    id: 1
+    tag_prefix: "proj"
+    floating_tags: [major, minor]
+    version:
+      file: "Version.toml"
+      toml: "package.version"
+    also:
+      - file: "README.md"
+        pattern: 'v(\d+\.\d+\.\d+)'
+        optional: true
+"#;
+
+  #[test]
+  fn test_floating_and_optional() {
+    let config = ConfigFile::read(FLOATING).unwrap();
+    let proj = &config.projects[0];
+    assert_eq!(proj.floating_tags, vec![FloatingTag::Major, FloatingTag::Minor]);
+    assert!(proj.also[0].is_optional());
+    assert!(!proj.version.is_optional());
+    assert_eq!(FloatingTag::Major.truncate("1.2.3").unwrap(), "1");
+    assert_eq!(FloatingTag::Minor.truncate("1.2.3").unwrap(), "1.2");
+  }
+
+  #[test]
+  fn test_floating_needs_prefix() {
+    assert!(ConfigFile::read(&FLOATING.replace("    tag_prefix: \"proj\"\n", "")).is_err());
+  }
+
+  #[test]
+  fn test_version_cant_be_optional() {
+    let config =
+      FLOATING.replace("      toml: \"package.version\"\n", "      toml: \"package.version\"\n      optional: true\n");
+    assert!(ConfigFile::read(&config).is_err());
+  }
+
+  #[test]
+  fn test_only_files_are_optional() {
+    let config = FLOATING.replace(
+      "      file: \"Version.toml\"\n      toml: \"package.version\"\n",
+      "      tags:\n        default: \"0.0.0\"\n      optional: true\n"
+    );
+    assert!(ConfigFile::read(&config).is_err());
+  }
+
   #[test]
   fn test_project_id_forms() {
     let parse = |s: &str| serde_json::from_str::<ProjectId>(s);
@@ -1496,7 +1612,7 @@ mod test {
     }
   }
 
-  use super::{ConfigFile, FileLocation, Location, Picker, Project, ProjectId, ScanningPicker, Size};
+  use super::{ConfigFile, FileLocation, FloatingTag, Location, Picker, Project, ProjectId, ScanningPicker, Size};
   use crate::scan::parts::Part;
 
   #[test]
@@ -1708,11 +1824,13 @@ sizes:
       version: Location::File(FileLocation {
         file: "package.json".into(),
         picker: Picker::Json(ScanningPicker::new(vec![Part::Map("version".into())])),
-        format: None
+        format: None,
+        optional: false
       }),
       also: Vec::new(),
       tag_prefix: None,
       tag_prefix_separator: None,
+      floating_tags: Vec::new(),
       labels: Default::default(),
       hooks: Default::default(),
       subs: None
@@ -1735,11 +1853,13 @@ sizes:
       version: Location::File(FileLocation {
         file: "package.json".into(),
         picker: Picker::Json(ScanningPicker::new(vec![Part::Map("version".into())])),
-        format: None
+        format: None,
+        optional: false
       }),
       also: Vec::new(),
       tag_prefix: None,
       tag_prefix_separator: None,
+      floating_tags: Vec::new(),
       labels: Default::default(),
       hooks: Default::default(),
       subs: None
@@ -1761,11 +1881,13 @@ sizes:
       version: Location::File(FileLocation {
         file: "package.json".into(),
         picker: Picker::Json(ScanningPicker::new(vec![Part::Map("version".into())])),
-        format: None
+        format: None,
+        optional: false
       }),
       also: Vec::new(),
       tag_prefix: None,
       tag_prefix_separator: None,
+      floating_tags: Vec::new(),
       labels: Default::default(),
       hooks: Default::default(),
       subs: None
