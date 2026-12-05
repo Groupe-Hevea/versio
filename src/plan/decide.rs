@@ -23,10 +23,10 @@ pub fn decide<'a>(size: Size, prev: Option<&'a str>, curt: &str) -> Result<Decis
   if size == Size::Empty {
     return Ok(Decision::Unchanged);
   }
-  let Some(prev) = prev else { return Ok(Decision::New) };
   if size.is_failure() {
     return Ok(Decision::Fail);
   }
+  let Some(prev) = prev else { return Ok(Decision::New) };
 
   let target = Version::parse(prev)?.bump(size)?;
   let current = Version::parse(curt)?;
@@ -52,7 +52,7 @@ mod test {
       (Size::Empty, Some("junk"), "junk", Decision::Unchanged),
       (Size::Fail, Some("1.2.3"), "1.2.3", Decision::Fail),
       (Size::Fail, Some("junk"), "junk", Decision::Fail),
-      (Size::Fail, None, "1.2.3", Decision::New),
+      (Size::Fail, None, "1.2.3", Decision::Fail),
       (Size::Major, None, "1.2.3", Decision::New),
       (Size::Patch, None, "junk", Decision::New),
       (Size::Major, Some("1.2.3"), "1.2.3", bump("1.2.3", "2.0.0")),
