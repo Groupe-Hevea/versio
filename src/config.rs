@@ -1551,6 +1551,9 @@ fn insert_if_missing(result: &mut HashMap<String, Size>, key: &str, val: Size) {
 fn match_opts() -> MatchOptions { MatchOptions { require_literal_separator: true, ..Default::default() } }
 
 #[cfg(test)]
+mod golden_tests;
+
+#[cfg(test)]
 mod test {
   const FLOATING: &str = r#"
 projects:

@@ -1,0 +1,19 @@
+---
+source: src/config/golden_tests.rs
+expression: "stable_debug(ConfigFile::read(\"{}\").unwrap())"
+---
+ConfigFile {
+    options: Options {
+        prev_tag: "versio-prev",
+        branch: None,
+    },
+    projects: [],
+    commit: CommitConfig {
+        message: "build(deploy): Versio update versions",
+        author: "Versio",
+        email: "noreply@versio.invalid",
+    },
+    sizes: {},
+}
+sizes: {}
+hooks: {}

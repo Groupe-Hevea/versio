@@ -1,0 +1,203 @@
+---
+source: src/config/golden_tests.rs
+expression: report
+---
+unknown location key:
+  error: line 5 column 25: invalid value: string "colour", expected a location key
+ --> <input>:5:25
+  |
+3 |     id: 1
+4 |     tag_prefix: p
+5 |     version: { file: f, colour: blue }
+  |                         ^ invalid value: string "colour", expected a location key
+file and tags:
+  error: line 5 column 14: cant have both 'file' and 'tags' for location
+ --> <input>:5:14
+  |
+3 |     id: 1
+4 |     tag_prefix: p
+5 |     version: { file: f, tags: { default: 1.0.0 } }
+  |              ^ cant have both 'file' and 'tags' for location
+file and get:
+  error: line 5 column 14: cant have both 'file' and 'get'/'set' for location
+ --> <input>:5:14
+  |
+3 |     id: 1
+4 |     tag_prefix: p
+5 |     version: { file: f, get: cat f, set: tee f }
+  |              ^ cant have both 'file' and 'get'/'set' for location
+tags and set:
+  error: line 5 column 14: cant have both 'tags' and 'get'/'set' for location
+ --> <input>:5:14
+  |
+3 |     id: 1
+4 |     tag_prefix: p
+5 |     version: { tags: { default: 1.0.0 }, get: cat f, set: tee f }
+  |              ^ cant have both 'tags' and 'get'/'set' for location
+tags and format:
+  error: line 5 column 14: cant have 'format' in 'tags' location
+ --> <input>:5:14
+  |
+3 |     id: 1
+4 |     tag_prefix: p
+5 |     version: { tags: { default: 1.0.0 }, format: x }
+  |              ^ cant have 'format' in 'tags' location
+get without set:
+  error: line 5 column 14: must have 'set' with 'get' for location
+ --> <input>:5:14
+  |
+3 |     id: 1
+4 |     tag_prefix: p
+5 |     version: { get: cat f }
+  |              ^ must have 'set' with 'get' for location
+set without get:
+  error: line 5 column 14: must have 'get' with 'set' for location
+ --> <input>:5:14
+  |
+3 |     id: 1
+4 |     tag_prefix: p
+5 |     version: { set: tee f }
+  |              ^ must have 'get' with 'set' for location
+no location:
+  error: line 5 column 14: must have 'file', 'tags', or 'get'/'set' for location
+ --> <input>:5:14
+  |
+3 |     id: 1
+4 |     tag_prefix: p
+5 |     version: { format: x }
+  |              ^ must have 'file', 'tags', or 'get'/'set' for location
+pattern and parts:
+  error: line 5 column 14: can't have both 'pattern' and parts field
+ --> <input>:5:14
+  |
+3 |     id: 1
+4 |     tag_prefix: p
+5 |     version: { file: f, pattern: x, json: version }
+  |              ^ can't have both 'pattern' and parts field
+optional tags:
+  error: line 5 column 14: only 'file' locations can be optional
+ --> <input>:5:14
+  |
+3 |     id: 1
+4 |     tag_prefix: p
+5 |     version: { tags: { default: 1.0.0 }, optional: true }
+  |              ^ only 'file' locations can be optional
+optional version:
+  the version of project 1 can't be optional
+unknown tags spec:
+  error: line 5 column 22: data did not match any variant of untagged enum TagSpec
+ --> <input>:5:22
+  |
+3 |     id: 1
+4 |     tag_prefix: p
+5 |     version: { tags: { latest: true } }
+  |                      ^ data did not match any variant of untagged enum TagSpec
+bad changelog:
+  error: line 6 column 5: invalid type: sequence, expected a changelog config
+ --> <input>:6:5
+  |
+4 |     tag_prefix: p
+5 |     version: { file: f }
+6 |     changelog: [a]
+  |     ^ invalid type: sequence, expected a changelog config
+bad labels:
+  error: line 6 column 13: invalid type: map, expected a string or list
+ --> <input>:6:13
+  |
+4 |     tag_prefix: p
+5 |     version: { file: f }
+6 |     labels: { a: b }
+  |             ^ invalid type: map, expected a string or list
+bad relative size:
+  error: line 6 column 21: invalid value: string "huge", expected a relative size
+ --> <input>:6:21
+  |
+4 |     tag_prefix: p
+5 |     version: { file: f }
+6 |     depends: { 2: { size: huge } }
+  |                     ^ invalid value: string "huge", expected a relative size
+bad floating tag:
+  error: line 6 column 21: unknown variant `patch`, expected one of major, minor
+ --> <input>:6:21
+  |
+4 |     tag_prefix: p
+5 |     version: { file: f }
+6 |     floating_tags: [patch]
+  |                     ^ unknown variant `patch`, expected one of major, minor
+floating tags without prefix:
+  project 1 has floating_tags but no tag_prefix
+negative id:
+  error: line 3 column 5: invalid value: integer `-1`, expected a project id
+ --> <input>:3:5
+  |
+1 | projects:
+2 |   - name: p
+3 |     id: -1
+  |     ^ invalid value: integer `-1`, expected a project id
+4 |     tag_prefix: p
+5 |     version: { file: f }
+  |
+malformed id:
+  error: line 3 column 5: invalid value: string "1 [2", expected a project id
+ --> <input>:3:5
+  |
+1 | projects:
+2 |   - name: p
+3 |     id: "1 [2"
+  |     ^ invalid value: string "1 [2", expected a project id
+4 |     tag_prefix: p
+5 |     version: { file: f }
+  |
+missing name:
+  error: line 4 column 5: missing field `name`
+ --> <input>:4:5
+  |
+2 |   - id: 1
+3 |     tag_prefix: p
+4 |     version: { file: f }
+  |     ^ missing field `name`
+missing version:
+  error: line 4 column 5: missing field `version`
+ --> <input>:4:5
+  |
+2 |   - name: p
+3 |     id: 1
+4 |     tag_prefix: p
+  |     ^ missing field `version`
+illegal tag prefix:
+  illegal tag_prefix "a*b"
+duplicate id:
+  id 1 is duplicated
+duplicate name:
+  name p is duplicated
+duplicate tag prefix:
+  tag_prefix p is duplicated
+duplicate kind:
+  error: line 2 column 3: Duplicated kind "feat".
+ --> <input>:2:3
+  |
+1 | sizes:
+2 |   major: [feat]
+  |   ^ Duplicated kind "feat".
+3 |   minor: [FEAT]
+  |
+unknown sizes key:
+  error: line 2 column 3: Unrecognized sizes key "huge".
+ --> <input>:2:3
+  |
+1 | sizes:
+2 |   huge: [feat]
+  |   ^ Unrecognized sizes key "huge".
+unknown size:
+  error: line 2 column 10: expected sequence start
+ --> <input>:2:10
+  |
+1 | sizes:
+2 |   minor: feat
+  |          ^ expected sequence start
+bad commit:
+  error: line 1 column 9: expected mapping start
+ --> <input>:1:9
+  |
+1 | commit: "message"
+  |         ^ expected mapping start

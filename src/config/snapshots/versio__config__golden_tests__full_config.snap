@@ -1,0 +1,369 @@
+---
+source: src/config/golden_tests.rs
+expression: "stable_debug(ConfigFile::read(FULL).unwrap())"
+---
+ConfigFile {
+    options: Options {
+        prev_tag: "release-prev",
+        branch: Some(
+            "main",
+        ),
+    },
+    projects: [
+        Project {
+            name: "web",
+            id: ProjectId {
+                id: 1,
+                majors: [],
+            },
+            root: Some(
+                "web",
+            ),
+            includes: [
+                "src/**/*",
+                "package.json",
+            ],
+            excludes: [
+                "src/generated/**/*",
+            ],
+            depends: {
+                ProjectId {
+                    id: 2,
+                    majors: [],
+                }: Depends {
+                    files: [
+                        File(
+                            FileLocation {
+                                file: "deps.toml",
+                                picker: Toml(
+                                    ScanningPicker { [Map("dependencies"), Map("api"), Map("version")] },
+                                ),
+                                format: None,
+                                optional: false,
+                            },
+                        ),
+                    ],
+                    size: Match,
+                },
+                ProjectId {
+                    id: 3,
+                    majors: [],
+                }: Depends {
+                    files: [],
+                    size: Exact(
+                        Minor,
+                    ),
+                },
+            },
+            changelog: Some(
+                ChangelogConfig {
+                    file: "CHANGELOG.md",
+                    template: "builtin:html",
+                },
+            ),
+            version: File(
+                FileLocation {
+                    file: "package.json",
+                    picker: Json(
+                        ScanningPicker { [Map("version")] },
+                    ),
+                    format: None,
+                    optional: false,
+                },
+            ),
+            also: [
+                File(
+                    FileLocation {
+                        file: "chart.yaml",
+                        picker: Yaml(
+                            ScanningPicker { [Map("appVersion")] },
+                        ),
+                        format: Some(
+                            "v{{v}}",
+                        ),
+                        optional: false,
+                    },
+                ),
+                File(
+                    FileLocation {
+                        file: "README.md",
+                        picker: Line(
+                            LinePicker {
+                                pattern: "web@(\\d+\\.\\d+\\.\\d+)",
+                            },
+                        ),
+                        format: None,
+                        optional: true,
+                    },
+                ),
+                File(
+                    FileLocation {
+                        file: "VERSION",
+                        picker: File(
+                            FilePicker,
+                        ),
+                        format: None,
+                        optional: false,
+                    },
+                ),
+            ],
+            labels: [
+                "frontend",
+            ],
+            tag_prefix: Some(
+                "web",
+            ),
+            tag_prefix_separator: None,
+            floating_tags: [],
+            subs: None,
+            hooks: HookSet {
+                hooks: {},
+            },
+        },
+        Project {
+            name: "api",
+            id: ProjectId {
+                id: 2,
+                majors: [],
+            },
+            root: Some(
+                "api",
+            ),
+            includes: [
+                "**/*",
+            ],
+            excludes: [],
+            depends: {
+                ProjectId {
+                    id: 3,
+                    majors: [],
+                }: Depends {
+                    files: [],
+                    size: Exact(
+                        None,
+                    ),
+                },
+            },
+            changelog: Some(
+                ChangelogConfig {
+                    file: "CHANGES.md",
+                    template: "builtin:json",
+                },
+            ),
+            version: File(
+                FileLocation {
+                    file: "pom.xml",
+                    picker: Xml(
+                        ScanningPicker { [Map("project"), Map("version")] },
+                    ),
+                    format: None,
+                    optional: false,
+                },
+            ),
+            also: [],
+            labels: [
+                "backend",
+                "service",
+            ],
+            tag_prefix: Some(
+                "api",
+            ),
+            tag_prefix_separator: Some(
+                "/",
+            ),
+            floating_tags: [
+                Major,
+                Minor,
+            ],
+            subs: None,
+            hooks: HookSet {
+                hooks: {},
+            },
+        },
+        Project {
+            name: "lib",
+            id: ProjectId {
+                id: 3,
+                majors: [],
+            },
+            root: Some(
+                "lib",
+            ),
+            includes: [
+                "**/*",
+            ],
+            excludes: [],
+            depends: {},
+            changelog: None,
+            version: Tag(
+                TagLocation {
+                    tags: MajorTag(
+                        MajorTagSpec {
+                            majors: [
+                                0,
+                                1,
+                            ],
+                        },
+                    ),
+                },
+            ),
+            also: [],
+            labels: [],
+            tag_prefix: Some(
+                "lib",
+            ),
+            tag_prefix_separator: None,
+            floating_tags: [],
+            subs: Some(
+                Subs {
+                    dirs: Some(
+                        "v<>",
+                    ),
+                    tops: Some(
+                        [
+                            0,
+                            1,
+                        ],
+                    ),
+                },
+            ),
+            hooks: HookSet {
+                hooks: {},
+            },
+        },
+        Project {
+            name: "tool",
+            id: ProjectId {
+                id: 4,
+                majors: [],
+            },
+            root: None,
+            includes: [
+                "**/*",
+            ],
+            excludes: [],
+            depends: {},
+            changelog: None,
+            version: Tag(
+                TagLocation {
+                    tags: DefaultTag(
+                        DefaultTagSpec {
+                            default: "0.1.0",
+                        },
+                    ),
+                },
+            ),
+            also: [],
+            labels: [],
+            tag_prefix: Some(
+                "",
+            ),
+            tag_prefix_separator: None,
+            floating_tags: [],
+            subs: None,
+            hooks: HookSet {
+                hooks: {},
+            },
+        },
+        Project {
+            name: "script",
+            id: ProjectId {
+                id: 5,
+                majors: [],
+            },
+            root: None,
+            includes: [
+                "**/*",
+            ],
+            excludes: [],
+            depends: {},
+            changelog: None,
+            version: Cmd(
+                Getter {
+                    cmd: "cat ver.txt",
+                },
+                Setter {
+                    cmd: "tee ver.txt",
+                },
+            ),
+            also: [],
+            labels: [],
+            tag_prefix: None,
+            tag_prefix_separator: None,
+            floating_tags: [],
+            subs: None,
+            hooks: HookSet {
+                hooks: {},
+            },
+        },
+        Project {
+            name: "docs",
+            id: ProjectId {
+                id: 6,
+                majors: [],
+            },
+            root: Some(
+                "docs",
+            ),
+            includes: [
+                "**/*",
+            ],
+            excludes: [],
+            depends: {},
+            changelog: None,
+            version: File(
+                FileLocation {
+                    file: "versions.yml",
+                    picker: Yaml(
+                        ScanningPicker { [Map("docs"), Seq(0), Map("version")] },
+                    ),
+                    format: None,
+                    optional: false,
+                },
+            ),
+            also: [],
+            labels: [],
+            tag_prefix: None,
+            tag_prefix_separator: None,
+            floating_tags: [],
+            subs: None,
+            hooks: HookSet {
+                hooks: {},
+            },
+        },
+    ],
+    commit: CommitConfig {
+        message: "chore(release): bump",
+        author: "Release Bot",
+        email: "bot@example.com",
+    },
+    sizes: {},
+}
+sizes: {
+    "!": Major,
+    "*": Fail,
+    "-": Patch,
+    "breaking": Major,
+    "build": None,
+    "chore": None,
+    "ci": None,
+    "docs": None,
+    "feat": Minor,
+    "feature": Minor,
+    "fix": Patch,
+    "perf": None,
+    "refactor": None,
+    "style": None,
+    "test": None,
+    "wip": Empty,
+}
+hooks: {
+    "1": {
+        "post_write": Hook {
+            cmd: "npm install --package-lock-only",
+        },
+        "pre_tag": Hook {
+            cmd: "echo tagging",
+        },
+    },
+}
