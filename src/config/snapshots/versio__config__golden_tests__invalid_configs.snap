@@ -321,3 +321,19 @@ unknown hook:
 5 |     version: { file: f }
 6 |     hooks: { pre_tag: echo }
   |            ^ unknown hook `pre_tag`, expected one of: post_write
+negative index:
+  error: line 5 column 35: invalid index -1: an index can't be negative
+ --> <input>:5:35
+  |
+3 |     id: 1
+4 |     tag_prefix: p
+5 |     version: { file: f, json: [a, -1] }
+  |                                   ^ invalid index -1: an index can't be negative
+fractional index:
+  error: line 5 column 35: invalid index 1.5: an index is a whole number
+ --> <input>:5:35
+  |
+3 |     id: 1
+4 |     tag_prefix: p
+5 |     version: { file: f, json: [a, 1.5] }
+  |                                   ^ invalid index 1.5: an index is a whole number

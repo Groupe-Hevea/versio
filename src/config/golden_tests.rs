@@ -224,6 +224,8 @@ fn invalid_configs() {
     ("get/set and parts", location("{ get: cat f, set: tee f, toml: version }")),
     ("get/set and format", location("{ get: cat f, set: tee f, format: x }")),
     ("unknown hook", location("{ file: f }\n    hooks: { pre_tag: echo }")),
+    ("negative index", location("{ file: f, json: [a, -1] }")),
+    ("fractional index", location("{ file: f, json: [a, 1.5] }")),
   ];
 
   let report: String = cases

@@ -539,6 +539,8 @@ version:
   json: ["outer", "0", 1, "the.version"]
 ```
 
+In a list, numbers index sequences: they must be whole and not negative.
+
 Versio understands `toml`, `json`, `yaml`, and `xml` formatting, and
 `pattern` to use the extended regex pattern for searching through a
 file. Or, provide just the "file" property, and Versio will assume

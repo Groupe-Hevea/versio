@@ -34,17 +34,35 @@ impl<'de> Deserialize<'de> for Part {
       fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result { formatter.write_str("a target part") }
 
       // The narrower numbers come through these: serde forwards them by default.
-      fn visit_i64<E: de::Error>(self, v: i64) -> std::result::Result<Self::Value, E> { Ok(Part::Seq(v as usize)) }
-      fn visit_i128<E: de::Error>(self, v: i128) -> std::result::Result<Self::Value, E> { Ok(Part::Seq(v as usize)) }
-      fn visit_u64<E: de::Error>(self, v: u64) -> std::result::Result<Self::Value, E> { Ok(Part::Seq(v as usize)) }
-      fn visit_u128<E: de::Error>(self, v: u128) -> std::result::Result<Self::Value, E> { Ok(Part::Seq(v as usize)) }
-      fn visit_f64<E: de::Error>(self, v: f64) -> std::result::Result<Self::Value, E> { Ok(Part::Seq(v as usize)) }
+      fn visit_i64<E: de::Error>(self, v: i64) -> std::result::Result<Self::Value, E> { index(v) }
+      fn visit_i128<E: de::Error>(self, v: i128) -> std::result::Result<Self::Value, E> { index(v) }
+      fn visit_u64<E: de::Error>(self, v: u64) -> std::result::Result<Self::Value, E> { index(v) }
+      fn visit_u128<E: de::Error>(self, v: u128) -> std::result::Result<Self::Value, E> { index(v) }
+
+      fn visit_f64<E: de::Error>(self, v: f64) -> std::result::Result<Self::Value, E> {
+        if v.fract() != 0.0 || !v.is_finite() {
+          return Err(E::custom(format!("invalid index {}: an index is a whole number", v)));
+        }
+        // Out of range, the conversion saturates: still refused.
+        index(v as i128)
+      }
 
       fn visit_str<E: de::Error>(self, v: &str) -> std::result::Result<Self::Value, E> { Ok(Part::Map(v.to_string())) }
     }
 
     desr.deserialize_any(PartVisitor)
   }
+}
+
+/// The index of a sequence.
+fn index<N, E>(v: N) -> std::result::Result<Part, E>
+where
+  N: TryInto<usize> + PartialOrd + Default + fmt::Display,
+  E: de::Error
+{
+  let why = if v < N::default() { "an index can't be negative" } else { "too large" };
+  let shown = v.to_string();
+  v.try_into().map(Part::Seq).map_err(|_| E::custom(format!("invalid index {}: {}", shown, why)))
 }
 
 impl Serialize for Part {
