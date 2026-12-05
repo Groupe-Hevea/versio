@@ -174,7 +174,7 @@ impl Mono {
 
   pub async fn keyed_files(&self) -> Result<Vec<(String, String)>> {
     let changes = self.changes().await?;
-    let prs = changes.into_groups().into_values().filter(|pr| !pr.best_guess());
+    let prs = changes.into_groups().into_iter().filter(|pr| !pr.best_guess());
 
     let mut keyed = Vec::new();
     for pr in prs {

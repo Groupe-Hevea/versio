@@ -1,6 +1,6 @@
 ---
 source: tests/smart.rs
-expression: "sort_blocks(&sb.versio_with(&[\"-l\", \"smart\", \"plan\"], &env), 2)"
+expression: "sb.versio_with(&[\"-l\", \"smart\", \"plan\"], &env)"
 ---
 workflows : minor
   Depends on: alpha (1)

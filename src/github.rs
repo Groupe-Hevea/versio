@@ -24,7 +24,7 @@ const MAX_IN_FLIGHT: usize = 6;
 /// this way, the original type and size information from the PR is preserved.
 #[allow(clippy::map_entry)]
 pub async fn changes(auth: &Option<Auth>, repo: &Repo, baseref: FromTagBuf, headref: String) -> Result<Changes> {
-  let mut all_commits = HashSet::new();
+  let mut all_commits = Commits::default();
   let mut all_prs = HashMap::new();
 
   let mut discover_order = 0;
@@ -38,7 +38,7 @@ pub async fn changes(auth: &Option<Auth>, repo: &Repo, baseref: FromTagBuf, head
     Ok(github_info) => github_info,
     Err(e) => {
       warn!("Not using the GitHub API, commits are not grouped by pull request: {:#}", e);
-      return Ok(Changes { groups: all_prs, commits: all_commits });
+      return Ok(Changes::new(all_prs, all_commits));
     }
   };
   let octo = client(&github_info)?;
@@ -57,7 +57,7 @@ pub async fn changes(auth: &Option<Auth>, repo: &Repo, baseref: FromTagBuf, head
       let commit_list: Vec<_> = commit_list
         .into_iter()
         .filter_map(|commit| {
-          if all_commits.contains(commit.oid()) {
+          if all_commits.seen.contains(commit.oid()) {
             return None;
           }
 
@@ -98,7 +98,24 @@ pub async fn changes(auth: &Option<Auth>, repo: &Repo, baseref: FromTagBuf, head
     }
   }
 
-  Ok(Changes { commits: all_commits, groups: all_prs })
+  Ok(Changes::new(all_prs, all_commits))
+}
+
+/// The commits found so far, in the order they were found.
+#[derive(Default)]
+struct Commits {
+  seen: HashSet<String>,
+  ordered: Vec<String>
+}
+
+impl Commits {
+  fn extend(&mut self, oids: Vec<String>) {
+    for oid in oids {
+      if self.seen.insert(oid.clone()) {
+        self.ordered.push(oid);
+      }
+    }
+  }
 }
 
 /// The commits of each span of `level`, in its order, with at most `MAX_IN_FLIGHT` spans fetched at once.
@@ -196,31 +213,37 @@ async fn commits_from_v4_api(octo: &Octocrab, github_info: &GithubInfo, span: &S
     }
   }
 
-  let mut changes: HashMap<String, ApiCommit> = nodes.into_iter().map(|c| (c.oid().to_string(), c)).collect();
-
-  // Remove anything reachable by span.begin()
-  let mut remqueue = VecDeque::new();
-  remqueue.extend(span.begin().map(|begin| begin.to_string()));
+  // Remove anything reachable by span.begin(), keeping the order of the history.
+  let by_oid: HashMap<&str, &ApiCommit> = nodes.iter().map(|c| (c.oid(), c)).collect();
+  let mut removed = HashSet::new();
+  let mut remqueue: VecDeque<String> = span.begin().map(|begin| begin.to_string()).into_iter().collect();
   while let Some(rem) = remqueue.pop_front() {
-    if let Some(commit) = changes.remove(&rem) {
-      for edge in commit.parents.edges {
-        remqueue.push_back(edge.node.oid.clone());
-      }
+    if let Some(commit) = by_oid.get(rem.as_str())
+      && removed.insert(rem.clone())
+    {
+      remqueue.extend(commit.parents.edges.iter().map(|edge| edge.node.oid.clone()));
     }
   }
 
-  Ok(changes.into_values().collect())
+  Ok(nodes.into_iter().filter(|c| !removed.contains(c.oid())).collect())
 }
 
+/// The commits since the previous release, and their groups by pull request: both in the order they were found.
 pub struct Changes {
-  commits: HashSet<String>,
-  groups: HashMap<u32, FullPr>
+  commits: Vec<String>,
+  groups: Vec<FullPr>
 }
 
 impl Changes {
-  pub fn commits(&self) -> &HashSet<String> { &self.commits }
-  pub fn groups(&self) -> &HashMap<u32, FullPr> { &self.groups }
-  pub fn into_groups(self) -> HashMap<u32, FullPr> { self.groups }
+  fn new(groups: HashMap<u32, FullPr>, commits: Commits) -> Changes {
+    let mut groups: Vec<FullPr> = groups.into_values().collect();
+    groups.sort_by_key(FullPr::discovery_order);
+    Changes { commits: commits.ordered, groups }
+  }
+
+  pub fn commits(&self) -> &[String] { &self.commits }
+  pub fn groups(&self) -> &[FullPr] { &self.groups }
+  pub fn into_groups(self) -> Vec<FullPr> { self.groups }
 }
 
 /// A GraphQL response: `data` can be partial or missing when there are `errors`.

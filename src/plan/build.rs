@@ -17,7 +17,7 @@ pub fn build_plan(repo: &Repo, current: &ConfigFile, auth: &Option<Auth>, change
   let mut plan = PlanBuilder::create(repo, current, auth);
 
   // Consider the grouped, unsquashed commits to determine project sizing and changelogs.
-  for pr in changes.groups().values() {
+  for pr in changes.groups() {
     plan.start_pr(pr)?;
     for commit in pr.included_commits() {
       plan.start_commit(commit)?;

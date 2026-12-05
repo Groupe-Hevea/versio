@@ -1,17 +1,17 @@
 ---
 source: tests/smart.rs
-expression: "sort_blocks(&sb.versio_with(&[\"-l\", \"smart\", \"plan\"], &env), 2)"
+expression: "sb.versio_with(&[\"-l\", \"smart\", \"plan\"], &env)"
 ---
 workflows : minor
   Depends on: alpha (1)
 alpha : minor
-  PR 11 : patch
-    * commit 0cbb665 (patch) : fix: alpha edge case
   PR 8 : minor
     * commit b2a1187 (minor) : feat: alpha learns a trick
+  PR 11 : patch
+    * commit 0cbb665 (patch) : fix: alpha edge case
 beta : patch
-  Other commits : patch
-    * commit 3b64c67 (patch) : fix: beta typo
   PR 9 : patch
     * commit 7db3cb0 (none) : docs: beta notes
     * commit 8f02645 (patch) : fix: beta stops crashing
+  Other commits : patch
+    * commit 3b64c67 (patch) : fix: beta typo

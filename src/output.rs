@@ -130,7 +130,7 @@ pub fn files(files: &[(String, String)]) -> String {
 pub fn changes(changes: &Changes) -> String {
   let mut out = String::new();
   writeln!(out, "\ngroups:").unwrap();
-  for g in changes.groups().values() {
+  for g in changes.groups() {
     let head_oid = g.head_oid().as_ref().map(|o| o.to_string()).unwrap_or_else(|| "<not found>".to_string());
     writeln!(out, "  {}: {} ({} -> {})", g.number(), g.head_ref(), g.base(), head_oid).unwrap();
     writeln!(out, "    commits:").unwrap();

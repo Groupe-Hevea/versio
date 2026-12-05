@@ -39,36 +39,6 @@ fn squash_merge_is_unsquashed() {
   insta::assert_snapshot!("smart_plan", sb.versio_with(&["-l", "smart", "plan"], &env));
 }
 
-/// `out` with each run of sibling blocks indented by `indent` spaces sorted, a block being a line and the more indented
-/// lines under it. Until the order of pull requests stops depending on a `HashMap` (step B1 of the restructuring),
-/// the commands list them, and what they hold, in an order that varies between runs.
-fn sort_blocks(out: &str, indent: usize) -> String {
-  fn flush(sorted: &mut String, run: &mut Vec<String>) {
-    run.sort_unstable();
-    sorted.extend(run.drain(..));
-  }
-
-  let mut sorted = String::new();
-  let mut run: Vec<String> = Vec::new();
-  for line in out.lines() {
-    let depth = line.len() - line.trim_start().len();
-    let blank = line.trim().is_empty();
-    if !blank && depth > indent && !run.is_empty() {
-      let block = run.last_mut().unwrap();
-      block.push_str(line);
-      block.push('\n');
-    } else if !blank && depth == indent {
-      run.push(format!("{}\n", line));
-    } else {
-      flush(&mut sorted, &mut run);
-      sorted.push_str(line);
-      sorted.push('\n');
-    }
-  }
-  flush(&mut sorted, &mut run);
-  sorted
-}
-
 #[test]
 fn missing_branch_with_a_stale_tracking_branch() {
   let sb = Sandbox::with_github_remote();
@@ -104,9 +74,8 @@ fn missing_branch_with_a_stale_tracking_branch() {
   let api = FakeApi::start(sb.remote.clone().unwrap(), prs);
   let env = [("GITHUB_GRAPHQL_URL", api.url.as_str()), ("GITHUB_TOKEN", "fake")];
 
-  insta::assert_snapshot!("missing_branch_plan", sort_blocks(&sb.versio_with(&["-l", "smart", "plan"], &env), 2));
-  let changes = sb.versio_with(&["-l", "smart", "changes"], &env);
-  insta::assert_snapshot!("missing_branch_changes", sort_blocks(&sort_blocks(&changes, 6), 2));
+  insta::assert_snapshot!("missing_branch_plan", sb.versio_with(&["-l", "smart", "plan"], &env));
+  insta::assert_snapshot!("missing_branch_changes", sb.versio_with(&["-l", "smart", "changes"], &env));
 }
 
 #[test]
@@ -167,12 +136,19 @@ fn several_pull_requests() {
 
   // The pull requests of a project, the files of all pull requests, then the groups, their excluded commits and all
   // commits.
-  insta::assert_snapshot!("several_plan", sort_blocks(&sb.versio_with(&["-l", "smart", "plan"], &env), 2));
-  insta::assert_snapshot!("several_files", sort_blocks(&sb.versio_with(&["-l", "smart", "files"], &env), 0));
+  // Each run lists them in the same order: the order they were found in.
+  for command in ["plan", "files", "changes"] {
+    let first = sb.versio_with(&["-l", "smart", command], &env);
+    for _ in 0 .. 3 {
+      assert_eq!(sb.versio_with(&["-l", "smart", command], &env), first, "{} changed between runs", command);
+    }
+  }
+  insta::assert_snapshot!("several_plan", sb.versio_with(&["-l", "smart", "plan"], &env));
+  insta::assert_snapshot!("several_files", sb.versio_with(&["-l", "smart", "files"], &env));
   let changes = sb.versio_with(&["-l", "smart", "changes"], &env);
   // The commit of the previous release, and those before it, are not changes.
   let prev = sb.git(&["rev-parse", "versio-prev^{commit}"]);
   let (_, commits) = changes.split_once("\ncommits:\n").unwrap();
   assert!(!commits.contains(prev.trim()), "{}", changes);
-  insta::assert_snapshot!("several_changes", sort_blocks(&sort_blocks(&changes, 6), 2));
+  insta::assert_snapshot!("several_changes", changes);
 }

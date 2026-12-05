@@ -1,6 +1,6 @@
 ---
 source: tests/smart.rs
-expression: "sort_blocks(&sort_blocks(&changes, 6), 2)"
+expression: "sb.versio_with(&[\"-l\", \"smart\", \"changes\"], &env)"
 ---
 
 groups:
@@ -11,13 +11,13 @@ groups:
     excludes:
       329bc37ef6b690026a08436701b31fa8e05fdbf5
       7cd30364bf97f5a8018dad62796f246bbca6dd87
-  12: alpha-trick ([from 953eaa4fc1dc168405e01165493399ad77da6d46] -> b2a118754e63ee802491d9e4698ac7bbdfae59dd)
-    commits:
-      b2a118754e63ee802491d9e4698ac7bbdfae59dd
-    excludes:
   13: beta-fix ([from 7cd30364bf97f5a8018dad62796f246bbca6dd87] -> 087910cb5e2790a69326b2a4dc9312f8e6aa257c)
     commits:
       087910cb5e2790a69326b2a4dc9312f8e6aa257c
+    excludes:
+  12: alpha-trick ([from 953eaa4fc1dc168405e01165493399ad77da6d46] -> b2a118754e63ee802491d9e4698ac7bbdfae59dd)
+    commits:
+      b2a118754e63ee802491d9e4698ac7bbdfae59dd
     excludes:
 
 commits:
