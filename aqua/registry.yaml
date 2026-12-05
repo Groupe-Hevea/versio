@@ -21,6 +21,19 @@ packages:
       algorithm: sha256
 
   - type: github_release
+    repo_owner: rust-fuzz
+    repo_name: cargo-fuzz
+    description: Fuzzes Rust code with libFuzzer, through cargo
+    asset: cargo-fuzz-{{.Version}}-{{.Arch}}-{{.OS}}.{{.Format}}
+    format: tar.gz
+    replacements:
+      amd64: x86_64
+      darwin: apple-darwin
+      linux: unknown-linux-musl
+    # No arm64 builds.
+    supported_envs: [linux/amd64, darwin/amd64]
+
+  - type: github_release
     repo_owner: CycloneDX
     repo_name: cyclonedx-rust-cargo
     description: Writes the CycloneDX software bill of materials of a Cargo package

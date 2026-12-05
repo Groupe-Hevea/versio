@@ -1,0 +1,4 @@
+---
+packages:
+  - name: rust-fuzz/cargo-fuzz@0.13.2
+    registry: local

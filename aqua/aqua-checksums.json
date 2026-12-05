@@ -76,6 +76,11 @@
       "algorithm": "sha256"
     },
     {
+      "id": "github_release/github.com/rust-fuzz/cargo-fuzz/0.13.2/cargo-fuzz-0.13.2-x86_64-unknown-linux-musl.tar.gz",
+      "checksum": "B5B704018B63E0F151C17A057AC53B5111E1DB545D1B9F72FEE79F08A545931C",
+      "algorithm": "sha256"
+    },
+    {
       "id": "github_release/github.com/rust-secure-code/cargo-auditable/v0.7.8/cargo-auditable-aarch64-apple-darwin.tar.xz",
       "checksum": "1BBEBE331E6E3F97E9DBFDF9394B2604C725B80AAFA66C5C991B89478F92F3C7",
       "algorithm": "sha256"
