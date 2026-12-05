@@ -11,6 +11,7 @@ use std::sync::{Arc, Mutex};
 
 type TraceRef = Arc<Mutex<Trace>>;
 
+#[derive(Clone, Debug)]
 pub struct JsonScanner {
   target: Vec<Part>
 }

@@ -36,7 +36,19 @@ ConfigFile {
                             FileLocation {
                                 file: "deps.toml",
                                 picker: Toml(
-                                    ScanningPicker { [Map("dependencies"), Map("api"), Map("version")] },
+                                    TomlScanner {
+                                        target: [
+                                            Map(
+                                                "dependencies",
+                                            ),
+                                            Map(
+                                                "api",
+                                            ),
+                                            Map(
+                                                "version",
+                                            ),
+                                        ],
+                                    },
                                 ),
                                 format: None,
                                 optional: false,
@@ -65,7 +77,13 @@ ConfigFile {
                 FileLocation {
                     file: "package.json",
                     picker: Json(
-                        ScanningPicker { [Map("version")] },
+                        JsonScanner {
+                            target: [
+                                Map(
+                                    "version",
+                                ),
+                            ],
+                        },
                     ),
                     format: None,
                     optional: false,
@@ -76,7 +94,13 @@ ConfigFile {
                     FileLocation {
                         file: "chart.yaml",
                         picker: Yaml(
-                            ScanningPicker { [Map("appVersion")] },
+                            YamlScanner {
+                                target: [
+                                    Map(
+                                        "appVersion",
+                                    ),
+                                ],
+                            },
                         ),
                         format: Some(
                             "v{{v}}",
@@ -154,7 +178,16 @@ ConfigFile {
                 FileLocation {
                     file: "pom.xml",
                     picker: Xml(
-                        ScanningPicker { [Map("project"), Map("version")] },
+                        XmlScanner {
+                            target: [
+                                Map(
+                                    "project",
+                                ),
+                                Map(
+                                    "version",
+                                ),
+                            ],
+                        },
                     ),
                     format: None,
                     optional: false,
@@ -315,7 +348,19 @@ ConfigFile {
                 FileLocation {
                     file: "versions.yml",
                     picker: Yaml(
-                        ScanningPicker { [Map("docs"), Seq(0), Map("version")] },
+                        YamlScanner {
+                            target: [
+                                Map(
+                                    "docs",
+                                ),
+                                Seq(
+                                    0,
+                                ),
+                                Map(
+                                    "version",
+                                ),
+                            ],
+                        },
                     ),
                     format: None,
                     optional: false,

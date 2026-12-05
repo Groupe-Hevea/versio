@@ -8,6 +8,7 @@ use crate::scan::parts::ToPart;
 use crate::scan::parts::{IntoPartVec, Part};
 use serde_saphyr::granit_parser::{Event, Parser, ScalarStyle, Span, TrySpannedEventReceiver};
 
+#[derive(Clone, Debug)]
 pub struct YamlScanner {
   target: Vec<Part>
 }

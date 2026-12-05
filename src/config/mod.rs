@@ -240,8 +240,9 @@ projects:
   use super::location::{FileLocation, Location};
   use super::project::FloatingTag;
   use super::{ConfigFile, Project, ProjectId};
-  use crate::mark::{Picker, ScanningPicker};
+  use crate::mark::Picker;
   use crate::scan::parts::Part;
+  use crate::scan::{JsonScanner, Scanner as _};
   use crate::version::Size;
 
   #[test]
@@ -452,7 +453,7 @@ sizes:
       changelog: None,
       version: Location::File(FileLocation {
         file: "package.json".into(),
-        picker: Picker::Json(ScanningPicker::new(vec![Part::Map("version".into())])),
+        picker: Picker::Json(JsonScanner::build(vec![Part::Map("version".into())])),
         format: None,
         optional: false
       }),
@@ -481,7 +482,7 @@ sizes:
       changelog: None,
       version: Location::File(FileLocation {
         file: "package.json".into(),
-        picker: Picker::Json(ScanningPicker::new(vec![Part::Map("version".into())])),
+        picker: Picker::Json(JsonScanner::build(vec![Part::Map("version".into())])),
         format: None,
         optional: false
       }),
@@ -509,7 +510,7 @@ sizes:
       changelog: None,
       version: Location::File(FileLocation {
         file: "package.json".into(),
-        picker: Picker::Json(ScanningPicker::new(vec![Part::Map("version".into())])),
+        picker: Picker::Json(JsonScanner::build(vec![Part::Map("version".into())])),
         format: None,
         optional: false
       }),

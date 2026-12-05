@@ -1,19 +1,16 @@
 //! Management of reading and writing marks to files.
 
 use crate::errors::Result;
-use crate::scan::parts::Part;
 use crate::scan::{JsonScanner, Scanner, TomlScanner, XmlScanner, YamlScanner, find_reg_data, scan_reg_data};
 use regex::Regex;
-use std::fmt;
-use std::marker::PhantomData;
 use std::path::{Path, PathBuf};
 
 #[derive(Clone, Debug)]
 pub enum Picker {
-  Json(ScanningPicker<JsonScanner>),
-  Yaml(ScanningPicker<YamlScanner>),
-  Toml(ScanningPicker<TomlScanner>),
-  Xml(ScanningPicker<XmlScanner>),
+  Json(JsonScanner),
+  Yaml(YamlScanner),
+  Toml(TomlScanner),
+  Xml(XmlScanner),
   Line(LinePicker),
   File(FilePicker)
 }
@@ -52,25 +49,6 @@ impl Picker {
       Picker::File(p) => p.find_version(data)
     }
   }
-}
-
-pub struct ScanningPicker<T: Scanner> {
-  parts: Vec<Part>,
-  _scan: PhantomData<T>
-}
-
-impl<T: Scanner> Clone for ScanningPicker<T> {
-  fn clone(&self) -> ScanningPicker<T> { ScanningPicker { parts: self.parts.clone(), _scan: PhantomData } }
-}
-
-impl<T: Scanner> fmt::Debug for ScanningPicker<T> {
-  fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result { write!(f, "ScanningPicker {{ {:?} }}", self.parts) }
-}
-
-impl<T: Scanner> ScanningPicker<T> {
-  pub fn new(parts: Vec<Part>) -> ScanningPicker<T> { ScanningPicker { parts, _scan: PhantomData } }
-  pub fn find_version(&self, data: &str) -> Result<Mark> { T::build(self.parts.clone()).find_version(data) }
-  pub fn scan(&self, data: NamedData) -> Result<MarkedData> { T::build(self.parts.clone()).scan(data) }
 }
 
 #[derive(Clone, Debug)]

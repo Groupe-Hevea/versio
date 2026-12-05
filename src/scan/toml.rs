@@ -9,6 +9,7 @@ use crate::scan::parts::{IntoPartVec, Part};
 use serde::de::{self, DeserializeSeed, Deserializer, IgnoredAny, MapAccess, SeqAccess, Unexpected, Visitor};
 use toml::Spanned;
 
+#[derive(Clone, Debug)]
 pub struct TomlScanner {
   target: Vec<Part>
 }

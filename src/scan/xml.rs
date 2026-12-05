@@ -8,6 +8,7 @@ use crate::scan::parts::ToPart;
 use crate::scan::parts::{IntoPartVec, Part, is_match_str};
 use xmlparser::{ElementEnd, Token, Tokenizer};
 
+#[derive(Clone, Debug)]
 pub struct XmlScanner {
   target: Vec<Part>
 }

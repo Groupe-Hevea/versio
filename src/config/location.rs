@@ -2,9 +2,10 @@
 
 use super::id::ProjectId;
 use crate::errors::Result;
-use crate::mark::{FilePicker, LinePicker, Picker, ScanningPicker};
+use crate::mark::{FilePicker, LinePicker, Picker};
 use crate::release::staging::{PickPath, StateWrite};
 use crate::scan::parts::{Part, deserialize_parts};
+use crate::scan::{JsonScanner, Scanner as _, TomlScanner, XmlScanner, YamlScanner};
 use crate::shell::bash;
 use crate::snapshot::Files;
 use crate::snapshot::tags::OldTags;
@@ -154,10 +155,10 @@ impl TryFrom<RawLocation> for Location {
         return Err("cant have both 'file' and 'get'/'set' for location");
       }
       let scans = [
-        json.map(|Parts(p)| Picker::Json(ScanningPicker::new(p))),
-        yaml.map(|Parts(p)| Picker::Yaml(ScanningPicker::new(p))),
-        toml.map(|Parts(p)| Picker::Toml(ScanningPicker::new(p))),
-        xml.map(|Parts(p)| Picker::Xml(ScanningPicker::new(p)))
+        json.map(|Parts(p)| Picker::Json(JsonScanner::build(p))),
+        yaml.map(|Parts(p)| Picker::Yaml(YamlScanner::build(p))),
+        toml.map(|Parts(p)| Picker::Toml(TomlScanner::build(p))),
+        xml.map(|Parts(p)| Picker::Xml(XmlScanner::build(p)))
       ];
       let mut scans = scans.into_iter().flatten();
       let scan = scans.next();
