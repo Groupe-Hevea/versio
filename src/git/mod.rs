@@ -51,6 +51,8 @@ pub struct Repo {
   /// At the remote levels, for a command that writes: the tags of the remote when they were fetched, with the object
   /// each pointed at, to publish what the release tagged against them.
   published_tags: RefCell<HashMap<String, ObjectId>>,
+  /// At the remote levels, when the current branch is ahead of the remote: the head of the branch on the remote.
+  remote_head_behind: RefCell<Option<ObjectId>>,
   /// At the remote levels: remote refs already fetched, with where they pointed.
   fetches: RefCell<HashMap<String, ObjectId>>,
   /// What a release changed locally, to push in one go.
@@ -127,6 +129,7 @@ impl Repo {
       fetched_tags: RefCell::new(false),
       remote_tags: RefCell::new(BTreeSet::new()),
       published_tags: RefCell::new(HashMap::new()),
+      remote_head_behind: RefCell::new(None),
       fetches: RefCell::new(HashMap::new()),
       pending: RefCell::new(Pending::default()),
       walks: RefCell::new(HashMap::new()),

@@ -222,6 +222,9 @@ impl Span {
     Span { number, end, since, begin }
   }
 
+  /// The same span, up to `end` instead.
+  pub fn ending_at(self, end: ObjectId) -> Span { Span { end, ..self } }
+
   pub fn number(&self) -> u32 { self.number }
   pub fn end(&self) -> ObjectId { self.end }
   pub fn begin(&self) -> Option<ObjectId> { self.begin }

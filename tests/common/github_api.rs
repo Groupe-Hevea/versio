@@ -102,9 +102,14 @@ fn read_body(stream: &mut std::net::TcpStream) -> serde_json::Value {
 /// Commits per page: small, so that versio has to follow several pages.
 const PAGE: usize = 2;
 
-/// The history from the requested commit, a page at a time; the cursor is the offset of the next page.
+/// The history from the requested commit, a page at a time; the cursor is the offset of the next page. Like GitHub, no
+/// commit for one that the remote doesn't have.
 fn answer(repo: &PathBuf, prs: &HashMap<String, Pr>, body: &serde_json::Value) -> serde_json::Value {
   let sha = body["variables"]["sha"].as_str().unwrap();
+  let known = Command::new("git").current_dir(repo).args(["cat-file", "-e", &format!("{}^{{commit}}", sha)]).status();
+  if !known.unwrap().success() {
+    return serde_json::json!({"data": {"repository": {"commit": null}}});
+  }
   let out = Command::new("git").current_dir(repo).args(["log", "--format=%H %P", sha]).output().unwrap();
   let after: usize = body["variables"]["after"].as_str().map_or(0, |c| c.parse().unwrap());
   let all: Vec<_> = String::from_utf8(out.stdout)

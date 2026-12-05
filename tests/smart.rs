@@ -196,3 +196,37 @@ fn best_guess_needs_no_size_for_its_placeholders() {
   let plan = sb.versio_with(&["-l", "smart", "plan"], &env);
   assert!(plan.contains("  PR 13 (branch gone): best guess\n"), "{}", plan);
 }
+
+/// Local commits not pushed yet, at the smart level: GitHub doesn't know them, so the history it reports starts from
+/// the remote's head, and they count as commits outside any pull request. The release publishes them with its own.
+#[test]
+fn smart_release_from_a_branch_ahead() {
+  let sb = Sandbox::with_github_remote();
+  seed(&sb);
+  let prs: HashMap<_, _> = pull_request(
+    &sb,
+    5,
+    "Alpha trick",
+    "alpha-trick",
+    &[("feat: alpha learns a trick", &[("actions/alpha/action.sh", "echo alpha trick\n")])],
+    Landing::Squash("fix: alpha trick (#5)")
+  )
+  .into_iter()
+  .collect();
+  sb.git(&["push", "-q", "origin", "main", "alpha-trick", "--tags"]);
+  // Not pushed: beta raised by hand, then a commit that touches no project.
+  sb.commit(
+    "feat: beta grows",
+    &[("actions/beta/package.json", "{\n  \"name\": \"beta\",\n  \"version\": \"0.4.0\"\n}\n")]
+  );
+  sb.commit("docs: unrelated readme", &[("README.md", "hello\n")]);
+
+  let api = FakeApi::start(sb.remote.clone().unwrap(), prs);
+  let env = [("GITHUB_GRAPHQL_URL", api.url.as_str()), ("GITHUB_TOKEN", "fake")];
+  sb.versio_with(&["-l", "smart", "release"], &env);
+
+  assert!(sb.tags().contains("alpha/v0.2.0 -> "), "the pull request is unsquashed: {}", sb.tags());
+  assert!(sb.tags().contains("beta/v0.4.0 -> feat: beta grows\n"), "tagged on its latest commit: {}", sb.tags());
+  assert_eq!(sb.git(&["rev-parse", "HEAD"]), sb.remote_git(&["rev-parse", "main"]), "the local commits are pushed");
+  assert_eq!(sb.tags(), sb.remote_tags(), "tags pushed");
+}

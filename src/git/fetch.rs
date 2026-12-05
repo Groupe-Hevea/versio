@@ -75,6 +75,7 @@ impl Repo {
     } else if base == Some(remote) {
       info!("\"{}\" is ahead of {}: working from its HEAD {}, and pushing it.", branch, remote_name, local);
       self.pending.borrow_mut().branch = true;
+      *self.remote_head_behind.borrow_mut() = Some(remote);
       Ok(local)
     } else {
       bail!(
@@ -84,6 +85,10 @@ impl Repo {
       )
     }
   }
+
+  /// When the current branch is ahead of the remote, once fetched: the head of the branch on the remote, the latest
+  /// commit of the branch that the remote (and its GitHub API) knows.
+  pub fn remote_head_behind(&self) -> Option<ObjectId> { *self.remote_head_behind.borrow() }
 
   /// For a paused release that resumes: when the current branch has commits that the remote lacks, it is pushed with
   /// the release, as `catch_up` does, even if the resume commits nothing, so that the tags never point at commits that

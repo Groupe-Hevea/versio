@@ -32,7 +32,23 @@ pub async fn changes(auth: &Option<Auth>, repo: &Repo, baseref: FromTagBuf, head
   let mut queue = VecDeque::new();
   let pr_zero = FullPr::lookup(repo, baseref, headref.clone(), 0, "".into(), discover_order)?;
   discover_order += 1;
-  queue.push_back(pr_zero.span().ok_or_else(|| bad!("Unable to get oid for seed ref \"{}\".", headref))?);
+  let seed = pr_zero.span().ok_or_else(|| bad!("Unable to get oid for seed ref \"{}\".", headref))?;
+  // GitHub only knows the commits that the remote has: those of a branch ahead of it are commits outside any pull
+  // request, as at the remote level, and the history it reports starts from the remote's head.
+  match repo.remote_head_behind() {
+    Some(remote) => {
+      let remote_spec = remote.to_string();
+      let local_only = repo.commits_between(remote_spec.as_str().into(), seed.end(), false)?;
+      let local_only: Vec<String> = local_only.map(|c| c.map(|c| c.id())).collect::<Result<_>>()?;
+      // Unless all of them are local, as when the remote has nothing since the previous release.
+      let local: HashSet<&str> = local_only.iter().map(String::as_str).collect();
+      if pr_zero.commits().iter().any(|c| !local.contains(c.id())) {
+        queue.push_back(seed.ending_at(remote));
+      }
+      all_commits.extend(local_only);
+    }
+    None => queue.push_back(seed)
+  }
   all_prs.insert(pr_zero.number(), pr_zero);
 
   let github_info = match repo.github_info(auth) {
