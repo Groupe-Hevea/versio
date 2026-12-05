@@ -119,4 +119,14 @@ thing = [ "thing2", "1.2.3" ]"#;
     assert_eq!("1.2.3", mark.value());
     assert_eq!(26, mark.start());
   }
+
+  /// A missing key is named, at any depth of the path.
+  #[test]
+  fn test_toml_missing_key_is_named() {
+    let doc = "[workspace]\nmembers = []\n\n[package]\nedition = \"2024\"\n";
+    for (path, key) in [("package.version", "version"), ("project.version", "project")] {
+      let err = TomlScanner::new(path).find(doc).unwrap_err();
+      assert!(err.to_string().contains(&format!("missing field `{}`", key)), "{}: {}", path, err);
+    }
+  }
 }

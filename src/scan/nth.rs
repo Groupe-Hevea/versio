@@ -57,7 +57,8 @@ impl<'de, T: Deserialize<'de>> Visitor<'de> for NthElement<'_, T> {
 
     while let Some((IgnoredAny, IgnoredAny)) = map.next_entry()? {}
 
-    got_val.ok_or_else(|| de::Error::missing_field("<missing field>"))
+    // `missing_field` only takes a static name.
+    got_val.ok_or_else(|| de::Error::custom(format!("missing field `{}`", expected_key)))
   }
 
   fn visit_seq<V>(self, mut seq: V) -> std::result::Result<Self::Value, V::Error>
