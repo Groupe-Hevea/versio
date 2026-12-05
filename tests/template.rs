@@ -72,6 +72,10 @@ fn serve_https(dir: &Path, response: &'static str) -> u16 {
 
 /// A template fetched over https is read, but not when the server redirects to plain http: it could be altered on the
 /// way there.
+///
+/// Linux only: the test trusts its own authority through `SSL_CERT_FILE`, which the platform verifier reads on Linux.
+/// On macOS it asks the keychain instead, and the unit tests of the template cover the refusal of plain http there.
+#[cfg(target_os = "linux")]
 #[test]
 fn https_template_redirected_to_http_is_refused() {
   let sb = Sandbox::plain();
