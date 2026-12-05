@@ -158,6 +158,16 @@ impl<'p> Receiver<'p> {
         }
         self.after_object(false)?;
       }
+      // An alias takes a place in its sequence or map like a value does, but there's no version to write in it.
+      Event::Alias(..) => {
+        self.before_object();
+        match self.expecting()? {
+          Expect::Scalar => bail!("No version in YAML at {:?}: the value is an alias.", self.parts),
+          Expect::Key(_) | Expect::None => (),
+          other => bail!("Found an alias in YAML where {} was expected, looking for {:?}.", other, self.parts)
+        }
+        self.after_object(false)?;
+      }
       _ => ()
     }
     Ok(())
@@ -321,6 +331,26 @@ package:
   fn test_yaml_block_at_the_end_of_the_file() {
     let mark = YamlScanner::new("v").find("v: |\n 1.2.3").unwrap();
     assert_eq!((mark.value(), mark.start()), ("1.2.3\n", 6));
+  }
+
+  /// An alias takes a place in its sequence or map like any value: the values after it are where they seem.
+  #[test]
+  fn test_yaml_alias_keeps_the_positions() {
+    let doc = "a: &x 1.0.0\nlist:\n  - *x\n  - 2.0.0\nb: *x\nc: 3.0.0\n";
+    let mark = YamlScanner::new("list.1").find(doc).unwrap();
+    assert_eq!((mark.value(), mark.start()), ("2.0.0", 29));
+    let mark = YamlScanner::new("c").find(doc).unwrap();
+    assert_eq!((mark.value(), mark.start()), ("3.0.0", 44));
+  }
+
+  /// An alias is no place to write a version: writing there would break the alias or change the anchored value.
+  #[test]
+  fn test_yaml_alias_value_is_refused() {
+    let doc = "a: &x 1.0.0\nlist:\n  - *x\nb: *x\n";
+    for path in ["list.0", "b"] {
+      let err = YamlScanner::new(path).find(doc).unwrap_err();
+      assert!(err.to_string().contains("the value is an alias"), "{}: {}", path, err);
+    }
   }
 
   #[test]
