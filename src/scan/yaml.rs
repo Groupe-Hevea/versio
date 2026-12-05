@@ -270,6 +270,21 @@ package:
   }
 
   #[test]
+  fn test_yaml_empty_value_is_not_a_version() {
+    for doc in ["version:\nname: x\n", "version:"] {
+      assert!(YamlScanner::new("version").find_version(doc).is_err(), "{:?}", doc);
+    }
+  }
+
+  // An empty value that starts exactly where the file ends panics in `CharMark::into_byte_mark`: see B4 in the
+  // restructuring plan, which turns it into an error.
+  #[test]
+  #[ignore = "panics until B4"]
+  fn test_yaml_empty_value_at_the_end_of_the_file() {
+    assert!(YamlScanner::new("1").find_version("- 1.2.3\n-").is_err());
+  }
+
+  #[test]
   fn test_yaml_shape_mismatch_is_an_error() {
     // The path expects a sequence where the file has a map: this used to panic.
     let err = YamlScanner::new("package.0").find("package:\n  name: x\n").unwrap_err();

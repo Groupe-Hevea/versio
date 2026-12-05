@@ -258,6 +258,16 @@ mod test {
   }
 
   #[test]
+  fn test_json_non_string_values_are_errors() {
+    for value in ["1", "1.5", "-2", "true", "null", "[\"1.2.3\"]", "{\"v\": \"1.2.3\"}"] {
+      let doc = format!("{{\"version\": {}}}", value);
+      assert!(JsonScanner::new("version").find(&doc).is_err(), "{}", doc);
+      let doc = format!("[{}]", value);
+      assert!(JsonScanner::new("0").find(&doc).is_err(), "{}", doc);
+    }
+  }
+
+  #[test]
   fn test_json_utf8() {
     let doc = r#"
 [
