@@ -3,8 +3,9 @@
 
 use crate::errors::{Context as _, Result};
 use std::ffi::{OsStr, OsString};
+use std::io::Write as _;
 use std::path::Path;
-use std::process::{Command, Output};
+use std::process::{Command, Output, Stdio};
 use tracing::trace;
 
 /// Answers git's credential requests from `GITHUB_USER` / `GITHUB_TOKEN` when fetches would use them too; the values
@@ -55,6 +56,28 @@ impl<'a> Git<'a> {
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
   }
 
+  /// As `check`, with `input` on the standard input of the command.
+  fn check_input<I, S>(&self, mut cmd: Command, args: I, input: &[u8]) -> Result<String>
+  where
+    I: IntoIterator<Item = S>,
+    S: AsRef<OsStr>
+  {
+    cmd.args(args).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    trace!("Running {:?}", cmd);
+    let mut child = cmd.spawn().context("Unable to run `git`: is it installed and in the PATH?")?;
+    let mut stdin = child.stdin.take().expect("piped stdin");
+    // Written apart from reading the output, so that neither waits on the other with a full pipe.
+    let out = std::thread::scope(|scope| {
+      let writer = scope.spawn(move || stdin.write_all(input));
+      let out = child.wait_with_output();
+      writer.join().expect("the writer doesn't panic").and(out)
+    })?;
+    if !out.status.success() {
+      bail!("git failed ({}): {}", out.status, String::from_utf8_lossy(&out.stderr).trim());
+    }
+    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+  }
+
   fn with_identity(mut cmd: Command, who: &Identity) -> Command {
     cmd
       .env("GIT_AUTHOR_NAME", who.name)
@@ -96,15 +119,11 @@ impl<'a> Git<'a> {
     Ok(true)
   }
 
-  /// Points `tag` at `target`, as a lightweight tag (never signed) or an annotated one (signed per git config).
-  pub fn tag(&self, tag: &str, target: &str, annotation: Option<&str>, who: &Identity) -> Result<()> {
-    match annotation {
-      None => self.check(self.command(), ["-c", "tag.gpgSign=false", "tag", "--force", tag, target])?,
-      Some(msg) => {
-        let cmd = Self::with_identity(self.command(), who);
-        self.check(cmd, ["tag", "--force", "--annotate", "--message", msg, tag, target])?
-      }
-    };
+  /// Points `tag` at `target`, as an annotated tag (signed per git config). Lightweight tags are only refs: see
+  /// `update_refs`.
+  pub fn tag_annotated(&self, tag: &str, target: &str, message: &str, who: &Identity) -> Result<()> {
+    let cmd = Self::with_identity(self.command(), who);
+    self.check(cmd, ["tag", "--force", "--annotate", "--message", message, tag, target])?;
     Ok(())
   }
 
@@ -117,6 +136,13 @@ impl<'a> Git<'a> {
   /// Points the current branch, the index and the working tree back at `target`: changes to tracked files are lost.
   pub fn reset_hard(&self, target: &str) -> Result<()> {
     self.check(self.command(), ["reset", "--quiet", "--hard", target])?;
+    Ok(())
+  }
+
+  /// Points each ref at the object it goes with, in one transaction: all of them move, or none.
+  pub fn update_refs(&self, updates: &[(String, String)]) -> Result<()> {
+    let input: String = updates.iter().map(|(refname, target)| format!("update {} {}\n", refname, target)).collect();
+    self.check_input(self.command(), ["update-ref", "--stdin"], input.as_bytes())?;
     Ok(())
   }
 

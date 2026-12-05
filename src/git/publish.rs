@@ -4,6 +4,7 @@ use super::cli::{Git, Identity};
 use super::tags::tag_refname;
 use super::{GitVcsLevel, ObjectId, Repo, peel_to_commit_id};
 use crate::errors::Result;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use tracing::info;
 
@@ -29,13 +30,8 @@ pub(super) struct Pending {
 impl Pending {
   /// Each tag once, with where it pointed before the release: a tag may be set several times in one release.
   fn tags_before(&self) -> Vec<(String, Option<ObjectId>)> {
-    let mut tags: Vec<(String, Option<ObjectId>)> = Vec::new();
-    for (tag, previous) in &self.tags {
-      if !tags.iter().any(|(t, _)| t == tag) {
-        tags.push((tag.clone(), *previous));
-      }
-    }
-    tags
+    let mut seen = HashSet::new();
+    self.tags.iter().filter(|(tag, _)| seen.insert(tag)).cloned().collect()
   }
 }
 
@@ -84,19 +80,41 @@ impl Repo {
     Ok(())
   }
 
-  pub fn update_tag_head(&self, tag: &str) -> Result<()> { self.update_tag(tag, "HEAD") }
-
-  pub fn update_tag_head_anno(&self, tag: &str, msg: &str) -> Result<()> { self.set_tag(tag, "HEAD", Some(msg)) }
-
-  pub fn update_tag(&self, tag: &str, spec: &str) -> Result<()> { self.set_tag(tag, spec, None) }
-
-  fn set_tag(&self, tag: &str, spec: &str, annotation: Option<&str>) -> Result<()> {
+  pub fn update_tag_head_anno(&self, tag: &str, msg: &str) -> Result<()> {
     let Some((repo, root)) = self.repo_and_root() else { return Ok(()) };
-    let refname = tag_refname(tag);
-    let previous = repo.try_find_reference(refname.as_str())?.map(|r| r.id().detach());
-    Git::new(root).tag(tag, spec, annotation, &self.identity())?;
+    let previous = repo.try_find_reference(tag_refname(tag).as_str())?.map(|r| r.id().detach());
+    Git::new(root).tag_annotated(tag, "HEAD", msg, &self.identity())?;
     self.tags.borrow_mut().take();
     self.pending.borrow_mut().tags.push((tag.to_string(), previous));
+    Ok(())
+  }
+
+  /// Points each tag at the commit of its revision, as lightweight tags (never signed), in one transaction. A tag
+  /// listed several times ends where it is listed last.
+  pub fn update_tags(&self, tags: &[(&str, &str)]) -> Result<()> {
+    let Some((repo, root)) = self.repo_and_root() else { return Ok(()) };
+    let mut updates: Vec<(String, String)> = Vec::new();
+    let mut at: HashMap<String, usize> = HashMap::new();
+    let mut pending = Vec::new();
+    for (tag, spec) in tags {
+      let refname = tag_refname(tag);
+      let previous = repo.try_find_reference(refname.as_str())?.map(|r| r.id().detach());
+      let target = peel_to_commit_id(repo, spec)?.to_string();
+      match at.get(&refname) {
+        Some(&index) => updates[index].1 = target,
+        None => {
+          at.insert(refname.clone(), updates.len());
+          updates.push((refname, target));
+        }
+      }
+      pending.push((tag.to_string(), previous));
+    }
+    if updates.is_empty() {
+      return Ok(());
+    }
+    Git::new(root).update_refs(&updates)?;
+    self.tags.borrow_mut().take();
+    self.pending.borrow_mut().tags.extend(pending);
     Ok(())
   }
 

@@ -60,16 +60,18 @@ impl CommitState {
       false
     };
 
+    let mut tags = Vec::new();
     for (tag, proj_id) in &self.tag_head_or_last {
       if self.proj_writes.contains(proj_id) || self.proj_commands.contains(proj_id) {
-        repo.update_tag_head(tag)?;
+        tags.push((tag.as_str(), "HEAD"));
       } else if let Some(oid) = self.last_commits.get(proj_id) {
-        repo.update_tag(tag, oid)?;
+        tags.push((tag.as_str(), oid.as_str()));
       } else {
         warn!("Latest commit for project {} unknown: tagging head.", proj_id);
-        repo.update_tag_head(tag)?;
+        tags.push((tag.as_str(), "HEAD"));
       }
     }
+    repo.update_tags(&tags)?;
 
     if self.advance_prev {
       let mut new_tags = self.new_tags;
