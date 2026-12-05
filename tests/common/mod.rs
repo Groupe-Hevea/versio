@@ -141,6 +141,29 @@ impl Sandbox {
     self.git_in(&other, &["push", "-q", "origin", "main"]);
   }
 
+  /// Commits `count` times on the current branch, at once through `git fast-import`: each commit `n` writes
+  /// `n\n` to the file `file(n)`, with the message `message(n)`.
+  pub fn commit_many(&self, count: usize, file: impl Fn(usize) -> String, message: impl Fn(usize) -> String) {
+    use std::io::Write as _;
+
+    let head = self.git(&["rev-parse", "HEAD"]);
+    let mut stream = String::new();
+    for n in 0 .. count {
+      let (message, content) = (message(n), format!("{}\n", n));
+      stream += "commit refs/heads/main\ncommitter Fixture <fixture@example.com> 1767225600 +0000\n";
+      stream += &format!("data {}\n{}\n", message.len(), message);
+      if n == 0 {
+        stream += &format!("from {}", head);
+      }
+      stream += &format!("M 100644 inline {}\ndata {}\n{}\n", file(n), content.len(), content);
+    }
+    let mut child =
+      self.base_cmd("git", &self.work).args(["fast-import", "--quiet"]).stdin(Stdio::piped()).spawn().unwrap();
+    child.stdin.take().unwrap().write_all(stream.as_bytes()).unwrap();
+    assert!(child.wait().unwrap().success(), "git fast-import failed");
+    self.git(&["reset", "-q", "--hard"]);
+  }
+
   pub fn write(&self, path: &str, content: &str) {
     let full = self.work.join(path);
     fs::create_dir_all(full.parent().unwrap()).unwrap();

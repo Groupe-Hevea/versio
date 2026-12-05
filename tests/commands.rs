@@ -32,6 +32,23 @@ fn read_only_commands() {
   insta::assert_snapshot!("diff_unchanged", sb.versio(&["-l", "local", "diff"]));
 }
 
+/// A history long enough to be diffed on several threads is planned as one diffed commit by commit: each commit in
+/// the changelog of the project it changed.
+#[test]
+fn long_history_is_planned_whole() {
+  let sb = monorepo();
+  let projects = ["actions/alpha/action.sh", "actions/beta/index.js", "README.md"];
+  sb.commit_many(1500, |n| projects[n % 3].to_string(), |n| format!("fix: change {}", n));
+  let plan = sb.versio(&["-l", "local", "plan"]);
+  let changes = |project: &str| -> Vec<usize> {
+    let section = plan.split_once(&format!("\n{} : ", project)).unwrap().1.lines().skip(1);
+    let section = section.take_while(|l| l.starts_with(' '));
+    section.filter_map(|l| l.split_once(": fix: change ")).map(|(_, n)| n.parse().unwrap()).collect()
+  };
+  assert_eq!(changes("alpha"), (0 .. 1500).rev().filter(|n| n % 3 == 0).collect::<Vec<_>>());
+  assert_eq!(changes("beta"), (0 .. 1500).rev().filter(|n| n % 3 == 1).collect::<Vec<_>>());
+}
+
 /// A reader that goes away, as `head` does once it has its lines, ends the output quietly: no panic.
 #[test]
 fn closed_output_ends_quietly() {
