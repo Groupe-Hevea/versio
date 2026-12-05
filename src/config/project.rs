@@ -165,6 +165,14 @@ impl Project {
     Ok(())
   }
 
+  /// Records the version as `forward_tag` does, but leaves the tags where they are.
+  pub fn lock_tag(&self, write: &mut StateWrite, vers: &str) -> Result<()> {
+    if self.tag_prefix.is_some() {
+      write.record_version(vers, &self.id)?;
+    }
+    Ok(())
+  }
+
   pub fn full_version(&self, vers: &str) -> Option<String> {
     let tag_prefix_separator = self.tag_prefix_separator();
 

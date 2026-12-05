@@ -247,6 +247,7 @@ pub async fn release(
       Decision::Forward { prev, current, target } => {
         proj.verify_restrictions(&current)?;
         if locktags {
+          mono.lock_by_id(id, &curt_vers)?;
           report.push(ReleaseEvent::NoChange {
             locked: true,
             name,
@@ -267,6 +268,7 @@ pub async fn release(
       Decision::New => {
         proj.verify_restrictions(&Version::parse(&curt_vers)?)?;
         if locktags {
+          mono.lock_by_id(id, &curt_vers)?;
           report.push(ReleaseEvent::NoChange { locked: true, name, prev: prev_vers, curt: curt_vers.clone() });
         } else {
           mono.forward_by_id(id, &curt_vers)?;

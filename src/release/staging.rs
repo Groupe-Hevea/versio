@@ -66,6 +66,11 @@ impl StateWrite {
     let tag = tag.to_string();
     trace!("head_or_last on {} tagged with {}.", proj, tag);
     self.tag_head_or_last.push((tag, proj.clone()));
+    self.record_version(vers, proj)
+  }
+
+  /// Records the version of a project in the annotation of the previous release tag.
+  pub fn record_version(&mut self, vers: &str, proj: &ProjectId) -> Result<()> {
     self.new_tags.insert(proj.clone(), vers.to_string());
     Ok(())
   }

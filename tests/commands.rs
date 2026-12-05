@@ -127,6 +127,12 @@ fn release_lock_tags() {
   let sb = bumped_by_hand();
   insta::assert_snapshot!("release_lock_tags", sb.versio(&["-l", "local", "release", "--show-all", "--lock-tags"]));
   insta::assert_snapshot!("release_lock_tags_tags", sb.tags());
+
+  // The tags stay, but versio-prev records the versions as a release that moves them does.
+  let forwarded = bumped_by_hand();
+  forwarded.versio(&["-l", "local", "release"]);
+  let prev_line = |tags: String| tags.lines().find(|l| l.starts_with("versio-prev ")).unwrap().to_string();
+  assert_eq!(prev_line(sb.tags()), prev_line(forwarded.tags()));
 }
 
 #[test]

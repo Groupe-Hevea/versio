@@ -136,6 +136,10 @@ impl Mono {
     self.do_project_write(id, move |p, n| p.forward_tag(n, val))
   }
 
+  pub fn lock_by_id(&mut self, id: &ProjectId, val: &str) -> Result<()> {
+    self.do_project_write(id, move |p, n| p.lock_tag(n, val))
+  }
+
   pub async fn write_changelog(
     &mut self, id: &ProjectId, changelog: &Changelog, new_vers: &str
   ) -> Result<Option<PathBuf>> {
