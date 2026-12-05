@@ -31,7 +31,9 @@ pub fn build_plan(repo: &Repo, current: &ConfigFile, auth: &Option<Auth>, change
   // Some projects might depend on other projects.
   plan.handle_deps()?;
 
-  // Sort projects by earliest closed date, mark duplicate commits.
+  // Order the entries of each changelog: the dependencies first, by id, then the pull requests from the last discovered
+  // to the first (the commits outside any pull request, discovered first, come last). Then mark the commits that an
+  // earlier entry already lists as duplicates.
   plan.sort_and_dedup()?;
 
   Ok(plan.build())
