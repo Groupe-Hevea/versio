@@ -12,12 +12,29 @@
   dependencyDashboard: true,
   schedule: ['every weekend'],
   timezone: 'Europe/Paris',
-  // Security fixes known to OSV (RustSec included) get a pull request at once, whatever the schedule.
+
+  // Updates merge themselves, through GitHub's auto-merge: only once the required check (ci-ok: lint, tests on
+  // every platform, cargo deny on advisories, licenses and sources, workflow linters) is green.
+  automerge: true,
+  platformAutomerge: true,
+  // A version must have been published for a week before it is proposed: a malicious or broken release is usually
+  // yanked or flagged by then. With "strict", no pull request is opened before that.
+  minimumReleaseAge: '7 days',
+  internalChecksFilter: 'strict',
+  // Major versions wait for an approval in the dependency dashboard, and never merge themselves.
+  major: {
+    dependencyDashboardApproval: true,
+    automerge: false,
+  },
+
+  // Security fixes known to OSV (RustSec included) get a pull request at once, whatever the schedule or the age,
+  // and merge themselves once CI is green. A fix: a release follows, so the fix reaches the binaries.
   osvVulnerabilityAlerts: true,
-  // A fix: a release follows, so a security fix of a dependency reaches the binaries. The tools (aqua,
-  // github-actions) keep build: they aren't part of the binaries.
   vulnerabilityAlerts: {
     semanticCommitType: 'fix',
+    minimumReleaseAge: null,
+    schedule: ['at any time'],
+    automerge: true,
   },
   // Transitive crates only move with the lock file: refresh it every week.
   lockFileMaintenance: {
@@ -37,6 +54,7 @@
   ],
   packageRules: [
     {
+      // Crates are part of the binaries: their updates are fixes, so that a release follows.
       matchManagers: ['cargo'],
       semanticCommitType: 'fix',
     },
@@ -46,9 +64,18 @@
       matchUpdateTypes: ['minor', 'patch'],
     },
     {
-      // A bump of the aqua registry or of a tool needs `aqua update-checksum` (aqua/aqua-checksums.json).
+      // Crates before 1.0 may break in a minor version: same treatment as a major one.
+      matchManagers: ['cargo'],
+      matchCurrentVersion: '/^0\\./',
+      matchUpdateTypes: ['minor'],
+      dependencyDashboardApproval: true,
+      automerge: false,
+    },
+    {
+      // A bump of the aqua registry or of a tool needs `aqua update-checksum` (aqua/aqua-checksums.json): until then
+      // CI refuses the tool, so the pull request can't merge itself.
       matchFileNames: ['aqua/**'],
-      prBodyNotes: ['Run `aqua update-checksum` and commit `aqua/aqua-checksums.json` before merging: CI refuses tools without a checksum.'],
+      prBodyNotes: ['Run `aqua update-checksum` and commit `aqua/aqua-checksums.json`: CI refuses tools without a checksum.'],
     },
   ],
 }
