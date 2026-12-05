@@ -26,6 +26,43 @@ fn init_writes_a_valid_config() {
   assert_eq!(sb.read(".gitignore"), "/target\n/.versio-paused", "no duplicate ignore line");
 }
 
+/// Projects found under the same name are named after their directory: a config can't have the same name twice.
+#[test]
+fn init_names_each_project_once() {
+  let sb = Sandbox::local();
+  sb.commit(
+    "chore: seed",
+    &[
+      ("infra/prod/main.tf", "terraform {}\n"),
+      ("infra/staging/main.tf", "terraform {}\n"),
+      ("api/Dockerfile", "FROM scratch\n"),
+      ("worker/Dockerfile", "FROM scratch\n"),
+      ("a/package.json", "{ \"name\": \"web\", \"version\": \"1.0.0\" }\n"),
+      ("b/package.json", "{ \"name\": \"web\", \"version\": \"2.0.0\" }\n"),
+      ("c/package.json", "{ \"name\": \"both\", \"version\": \"3.0.0\" }\n"),
+      ("c/Cargo.toml", "[package]\nname = \"both\"\nversion = \"3.0.0\"\n")
+    ]
+  );
+
+  sb.versio(&["-l", "none", "init"]);
+
+  // The generated configuration must load. The order of the projects is the one of the walk.
+  let show = sb.versio(&["-l", "none", "show"]);
+  let mut projects: Vec<_> = show.lines().map(|l| l.split_whitespace().collect::<Vec<_>>().join(" ")).collect();
+  projects.sort();
+  let expected = [
+    "both-c : 3.0.0",
+    "both-c_2 : 3.0.0",
+    "docker-api : 0.0.0",
+    "docker-worker : 0.0.0",
+    "terraform-infra/prod : 0.0.0",
+    "terraform-infra/staging : 0.0.0",
+    "web-a : 1.0.0",
+    "web-b : 2.0.0"
+  ];
+  assert_eq!(projects, expected);
+}
+
 /// The root of a cargo workspace has no package, so no version: its members are the projects.
 #[test]
 fn init_skips_a_cargo_workspace_root() {

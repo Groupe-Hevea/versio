@@ -20,9 +20,10 @@ pub fn init(max_depth: u16) -> Result<()> {
   }
 
   let walk = WalkBuilder::new("./").max_depth(Some(max_depth as usize)).build();
-  let projs: Vec<_> = walk
+  let mut projs: Vec<_> = walk
     .filter_map(|r| r.map_err(Error::from).and_then(|e| find_project(e.file_name(), e.path())).transpose())
     .collect::<Result<_>>()?;
+  name_uniquely(&mut projs);
 
   if projs.is_empty() {
     crate::output::emit("No projects found.\n")?;
@@ -141,6 +142,34 @@ fn add_gemspec(fname: &str, file: &Path) -> Result<Option<ProjSummary>> {
   }
 
   Ok(None)
+}
+
+/// Names the projects found under the same name after their directory, as a config can't have a name twice.
+fn name_uniquely(projs: &mut [ProjSummary]) {
+  let mut counts: HashMap<String, usize> = HashMap::new();
+  for proj in projs.iter() {
+    *counts.entry(proj.name.clone()).or_default() += 1;
+  }
+
+  let mut taken = HashSet::new();
+  for proj in projs.iter_mut() {
+    let name = match proj.root() {
+      Some(root) if counts[&proj.name] > 1 => format!("{}-{}", proj.name, root),
+      _ => proj.name.clone()
+    };
+    proj.name = first_free(name, &mut taken);
+  }
+}
+
+/// `base`, or `base_2`, `base_3`... the first one not `taken` yet, which it then takes.
+fn first_free(base: String, taken: &mut HashSet<String>) -> String {
+  let free = if taken.contains(&base) {
+    (2 ..).map(|d| format!("{}_{}", base, d)).find(|v| !taken.contains(v)).unwrap()
+  } else {
+    base
+  };
+  taken.insert(free.clone());
+  free
 }
 
 fn extract_name<F: FnOnce(String) -> Result<Mark>>(file: &Path, find: F) -> Result<String> {
@@ -291,16 +320,7 @@ impl ProjSummary {
 
   fn tag_prefix(&self, projs_len: usize, prefixes: &mut HashSet<String>) -> String {
     let prefix = if projs_len == 1 { "".into() } else { tag_sanitize(&self.name) };
-
-    let prefix = if prefixes.contains(&prefix) {
-      let best = (2 .. 1000).map(|d| format!("{}_{}", prefix, d)).find(|v| !prefixes.contains(v.as_str()));
-      best.ok_or_else(|| bad!("All prefixes {}_2 - {}_1000 are taken", prefix, prefix)).unwrap()
-    } else {
-      prefix
-    };
-
-    prefixes.insert(prefix.clone());
-    prefix
+    first_free(prefix, prefixes)
   }
 
   fn append_version(&self, yaml: &mut String) {
