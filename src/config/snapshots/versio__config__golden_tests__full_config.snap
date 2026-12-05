@@ -407,8 +407,5 @@ hooks: {
         "post_write": Hook {
             cmd: "npm install --package-lock-only",
         },
-        "pre_tag": Hook {
-            cmd: "echo tagging",
-        },
     },
 }

@@ -313,3 +313,11 @@ get/set and format:
 4 |     tag_prefix: p
 5 |     version: { get: cat f, set: tee f, format: x }
   |              ^ can't have 'pattern', parts field or 'format' in 'get'/'set' location
+unknown hook:
+  error: line 6 column 12: unknown hook `pre_tag`, expected one of: post_write
+ --> <input>:6:12
+  |
+4 |     tag_prefix: p
+5 |     version: { file: f }
+6 |     hooks: { pre_tag: echo }
+  |            ^ unknown hook `pre_tag`, expected one of: post_write

@@ -44,7 +44,6 @@ projects:
         size: "minor"
     hooks:
       post_write: "npm install --package-lock-only"
-      pre_tag: "echo tagging"
 
   - name: "api"
     id: 2
@@ -224,6 +223,7 @@ fn invalid_configs() {
     ("get/set and pattern", location("{ get: cat f, set: tee f, pattern: x }")),
     ("get/set and parts", location("{ get: cat f, set: tee f, toml: version }")),
     ("get/set and format", location("{ get: cat f, set: tee f, format: x }")),
+    ("unknown hook", location("{ file: f }\n    hooks: { pre_tag: echo }")),
   ];
 
   let report: String = cases

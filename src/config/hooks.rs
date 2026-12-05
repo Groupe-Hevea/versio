@@ -7,11 +7,28 @@ use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 use std::collections::HashMap;
 
-/// Serialized for the default value in the JSON schema.
+/// The hooks versio runs; serialized for the default value in the JSON schema.
+const HOOKS: [&str; 1] = ["post_write"];
+
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
-#[serde(transparent)]
+#[serde(try_from = "HashMap<String, Hook>", into = "HashMap<String, Hook>")]
 pub struct HookSet {
   pub(super) hooks: HashMap<String, Hook>
+}
+
+impl TryFrom<HashMap<String, Hook>> for HookSet {
+  type Error = String;
+
+  fn try_from(hooks: HashMap<String, Hook>) -> std::result::Result<HookSet, String> {
+    match hooks.keys().find(|k| !HOOKS.contains(&k.as_str())) {
+      Some(unknown) => Err(format!("unknown hook `{}`, expected one of: {}", unknown, HOOKS.join(", "))),
+      None => Ok(HookSet { hooks })
+    }
+  }
+}
+
+impl From<HookSet> for HashMap<String, Hook> {
+  fn from(set: HookSet) -> HashMap<String, Hook> { set.hooks }
 }
 
 impl HookSet {
@@ -32,7 +49,8 @@ impl JsonSchema for HookSet {
   fn json_schema(generator: &mut SchemaGenerator) -> Schema {
     json_schema!({
       "type": "object",
-      "additionalProperties": generator.subschema_for::<Hook>()
+      "properties": { "post_write": generator.subschema_for::<Hook>() },
+      "additionalProperties": false
     })
   }
 }
