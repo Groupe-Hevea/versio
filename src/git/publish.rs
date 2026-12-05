@@ -1,0 +1,146 @@
+//! Publishing a release: the commit and tags it makes locally, then pushed in one go, or undone.
+
+use super::cli::{Git, Identity};
+use super::{GitVcsLevel, ObjectId, Repo, peel_to_commit_id};
+use crate::errors::Result;
+use std::path::Path;
+use tracing::info;
+
+/// What `Repo::undo` does with the files that a release wrote.
+#[derive(Clone, Copy)]
+pub enum Written {
+  /// They stay in the working tree, as a paused release left them.
+  Keep,
+  /// They go: the working tree is back to before the release.
+  Discard
+}
+
+#[derive(Default, Clone)]
+pub(super) struct Pending {
+  /// Whether to push the branch: the release committed on it, or it was ahead of the remote.
+  pub(super) branch: bool,
+  /// Where HEAD was before the release commit, if it made one.
+  head: Option<ObjectId>,
+  /// Tags we created or moved, with where they pointed before (if they existed).
+  tags: Vec<(String, Option<ObjectId>)>
+}
+
+impl Pending {
+  /// Each tag once, with where it pointed before the release: a tag may be set several times in one release.
+  fn tags_before(&self) -> Vec<(String, Option<ObjectId>)> {
+    let mut tags: Vec<(String, Option<ObjectId>)> = Vec::new();
+    for (tag, previous) in &self.tags {
+      if !tags.iter().any(|(t, _)| t == tag) {
+        tags.push((tag.clone(), *previous));
+      }
+    }
+    tags
+  }
+}
+
+impl Repo {
+  /// Commit the release: changes to tracked files but the `excluded` ones, plus the `written` files (which may be
+  /// new, like changelogs).
+  ///
+  /// Returns whether anything was committed.
+  pub fn commit(&self, written: &[&Path], excluded: &[&Path]) -> Result<bool> {
+    let (GitVcsLevel::Local { repo, root, .. } | GitVcsLevel::Remote { repo, root, .. }) = &self.vcs else {
+      return Ok(false);
+    };
+    let head = peel_to_commit_id(repo, "HEAD").ok();
+    let committed = Git::new(root).commit(self.commit_config.message(), &self.identity(), written, excluded)?;
+    if committed {
+      let mut pending = self.pending.borrow_mut();
+      pending.branch = true;
+      pending.head = pending.head.or(head);
+    }
+    Ok(committed)
+  }
+
+  /// Undoes what the release did to the local repository, as for one that failed: its tags go back where they were,
+  /// and the branch and index to before its commit. The files it wrote stay in the working tree, or go as `written`
+  /// says.
+  pub fn undo(&self, written: Written) -> Result<()> {
+    let (GitVcsLevel::Local { root, .. } | GitVcsLevel::Remote { root, .. }) = &self.vcs else { return Ok(()) };
+    let pending = std::mem::take(&mut *self.pending.borrow_mut());
+    let git = Git::new(root);
+    for (tag, previous) in pending.tags_before() {
+      info!("Restoring tag {} to {:?}.", tag, previous);
+      git.set_ref(&format!("refs/tags/{}", tag), previous.map(|p| p.to_string()).as_deref())?;
+    }
+    self.tags.borrow_mut().take();
+    match (written, pending.head) {
+      (Written::Keep, Some(head)) => {
+        info!("Resetting to {}.", head);
+        git.reset(&head.to_string())?;
+      }
+      (Written::Keep, None) => (),
+      // The working tree was clean before the release: whatever changed in it since is the release's.
+      (Written::Discard, head) => {
+        let head = head.map_or_else(|| "HEAD".to_string(), |head| head.to_string());
+        info!("Resetting to {}, discarding the written files.", head);
+        git.reset_hard(&head)?;
+      }
+    }
+    Ok(())
+  }
+
+  pub fn update_tag_head(&self, tag: &str) -> Result<()> { self.update_tag(tag, "HEAD") }
+
+  pub fn update_tag_head_anno(&self, tag: &str, msg: &str) -> Result<()> { self.set_tag(tag, "HEAD", Some(msg)) }
+
+  pub fn update_tag(&self, tag: &str, spec: &str) -> Result<()> { self.set_tag(tag, spec, None) }
+
+  fn set_tag(&self, tag: &str, spec: &str, annotation: Option<&str>) -> Result<()> {
+    let (GitVcsLevel::Local { repo, root, .. } | GitVcsLevel::Remote { repo, root, .. }) = &self.vcs else {
+      return Ok(());
+    };
+    let refname = format!("refs/tags/{}", tag);
+    let previous = repo.try_find_reference(refname.as_str())?.map(|r| r.id().detach());
+    Git::new(root).tag(tag, spec, annotation, &self.identity())?;
+    self.tags.borrow_mut().take();
+    self.pending.borrow_mut().tags.push((tag.to_string(), previous));
+    Ok(())
+  }
+
+  /// Publish what the release changed: the branch and all tags, in a single atomic push.
+  ///
+  /// The branch only moves forward. New tags are never forced over existing remote ones; tags that we moved (like
+  /// the `prev_tag`) are leased: they only move if the remote still has them where we last saw them.
+  pub fn publish(&self) -> Result<()> {
+    let GitVcsLevel::Remote { repo, root, branch_name, remote_name, .. } = &self.vcs else { return Ok(()) };
+    // Kept until the push succeeds, for `undo`.
+    let pending = self.pending.borrow().clone();
+
+    let mut refspecs = Vec::new();
+    let mut leases = Vec::new();
+    if pending.branch {
+      let branch = branch_name.as_ref().ok_or_else(|| bad!("No branch name for push."))?;
+      refspecs.push(format!("refs/heads/{0}:refs/heads/{0}", branch));
+    }
+
+    // What counts is where a tag was before the release, and where it is now.
+    for (tag, previous) in pending.tags_before() {
+      let refname = format!("refs/tags/{}", tag);
+      let current = repo.find_reference(refname.as_str())?.id().detach();
+      match previous {
+        Some(previous) if previous == current => continue,
+        Some(previous) => leases.push((refname.clone(), previous.to_string())),
+        None => ()
+      }
+      refspecs.push(format!("{0}:{0}", refname));
+    }
+
+    if refspecs.is_empty() {
+      return Ok(());
+    }
+    info!("Pushing {:?} to {}.", refspecs, remote_name);
+    Git::new(root).push_atomic(remote_name, &refspecs, &leases)?;
+    *self.pending.borrow_mut() = Pending::default();
+    Ok(())
+  }
+
+  fn identity(&self) -> Identity<'_> {
+    Identity { name: self.commit_config.author(), email: self.commit_config.email() }
+  }
+}
