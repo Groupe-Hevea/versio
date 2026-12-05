@@ -29,6 +29,9 @@ impl ProjectId {
   pub fn new(id: u32, majors: Vec<u32>) -> ProjectId { ProjectId { id, majors } }
   pub fn from_id(id: u32) -> ProjectId { ProjectId { id, majors: Vec::new() } }
 
+  /// Whether the id has no majors, as the id of a project that isn't a subproject.
+  pub(super) fn is_plain(&self) -> bool { self.majors.is_empty() }
+
   pub(super) fn expand(&self, sub: &SubExtent) -> ProjectId {
     assert!(self.majors.is_empty(), "ProjectId {} expanding.", self);
     ProjectId { id: self.id, majors: sub.majors().to_vec() }

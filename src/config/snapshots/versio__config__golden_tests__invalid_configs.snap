@@ -265,6 +265,12 @@ unknown subs key:
 5 |     version: { tags: { majors: [0] } }
 6 |     subs: { dir: v<> }
   |             ^ unknown field `dir`, expected one of dirs, tops
+subs dirs without placeholder:
+  the subs dirs "v" of project 1 must hold "<>" once, where the major version is
+subs dirs with two placeholders:
+  the subs dirs "v<>-<>" of project 1 must hold "<>" once, where the major version is
+subs of a sub id:
+  project 1 [2] can't have subs: its id is the one of a subproject
 unknown default tags key:
   error: line 5 column 22: data did not match any variant of untagged enum TagSpec
  --> <input>:5:22

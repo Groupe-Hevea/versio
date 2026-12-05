@@ -254,6 +254,8 @@ impl ConfigFile {
       if p.version.is_optional() {
         bail!("the version of project {} can't be optional", p.id);
       }
+
+      p.check_subs()?;
     }
 
     Ok(())

@@ -115,6 +115,23 @@ impl Project {
     Ok(())
   }
 
+  /// Ensure that the subprojects can be found and named: their directories hold the major version once, and the id
+  /// isn't the one of a subproject already.
+  pub(super) fn check_subs(&self) -> Result<()> {
+    let Some(subs) = &self.subs else { return Ok(()) };
+    if subs.dirs().matches("<>").count() != 1 {
+      bail!(
+        "the subs dirs \"{}\" of project {} must hold \"<>\" once, where the major version is",
+        subs.dirs(),
+        self.id
+      );
+    }
+    if !self.id.is_plain() {
+      bail!("project {} can't have subs: its id is the one of a subproject", self.id);
+    }
+    Ok(())
+  }
+
   /// Ensure that we don't have a version tag without a tag_prefix.
   fn check_prefix(&self) -> Result<()> {
     if self.version.is_tags() && self.tag_prefix.is_none() {
