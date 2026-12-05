@@ -129,7 +129,7 @@ impl<'s> PlanBuilder<'s> {
     }
     let meta =
       Rc::new(CommitMeta::new(id.to_string(), commit.summary().to_string(), commit.message().to_string(), url));
-    for logged_pr in self.on_pr_sizes.values_mut() {
+    for logged_pr in self.on_pr_sizes.values_mut().chain(self.on_ineffective.as_mut()) {
       logged_pr.commits.push(LoggedCommit::new(meta.clone(), size));
     }
     Ok(())

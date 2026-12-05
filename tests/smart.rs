@@ -143,7 +143,9 @@ fn several_pull_requests() {
       assert_eq!(sb.versio_with(&["-l", "smart", command], &env), first, "{} changed between runs", command);
     }
   }
-  insta::assert_snapshot!("several_plan", sb.versio_with(&["-l", "smart", "plan"], &env));
+  let plan = sb.versio_with(&["-l", "smart", "plan"], &env);
+  assert!(plan.contains("  Unapplied PR 10\n"), "the pull request that touches no project shows: {}", plan);
+  insta::assert_snapshot!("several_plan", plan);
   insta::assert_snapshot!("several_files", sb.versio_with(&["-l", "smart", "files"], &env));
   let changes = sb.versio_with(&["-l", "smart", "changes"], &env);
   // The commit of the previous release, and those before it, are not changes.

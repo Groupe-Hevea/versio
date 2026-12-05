@@ -6,7 +6,7 @@ use crate::errors::Result;
 use crate::github::Changes;
 use crate::mono::Mono;
 use crate::plan::decide::{Decided, Decision};
-use crate::plan::model::{ChangelogEntry, LoggedPr, Plan};
+use crate::plan::model::{ChangelogEntry, LoggedCommit, Plan};
 use crate::snapshot::ProjLine;
 use crate::template::{construct_changelog_html, read_template};
 use crate::version::Version;
@@ -202,7 +202,7 @@ fn plan_incrs(plan: &Plan, mono: &Mono, only: Option<&ProjectId>) -> Result<Stri
           } else {
             writeln!(out, "  PR {} : {}", pr.number(), size).unwrap();
           }
-          plan_commits(&mut out, pr, true);
+          plan_commits(&mut out, pr.commits().iter().filter(|c| c.included()));
         }
         ChangelogEntry::Dep(proj_id, proj_name) => {
           writeln!(out, "  Depends on: {} ({})", proj_name, proj_id).unwrap();
@@ -214,9 +214,10 @@ fn plan_incrs(plan: &Plan, mono: &Mono, only: Option<&ProjectId>) -> Result<Stri
   Ok(out)
 }
 
+/// The pull requests that apply to no project, with all their commits.
 fn plan_ineffective(out: &mut String, plan: &Plan) {
   for pr in plan.ineffective() {
-    if !pr.commits().iter().any(|c| c.included()) {
+    if pr.commits().is_empty() {
       continue;
     }
     if pr.number() == 0 {
@@ -224,13 +225,13 @@ fn plan_ineffective(out: &mut String, plan: &Plan) {
     } else {
       writeln!(out, "  Unapplied PR {}", pr.number()).unwrap();
     }
-    plan_commits(out, pr, false);
+    plan_commits(out, pr.commits().iter());
   }
 }
 
-/// The included commits of a pull request; `trim` trims their messages.
-fn plan_commits(out: &mut String, pr: &LoggedPr, trim: bool) {
-  for c in pr.commits().iter().filter(|c| c.included()) {
+/// Commits of a pull request, each with its size, and whether it applies or an earlier entry lists it already.
+fn plan_commits<'c>(out: &mut String, commits: impl Iterator<Item = &'c LoggedCommit>) {
+  for c in commits {
     let symbol = if c.duplicate() {
       "."
     } else if c.applies() {
@@ -238,8 +239,7 @@ fn plan_commits(out: &mut String, pr: &LoggedPr, trim: bool) {
     } else {
       " "
     };
-    let message = if trim { c.message().trim() } else { c.message() };
-    writeln!(out, "    {} commit {} ({}) : {}", symbol, &c.oid()[.. 7], c.size(), message).unwrap();
+    writeln!(out, "    {} commit {} ({}) : {}", symbol, &c.oid()[.. 7], c.size(), c.message().trim()).unwrap();
   }
 }
 

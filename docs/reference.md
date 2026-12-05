@@ -152,7 +152,9 @@ along with their options and flags. You can always use `versio help` or
 - `diff`: See differences between the current and previous versions.
 - `files`: See all files that have changed since the previous version,
   pull request by pull request in the order Versio finds them.
-- `plan`: View the update plan.
+- `plan`: View the update plan. The pull requests (or the commits
+  outside any) that touch no project come last, as "Unapplied", with
+  their commits.
   - `--id` (`-i <ID>`): only show the plan of a single project with the
     given ID.
   - `--template` (`-t <url>`): use a changelog template (such as

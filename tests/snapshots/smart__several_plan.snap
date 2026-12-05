@@ -1,6 +1,6 @@
 ---
 source: tests/smart.rs
-expression: "sb.versio_with(&[\"-l\", \"smart\", \"plan\"], &env)"
+expression: plan
 ---
 workflows : minor
   Depends on: alpha (1)
@@ -15,3 +15,5 @@ beta : patch
     * commit 8f02645 (patch) : fix: beta stops crashing
   Other commits : patch
     * commit 3b64c67 (patch) : fix: beta typo
+  Unapplied PR 10
+      commit c91df1d (none) : docs: readme
