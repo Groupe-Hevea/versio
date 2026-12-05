@@ -3,13 +3,13 @@ source: src/config/golden_tests.rs
 expression: report
 ---
 unknown location key:
-  error: line 5 column 25: invalid value: string "colour", expected a location key
+  error: line 5 column 25: unknown field `colour`, expected one of file, tags, json, yaml, toml, xml, pattern, format, optional, get, set
  --> <input>:5:25
   |
 3 |     id: 1
 4 |     tag_prefix: p
 5 |     version: { file: f, colour: blue }
-  |                         ^ invalid value: string "colour", expected a location key
+  |                         ^ unknown field `colour`, expected one of file, tags, json, yaml, toml, xml, pattern, format, optional, get, set
 file and tags:
   error: line 5 column 14: cant have both 'file' and 'tags' for location
  --> <input>:5:14
@@ -74,6 +74,14 @@ pattern and parts:
 4 |     tag_prefix: p
 5 |     version: { file: f, pattern: x, json: version }
   |              ^ can't have both 'pattern' and parts field
+several formats:
+  error: line 5 column 14: can't have more than one of 'json', 'yaml', 'toml' and 'xml' for location
+ --> <input>:5:14
+  |
+3 |     id: 1
+4 |     tag_prefix: p
+5 |     version: { file: f, json: a, toml: b }
+  |              ^ can't have more than one of 'json', 'yaml', 'toml' and 'xml' for location
 optional tags:
   error: line 5 column 14: only 'file' locations can be optional
  --> <input>:5:14

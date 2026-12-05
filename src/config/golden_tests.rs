@@ -138,13 +138,6 @@ fn unknown_project_keys_are_ignored() {
   assert!(ConfigFile::read(config).is_ok());
 }
 
-#[test]
-fn last_format_key_wins() {
-  let config = "projects:\n  - name: p\n    id: 1\n    version: { file: f, json: a, toml: b }\n";
-  let config = ConfigFile::read(config).unwrap();
-  assert_eq!(config.projects[0].version.picker().picker_type(), "toml");
-}
-
 /// YAML scalars that aren't strings (`1`, `true`) are read as strings where a string is expected, even in lists.
 #[test]
 fn scalars_are_read_as_strings() {
@@ -190,6 +183,7 @@ fn invalid_configs() {
     ("set without get", location("{ set: tee f }")),
     ("no location", location("{ format: x }")),
     ("pattern and parts", location("{ file: f, pattern: x, json: version }")),
+    ("several formats", location("{ file: f, json: a, toml: b }")),
     ("optional tags", location("{ tags: { default: 1.0.0 }, optional: true }")),
     ("optional version", location("{ file: f, optional: true }")),
     ("unknown tags spec", location("{ tags: { latest: true } }")),

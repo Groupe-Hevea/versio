@@ -17,7 +17,7 @@ use liquid::ParserBuilder;
 use path_slash::PathBufExt as _;
 use regex::{Regex, escape};
 use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
-use serde::de::{self, DeserializeSeed, Deserializer, MapAccess, SeqAccess, Unexpected, Visitor};
+use serde::de::{self, Deserializer, MapAccess, SeqAccess, Visitor};
 use serde::ser::Serializer;
 use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
@@ -839,7 +839,8 @@ impl SubExtent {
   pub fn majors(&self) -> &[u32] { &self.majors }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Deserialize)]
+#[serde(try_from = "RawLocation")]
 enum Location {
   File(FileLocation),
   Tag(TagLocation),
@@ -919,145 +920,83 @@ impl Location {
   }
 }
 
-impl<'de> Deserialize<'de> for Location {
-  fn deserialize<D: Deserializer<'de>>(desr: D) -> std::result::Result<Location, D::Error> {
-    struct VecPartSeed;
+/// A version location as written in the config: `Location::try_from` checks which keys go together.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawLocation {
+  file: Option<String>,
+  tags: Option<TagSpec>,
+  #[serde(default, deserialize_with = "deser_some_parts")]
+  json: Option<Vec<Part>>,
+  #[serde(default, deserialize_with = "deser_some_parts")]
+  yaml: Option<Vec<Part>>,
+  #[serde(default, deserialize_with = "deser_some_parts")]
+  toml: Option<Vec<Part>>,
+  #[serde(default, deserialize_with = "deser_some_parts")]
+  xml: Option<Vec<Part>>,
+  pattern: Option<String>,
+  format: Option<String>,
+  optional: Option<bool>,
+  get: Option<String>,
+  set: Option<String>
+}
 
-    impl<'de> DeserializeSeed<'de> for VecPartSeed {
-      type Value = Vec<Part>;
-      fn deserialize<D>(self, deslr: D) -> std::result::Result<Self::Value, D::Error>
-      where
-        D: Deserializer<'de>
-      {
-        deserialize_parts(deslr)
-      }
+fn deser_some_parts<'de, D: Deserializer<'de>>(desr: D) -> std::result::Result<Option<Vec<Part>>, D::Error> {
+  deserialize_parts(desr).map(Some)
+}
+
+impl TryFrom<RawLocation> for Location {
+  type Error = &'static str;
+
+  fn try_from(raw: RawLocation) -> std::result::Result<Location, &'static str> {
+    let RawLocation { file, tags, json, yaml, toml, xml, pattern, format, optional, get, set } = raw;
+    let optional = optional.unwrap_or(false);
+
+    if optional && file.is_none() {
+      return Err("only 'file' locations can be optional");
     }
 
-    struct LocatorVisitor;
-
-    impl<'de> Visitor<'de> for LocatorVisitor {
-      type Value = Location;
-
-      fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result { formatter.write_str("a version location") }
-
-      fn visit_map<V>(self, mut map: V) -> std::result::Result<Self::Value, V::Error>
-      where
-        V: MapAccess<'de>
-      {
-        let mut file: Option<String> = None;
-        let mut pattern: Option<String> = None;
-        let mut parts: Option<Vec<Part>> = None;
-        let mut tags: Option<TagSpec> = None;
-        let mut code: Option<String> = None;
-        let mut format: Option<String> = None;
-        let mut set: Option<String> = None;
-        let mut get: Option<String> = None;
-        let mut optional = false;
-
-        while let Some(key) = map.next_key::<String>()? {
-          match key.as_str() {
-            "get" => {
-              get = Some(map.next_value()?);
-            }
-            "set" => {
-              set = Some(map.next_value()?);
-            }
-            "file" => {
-              file = Some(map.next_value()?);
-            }
-            "tags" => {
-              tags = Some(map.next_value()?);
-            }
-            "json" | "yaml" | "toml" | "xml" => {
-              code = Some(key);
-              parts = Some(map.next_value_seed(VecPartSeed)?);
-            }
-            "pattern" => {
-              pattern = Some(map.next_value()?);
-            }
-            "format" => {
-              format = Some(map.next_value()?);
-            }
-            "optional" => {
-              optional = map.next_value()?;
-            }
-            other => return Err(de::Error::invalid_value(Unexpected::Str(other), &"a location key"))
-          }
-        }
-
-        if optional && file.is_none() {
-          return Err(de::Error::custom("only 'file' locations can be optional"));
-        }
-
-        if let Some(file) = file {
-          if tags.is_some() {
-            Err(de::Error::custom("cant have both 'file' and 'tags' for location"))
-          } else if get.is_some() || set.is_some() {
-            Err(de::Error::custom("cant have both 'file' and 'get'/'set' for location"))
-          } else if pattern.is_none() && parts.is_none() {
-            Ok(Location::File(FileLocation { file, format, optional, picker: Picker::File(FilePicker {}) }))
-          } else if let Some(pattern) = pattern {
-            if parts.is_some() {
-              Err(de::Error::custom("can't have both 'pattern' and parts field"))
-            } else {
-              Ok(Location::File(FileLocation {
-                file,
-                format,
-                optional,
-                picker: Picker::Line(LinePicker::new(pattern))
-              }))
-            }
-          } else {
-            let parts = parts.unwrap();
-            let loc = match code.unwrap().as_str() {
-              "json" => Location::File(FileLocation {
-                file,
-                format,
-                optional,
-                picker: Picker::Json(ScanningPicker::new(parts))
-              }),
-              "yaml" => Location::File(FileLocation {
-                file,
-                format,
-                optional,
-                picker: Picker::Yaml(ScanningPicker::new(parts))
-              }),
-              "toml" => Location::File(FileLocation {
-                file,
-                format,
-                optional,
-                picker: Picker::Toml(ScanningPicker::new(parts))
-              }),
-              "xml" => {
-                Location::File(FileLocation { file, format, optional, picker: Picker::Xml(ScanningPicker::new(parts)) })
-              }
-              other => return Err(de::Error::custom(format!("unrecognized part {}", other)))
-            };
-            Ok(loc)
-          }
-        } else if let Some(tags) = tags {
-          if format.is_some() {
-            Err(de::Error::custom("cant have 'format' in 'tags' location"))
-          } else if get.is_some() || set.is_some() {
-            Err(de::Error::custom("cant have both 'tags' and 'get'/'set' for location"))
-          } else {
-            Ok(Location::Tag(TagLocation { tags }))
-          }
-        } else if let Some(get) = get {
-          if let Some(set) = set {
-            Ok(Location::Cmd(get.trim().into(), set.trim().into()))
-          } else {
-            Err(de::Error::custom("must have 'set' with 'get' for location"))
-          }
-        } else if set.is_some() {
-          Err(de::Error::custom("must have 'get' with 'set' for location"))
-        } else {
-          Err(de::Error::custom("must have 'file', 'tags', or 'get'/'set' for location"))
-        }
+    if let Some(file) = file {
+      if tags.is_some() {
+        return Err("cant have both 'file' and 'tags' for location");
+      }
+      if get.is_some() || set.is_some() {
+        return Err("cant have both 'file' and 'get'/'set' for location");
+      }
+      let scans = [
+        json.map(|p| Picker::Json(ScanningPicker::new(p))),
+        yaml.map(|p| Picker::Yaml(ScanningPicker::new(p))),
+        toml.map(|p| Picker::Toml(ScanningPicker::new(p))),
+        xml.map(|p| Picker::Xml(ScanningPicker::new(p)))
+      ];
+      let mut scans = scans.into_iter().flatten();
+      let scan = scans.next();
+      if scans.next().is_some() {
+        return Err("can't have more than one of 'json', 'yaml', 'toml' and 'xml' for location");
+      }
+      let picker = match (pattern, scan) {
+        (Some(_), Some(_)) => return Err("can't have both 'pattern' and parts field"),
+        (Some(pattern), None) => Picker::Line(LinePicker::new(pattern)),
+        (None, Some(scan)) => scan,
+        (None, None) => Picker::File(FilePicker {})
+      };
+      Ok(Location::File(FileLocation { file, format, optional, picker }))
+    } else if let Some(tags) = tags {
+      if format.is_some() {
+        Err("cant have 'format' in 'tags' location")
+      } else if get.is_some() || set.is_some() {
+        Err("cant have both 'tags' and 'get'/'set' for location")
+      } else {
+        Ok(Location::Tag(TagLocation { tags }))
+      }
+    } else {
+      match (get, set) {
+        (Some(get), Some(set)) => Ok(Location::Cmd(get.trim().into(), set.trim().into())),
+        (Some(_), None) => Err("must have 'set' with 'get' for location"),
+        (None, Some(_)) => Err("must have 'get' with 'set' for location"),
+        (None, None) => Err("must have 'file', 'tags', or 'get'/'set' for location")
       }
     }
-
-    desr.deserialize_map(LocatorVisitor)
   }
 }
 
