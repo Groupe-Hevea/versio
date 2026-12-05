@@ -220,6 +220,14 @@ fn plan_ineffective(out: &mut String, plan: &Plan) {
     if pr.commits().is_empty() {
       continue;
     }
+    if pr.best_guess() {
+      // Its commits are placeholders, with no size nor message.
+      writeln!(out, "  PR {} (branch gone): best guess", pr.number()).unwrap();
+      for c in pr.commits() {
+        writeln!(out, "      commit {} (unknown)", &c.oid()[.. 7]).unwrap();
+      }
+      continue;
+    }
     if pr.number() == 0 {
       writeln!(out, "  Unapplied commits").unwrap();
     } else {

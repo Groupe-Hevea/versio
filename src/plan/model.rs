@@ -70,6 +70,8 @@ impl Changelog {
 pub struct LoggedPr {
   number: u32,
   title: String,
+  /// Whether the pull request's branch is gone: its commits are then placeholders, known by their ids only.
+  best_guess: bool,
   discovery_order: usize,
   pub(super) commits: Vec<LoggedCommit>,
   url: Option<String>
@@ -80,6 +82,7 @@ impl LoggedPr {
     LoggedPr {
       number: pr.number(),
       title: pr.title().to_string(),
+      best_guess: pr.best_guess(),
       discovery_order: pr.discovery_order(),
       commits: Vec::new(),
       url
@@ -88,6 +91,7 @@ impl LoggedPr {
 
   pub fn number(&self) -> u32 { self.number }
   pub fn title(&self) -> &str { &self.title }
+  pub fn best_guess(&self) -> bool { self.best_guess }
   pub fn discovery_order(&self) -> usize { self.discovery_order }
   pub fn commits(&self) -> &[LoggedCommit] { &self.commits }
   pub fn url(&self) -> &Option<String> { &self.url }

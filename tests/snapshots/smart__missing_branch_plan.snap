@@ -10,5 +10,5 @@ alpha : minor
 beta : patch
   Other commits : patch
     * commit 329bc37 (patch) : fix: beta (#13)
-  Unapplied PR 13
-      commit 329bc37 (fail) :
+  PR 13 (branch gone): best guess
+      commit 329bc37 (unknown)

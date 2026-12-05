@@ -123,7 +123,10 @@ impl<'s> PlanBuilder<'s> {
     if self.on_pr_sizes.is_empty() {
       return Ok(());
     }
-    let size = self.current.size_of(commit.kind())?;
+    // The placeholders of a best guess have no files and no kind: they never apply, so they get no size, and are no
+    // failed conventional commits.
+    let best_guess = self.on_ineffective.as_ref().is_some_and(LoggedPr::best_guess);
+    let size = if best_guess { Size::Empty } else { self.current.size_of(commit.kind())? };
     if size.is_failure() {
       self.info.add_failed_commit(commit.clone());
     }

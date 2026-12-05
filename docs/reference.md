@@ -154,7 +154,11 @@ along with their options and flags. You can always use `versio help` or
   pull request by pull request in the order Versio finds them.
 - `plan`: View the update plan. The pull requests (or the commits
   outside any) that touch no project come last, as "Unapplied", with
-  their commits.
+  their commits. A pull request whose branch is gone from the remote
+  shows there as "PR N (branch gone): best guess": Versio can't read
+  its commits, so it only lists them by id, sizes them as nothing, and
+  never counts them as non-parseable conventional commits (see [PR
+  Scanning](./pr_scanning.md)).
   - `--id` (`-i <ID>`): only show the plan of a single project with the
     given ID.
   - `--template` (`-t <url>`): use a changelog template (such as

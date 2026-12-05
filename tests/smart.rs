@@ -3,8 +3,8 @@
 mod common;
 
 use common::Sandbox;
-use common::github_api::{FakeApi, Landing, pull_request};
-use common::monorepo::seed;
+use common::github_api::{FakeApi, Landing, Pr, pull_request};
+use common::monorepo::{CONFIG, seed};
 use std::collections::HashMap;
 
 #[test]
@@ -39,13 +39,13 @@ fn squash_merge_is_unsquashed() {
   insta::assert_snapshot!("smart_plan", sb.versio_with(&["-l", "smart", "plan"], &env));
 }
 
-#[test]
-fn missing_branch_with_a_stale_tracking_branch() {
-  let sb = Sandbox::with_github_remote();
-  seed(&sb);
+/// Pull request #12 lands with its branch, #13 without: its branch is gone from the remote, but a stale
+/// remote-tracking branch is left at a commit outside any pull request. Returns the pull requests of the commits.
+fn missing_branch(sb: &Sandbox) -> HashMap<String, Pr> {
+  seed(sb);
 
   let alpha = pull_request(
-    &sb,
+    sb,
     12,
     "Alpha trick",
     "alpha-trick",
@@ -58,26 +58,60 @@ fn missing_branch_with_a_stale_tracking_branch() {
   let stray = sb.git(&["rev-parse", "HEAD"]);
   sb.git(&["checkout", "-q", "main"]);
   let beta = pull_request(
-    &sb,
+    sb,
     13,
     "Beta fix",
     "beta-fix",
     &[("fix: beta stops crashing", &[("actions/beta/index.js", "console.log('beta fixed');\n")])],
     Landing::Squash("fix: beta (#13)")
   );
-  let prs: HashMap<_, _> = alpha.into_iter().chain(beta).collect();
   // The branch of #13 is gone from the remote, but a stale remote-tracking branch is left, here at the stray commit:
   // it must not stand for the head of #13, which falls back to a best guess.
-  sb.git(&["push", "-q", "origin", "main", "alpha-trick", "--tags"]);
   sb.git(&["update-ref", "refs/remotes/origin/beta-fix", stray.trim()]);
+  alpha.into_iter().chain(beta).collect()
+}
+
+#[test]
+fn missing_branch_with_a_stale_tracking_branch() {
+  let sb = Sandbox::with_github_remote();
+  let prs = missing_branch(&sb);
+  sb.git(&["push", "-q", "origin", "main", "alpha-trick", "--tags"]);
 
   let api = FakeApi::start(sb.remote.clone().unwrap(), prs);
   let env = [("GITHUB_GRAPHQL_URL", api.url.as_str()), ("GITHUB_TOKEN", "fake")];
 
   let plan = sb.versio_with(&["-l", "smart", "plan"], &env);
   assert!(!plan.contains("beta strays"), "{}", plan);
+  assert!(plan.contains("  PR 13 (branch gone): best guess\n"), "{}", plan);
   insta::assert_snapshot!("missing_branch_plan", plan);
   insta::assert_snapshot!("missing_branch_changes", sb.versio_with(&["-l", "smart", "changes"], &env));
+}
+
+/// The commits of a best guess are placeholders, which apply to no project: they are not failed conventional commits,
+/// and they are sized by no kind, which the config may lack.
+#[test]
+fn best_guess_commits_are_not_sized() {
+  let sb = Sandbox::with_github_remote();
+  let prs = missing_branch(&sb);
+  // A commit with no conventional type: alpha can't be sized.
+  sb.commit("alpha without a type", &[("actions/alpha/action.sh", "echo alpha untyped\n")]);
+  let untyped = sb.git(&["rev-parse", "--short=7", "HEAD"]);
+  sb.git(&["push", "-q", "origin", "main", "alpha-trick", "--tags"]);
+
+  let api = FakeApi::start(sb.remote.clone().unwrap(), prs.clone());
+  let env = [("GITHUB_GRAPHQL_URL", api.url.as_str()), ("GITHUB_TOKEN", "fake")];
+  let plan = sb.versio_with(&["-l", "smart", "plan"], &env);
+  let failed = format!("  ! Non-parseable conventional commits: {}\n", untyped.trim());
+  assert!(plan.contains(&failed), "only the untyped commit failed: {}", plan);
+
+  // A config that gives no size to the placeholders' kind, `-`.
+  let config = CONFIG.replace("  fail: [\"-\"]\n", "");
+  assert_ne!(config, CONFIG);
+  sb.commit("chore: no failing kind", &[(".versio.yaml", &config)]);
+  sb.git(&["push", "-q", "origin", "main"]);
+  let api = FakeApi::start(sb.remote.clone().unwrap(), prs);
+  let env = [("GITHUB_GRAPHQL_URL", api.url.as_str()), ("GITHUB_TOKEN", "fake")];
+  sb.versio_with(&["-l", "smart", "plan"], &env);
 }
 
 #[test]

@@ -23,6 +23,13 @@ In this case, Versio will make some guesses, but might get some sizing
 or grouping wrong. If unsquashing is important, don't delete PR branches
 from GitHub until after they've been part of a release.
 
+Such a "best guess" pull request only knows its commits by their ids:
+they have no files nor message, so they apply to no project. The plan
+lists the pull request last, as "PR N (branch gone): best guess". Its
+commits get no size, and never count as non-parseable conventional
+commits: the commits themselves still count where they are found on
+the branch, outside any pull request.
+
 PR scanning works perfectly with [version chains](./chains.md), allowing
 the correct version of all interdependent projects to be selected from
 an unsquashed PR.
