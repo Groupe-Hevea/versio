@@ -81,10 +81,10 @@ Broadly speaking, there are three ways that Versio can fail:
 
 ## Errors
 
-Versio uses the powerful `error-chain` crate to track errors and
-(possibly) generate a backtrace. It also uses `env_logger` to output
-live log messages. You can take advantage of both of these using
-environment variables. For example:
+Versio reports an error with the chain of its causes, and can add a
+backtrace to it (with the `anyhow` crate). It logs through the
+`tracing` crate, on the standard error, as the `RUST_LOG` environment
+variable asks. For example:
 
 ```
 RUST_LOG=versio=trace RUST_BACKTRACE=1 versio <command>
@@ -117,10 +117,12 @@ provide insight:
 
 - `versio show` and `versio show --prev` will output the
   current/previous version numbers.
-- `versio plan --verbose` will print a full listing of all PRs, files,
-  dependencies, locks, etc. that go into calculating version numbers;
-  essentially the same data as is in a changelog, even for projects that
-  don't have a changelog.
+- `versio plan` will print, for each project, the size of its change,
+  the projects it depends on, and the PRs and commits that count, with
+  the size of each.
+- `versio plan --template=builtin:json --id=<project ID>` will print
+  all the data of the project's changelog, as a JSON document, even for
+  a project that doesn't have a changelog.
 - `versio files` will list each file that has been changed since the
   previous release, and the commit size in which the file was found. A
   full accounting of files may help you understand why a project ended

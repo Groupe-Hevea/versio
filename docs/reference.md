@@ -305,7 +305,7 @@ Here's a listing of the files that `versio init` searches for:
 - `setup.py` : Pip / Python
 - `*.gemspec` : Gem / Ruby
 - `*.tf` : Terraform
-- `Dockerfile` or `.dockerfile` : Docker
+- `Dockerfile` : Docker
 
 ## The config file
 [The config file]: #the-config-file
@@ -712,9 +712,8 @@ Versio where in the file the version number is. You can use `xml:`,
     toml: "package.version"
   ```
 
-  TOML is a straightforward language, so most things there are
-  supported. However, the TOML parser will probably have difficulty with
-  triple-quoted string literals.
+  TOML is a straightforward language, so all of its strings are
+  supported, triple-quoted (multi-line) ones included.
 
 - YAML: If your project has its version number saved in a YAML file such
   as `project.yaml`, you can access it like this:
@@ -730,10 +729,10 @@ Versio where in the file the version number is. You can use `xml:`,
     yaml: "package.version"
   ```
 
-  YAML has a lot of different ways to represent data. If the version
-  number is stored in a `|` or `>` string literal, or if the value is
-  accessed through an alias somehow, Versio might have a hard time
-  reading or writing to it.
+  YAML has a lot of different ways to represent data. A version in a
+  `|` or `>` block literal is read and written where it is written; a
+  version given by an alias (`*name`) is refused, as writing there
+  would change the alias rather than the value.
 
 - JSON: Many project types use JSON to save project metadata. For
   example, NPM projects have a manifest file named "package.json"

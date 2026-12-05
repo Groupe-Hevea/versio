@@ -90,9 +90,8 @@ those might be different during the actual release.
 `versio template --template=<template URL>`: This will output the
 verbatim content of the given changelog template. This is especially
 useful if you want to peruse the builtin templates, or save them as a
-starting point to create your own templates.
-
-> Currently, this command only works for `builtin` template types.
+starting point to create your own templates. It takes any template URL:
+`builtin`, `file` or `https` (see below).
 
 ## Template URLs
 
@@ -239,7 +238,7 @@ expanded/collapsed for easy viewing.
 The style itself has minimal decoration and text, but it does provide
 the important information about each release, as well as links to the
 PRs and commits where available. You can use this template directly, or
-print it with `versio template show --template=builtin:html` and use it
+print it with `versio template --template=builtin:html` and use it
 as a basis for your own templates.
 
 ### JSON template
