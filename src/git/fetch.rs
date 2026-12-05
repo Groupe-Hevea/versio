@@ -19,8 +19,7 @@ impl Repo {
   }
 
   /// The commit that `spec` points at. At the remote levels, branches are fetched first (into their remote-tracking
-  /// branches), and for a command that writes, the current branch is brought up to its remote counterpart (see
-  /// `catch_up`).
+  /// branches), and the current branch is compared to its remote counterpart (see `catch_up`).
   pub(super) fn get_oid(&self, spec: &str) -> Result<ObjectId> {
     match &self.vcs {
       GitVcsLevel::None => bail!("Can't get OID at `none`."),
@@ -30,7 +29,7 @@ impl Repo {
         }
         peel_to_commit_id(repo, spec)
       }
-      // A command that only reads leaves the current branch where it is: its HEAD is the remote's head of the branch.
+      // A command that only reads leaves the current branch where it is: its HEAD is where `catch_up` says.
       GitVcsLevel::Remote { branch_name: Some(branch_name), .. } if spec == "HEAD" && !self.writes => {
         self.get_oid(branch_name)
       }
@@ -47,8 +46,7 @@ impl Repo {
         self.verify_fetch().context("Can't start fetch.")?;
         let mut oid = fetch_branch(repo, remote_name, spec)?;
 
-        // Only a command that writes moves the current branch: one that reads reads the remote's.
-        if self.writes && branch_name.as_deref() == Some(spec) {
+        if branch_name.as_deref() == Some(spec) {
           oid = self.catch_up(repo, root, spec, remote_name, oid)?;
         }
         self.fetches.borrow_mut().insert(spec.to_string(), oid);
@@ -57,24 +55,29 @@ impl Repo {
     }
   }
 
-  /// For a command that writes: brings the current branch `branch` up to `remote`, its head on the remote, and returns
-  /// the commit to work from. Behind, the branch is fast-forwarded to `remote`. Ahead, it stays where it is, and is
-  /// pushed with the release: what the release reads and tags goes up to the local HEAD, so it publishes the commits
-  /// that the remote lacks. A branch that has diverged from the remote is refused.
+  /// Compares the current branch `branch` to `remote`, its head on the remote, and returns the commit to work from.
+  /// Behind, that is `remote`: a command that writes fast-forwards the branch to it. Ahead, it is the local HEAD, so
+  /// that a read shows what a release would release; a command that writes pushes the branch with the release, which
+  /// so publishes the commits that the remote lacks. A branch that has diverged from the remote is refused. Only a
+  /// command that writes moves anything.
   fn catch_up(
     &self, repo: &gix::Repository, root: &Path, branch: &str, remote_name: &str, remote: ObjectId
   ) -> Result<ObjectId> {
     let local = peel_to_commit_id(repo, "HEAD")?;
     let base = merge_base(repo, local, remote)?;
     if base == Some(local) {
-      if local != remote {
+      if local != remote && self.writes {
         info!("Fast-forwarding \"{}\" to {}.", branch, remote);
         Git::new(root).merge_ff_only(&remote.to_string())?;
       }
       Ok(remote)
     } else if base == Some(remote) {
-      info!("\"{}\" is ahead of {}: working from its HEAD {}, and pushing it.", branch, remote_name, local);
-      self.pending.borrow_mut().branch = true;
+      if self.writes {
+        info!("\"{}\" is ahead of {}: working from its HEAD {}, and pushing it.", branch, remote_name, local);
+        self.pending.borrow_mut().branch = true;
+      } else {
+        info!("\"{}\" is ahead of {}: reading from its HEAD {}.", branch, remote_name, local);
+      }
       *self.remote_head_behind.borrow_mut() = Some(remote);
       Ok(local)
     } else {

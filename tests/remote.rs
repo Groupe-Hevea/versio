@@ -120,3 +120,23 @@ fn reads_leave_the_branch_alone() {
   assert!(!sb.run(&["-l", "remote", "plan"]).status.success(), "the working tree must be current");
   sb.versio(&["-c", "-l", "remote", "plan"]);
 }
+
+/// From a branch ahead of the remote, a read goes up to the local HEAD, as a release does: the plan shows what the
+/// release would release. A branch that has diverged from the remote is refused, as by a release. Nothing moves.
+#[test]
+fn reads_from_a_branch_ahead_or_diverged() {
+  let sb = remote_with_branches(&[]);
+  sb.commit("fix: alpha local fix", &[("actions/alpha/action.sh", "echo alpha local\n")]);
+  let before = local_refs(&sb);
+
+  let plan = sb.versio(&["-l", "remote", "plan"]);
+  assert!(plan.contains("fix: alpha local fix"), "the plan reads the local commits: {}", plan);
+  assert_eq!(local_refs(&sb), before);
+
+  sb.push_from_elsewhere("feat: beta remote feature", &[("actions/beta/index.js", "console.log('remote feature');\n")]);
+  let out = sb.run(&["-l", "remote", "plan"]);
+  assert!(!out.status.success(), "a diverged branch is refused");
+  let stderr = String::from_utf8_lossy(&out.stderr);
+  assert!(stderr.contains("Branch \"main\" has diverged from origin"), "{}", stderr);
+  assert_eq!(local_refs(&sb), before);
+}

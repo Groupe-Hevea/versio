@@ -19,17 +19,20 @@ There are four such levels, ordered from minimal to maximal:
   a guarantee that the local repository is fully synced with the remote
   both before and after the command executes. Only `set` and `release`
   (but `release --dry-run` and `release --changelog-only`, which commit
-  nothing) change the local repository to match the remote, fast-forwarding the
-  current branch and taking the remote's tags. A branch ahead of the
-  remote stays where it is: they work up to its local HEAD, and push
-  its commits along with their own. A branch that has diverged from the
-  remote is refused: pull or rebase it first. A command that only reads
-  (all the others, and the releases that commit nothing) leaves the local branch, working tree and tags as they
-  are: it reads the commits of the remote branch from its
-  remote-tracking branch (the versions of the projects still come from
-  the working tree), and the tags of the remote from a separate fetch,
-  under `refs/versio/tags/<remote>/`, in place of the local tags of the
-  same names.
+  nothing) change the local repository to match the remote,
+  fast-forwarding the current branch and taking the remote's tags. A
+  branch ahead of the remote stays where it is: they work up to its local
+  HEAD, and push its commits along with their own. A branch that has
+  diverged from the remote is refused: pull or rebase it first. A command
+  that only reads (all the others, and the releases that commit nothing)
+  leaves the local branch, working tree and tags as they are, but follows
+  the same rule: it reads the commits of the remote branch from its
+  remote-tracking branch, or up to the local HEAD of a branch ahead of
+  the remote, as a release would, and refuses a diverged branch (the
+  versions of the projects still come from the working tree). It reads
+  the tags of the remote from a separate fetch, under
+  `refs/versio/tags/<remote>/`, in place of the local tags of the same
+  names.
 
 - **Smart**: As "Remote", but also applies intelligence that requires
   interaction with other VCS-related entities e.g. the GitHub API. For
