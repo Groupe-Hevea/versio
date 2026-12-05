@@ -1,0 +1,5 @@
+---
+source: tests/subs.rs
+expression: "String::from_utf8_lossy(&out.stderr)"
+---
+Error: Illegal version 2.0.0 for restricted project "1 [0, 1]" with majors [0, 1].

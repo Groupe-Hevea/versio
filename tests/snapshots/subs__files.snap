@@ -1,0 +1,13 @@
+---
+source: tests/subs.rs
+expression: "format!(\"{}{}\", sb.read(\"chart/Chart.yaml\"), sb.read(\"java/pom.xml\"))"
+---
+apiVersion: v2
+name: chart
+version: 1.0.0 # chart version
+appVersion: "1.0"
+<?xml version="1.0"?>
+<project>
+  <parent><version>9.9.9</version></parent>
+  <version>1.4.3</version>
+</project>
