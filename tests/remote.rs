@@ -82,6 +82,23 @@ fn release_takes_the_remote_tags() {
   assert_eq!(sb.tags(), sb.remote_tags());
 }
 
+/// A release that only shows what it would do, or only writes the changelogs, commits nothing: like the commands that
+/// only read, it moves neither the local tags nor the branch.
+#[test]
+fn dry_releases_leave_local_refs_alone() {
+  for engagement in ["--dry-run", "--changelog-only"] {
+    let sb = remote_with_branches(&[]);
+    // A local tag that the remote has elsewhere, and a branch behind the remote.
+    sb.git(&["tag", "-f", "alpha/v0.1.0", "HEAD~1"]);
+    sb.git(&["reset", "-q", "--hard", "HEAD~1"]);
+    let before = local_refs(&sb);
+
+    let out = sb.versio(&["-l", "remote", "release", engagement]);
+    assert!(out.contains("alpha"), "{}: {}", engagement, out);
+    assert_eq!(local_refs(&sb), before, "{} changed local refs", engagement);
+  }
+}
+
 /// Reading at the remote levels reads the remote branch, but leaves the local branch and working tree where they are.
 #[test]
 fn reads_leave_the_branch_alone() {

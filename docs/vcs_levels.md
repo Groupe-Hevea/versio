@@ -18,12 +18,13 @@ There are four such levels, ordered from minimal to maximal:
 - **Remote**: The command interacts fully with the VCS system, including
   a guarantee that the local repository is fully synced with the remote
   both before and after the command executes. Only `set` and `release`
-  change the local repository to match the remote, fast-forwarding the
+  (but `release --dry-run` and `release --changelog-only`, which commit
+  nothing) change the local repository to match the remote, fast-forwarding the
   current branch and taking the remote's tags. A branch ahead of the
   remote stays where it is: they work up to its local HEAD, and push
   its commits along with their own. A branch that has diverged from the
   remote is refused: pull or rebase it first. A command that only reads
-  (all the others) leaves the local branch, working tree and tags as they
+  (all the others, and the releases that commit nothing) leaves the local branch, working tree and tags as they
   are: it reads the commits of the remote branch from its
   remote-tracking branch (the versions of the projects still come from
   the working tree), and the tags of the remote from a separate fetch,

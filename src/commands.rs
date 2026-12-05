@@ -159,7 +159,12 @@ pub fn schema() -> Result<()> {
 pub async fn release(
   pref_vcs: Option<VcsRange>, all: bool, dry: &Engagement, locktags: bool, pause: bool
 ) -> Result<()> {
-  let mut mono = for_writing(pref_vcs, PREFER_SMART_NEED_LOCAL)?;
+  // Only a full release commits and tags: the others read the repository as `plan` does, without moving the local
+  // tags nor the branch.
+  let mut mono = match dry {
+    Engagement::Full => for_writing(pref_vcs, PREFER_SMART_NEED_LOCAL)?,
+    Engagement::Dry | Engagement::Changelog => with_opts(pref_vcs, PREFER_SMART_NEED_LOCAL, false)?
+  };
   let plan = mono.build_plan().await?;
 
   if let Err((should, is)) = mono.check_branch() {
