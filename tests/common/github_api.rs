@@ -1,5 +1,6 @@
 //! A fake GitHub GraphQL API: answers the commit history query from a local bare repository.
 
+use super::Sandbox;
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpListener;
@@ -13,6 +14,42 @@ pub struct Pr {
   pub title: String,
   pub head_ref: String,
   pub base_oid: String
+}
+
+/// How a pull request lands on main.
+pub enum Landing<'a> {
+  /// One squash commit with this message.
+  Squash(&'a str),
+  /// A merge commit, as GitHub's "Create a merge commit" makes it.
+  MergeCommit
+}
+
+/// Pull request `number`: makes `commits` on a new `branch` from main, then lands it on main. Returns the commits that
+/// the API associates with the pull request: those of the branch, and the one that landed it. The branch is not pushed.
+pub fn pull_request(
+  sb: &Sandbox, number: u32, title: &str, branch: &str, commits: &[(&str, &[(&str, &str)])], landing: Landing
+) -> Vec<(String, Pr)> {
+  let base = sb.git(&["rev-parse", "HEAD"]).trim().to_string();
+  sb.git(&["checkout", "-q", "-b", branch]);
+  for (message, files) in commits {
+    sb.commit(message, files);
+  }
+  let range = format!("main..{}", branch);
+  let mut oids: Vec<String> = sb.git(&["rev-list", &range]).lines().map(String::from).collect();
+  sb.git(&["checkout", "-q", "main"]);
+  match landing {
+    Landing::Squash(message) => {
+      sb.git(&["merge", "-q", "--squash", branch]);
+      sb.git(&["commit", "-q", "-m", message]);
+    }
+    Landing::MergeCommit => {
+      let message = format!("Merge pull request #{} from acme/{}", number, branch);
+      sb.git(&["merge", "-q", "--no-ff", "-m", &message, branch]);
+    }
+  }
+  oids.push(sb.git(&["rev-parse", "HEAD"]).trim().to_string());
+  let pr = Pr { number, title: title.into(), head_ref: branch.into(), base_oid: base };
+  oids.into_iter().map(|oid| (oid, pr.clone())).collect()
 }
 
 pub struct FakeApi {
