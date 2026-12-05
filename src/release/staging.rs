@@ -1,6 +1,6 @@
 //! Staging the changes of a release: files to write, setter commands to run and tags to move.
 
-use super::commit::CommitState;
+use super::commit::{CommitState, undo_on_error};
 use super::paused;
 use crate::config::{HookSet, ProjectId};
 use crate::errors::{Context as _, Result};
@@ -60,24 +60,29 @@ impl StateWrite {
   }
 
   /// Writes, then commits and publishes unless `data.pause`; returns whether a commit was made.
+  ///
+  /// A release that fails, from its first write on, leaves the repository as it found it, to run again from scratch.
   pub fn commit(self, repo: &Repo, data: CommitArgs) -> Result<bool> {
     let StateWrite { writes, proj_writes, commands, proj_commands, tag_head_or_last, new_tags } = self;
-    for write in &writes {
-      write.write()?;
-    }
+    let applied = (|| {
+      for write in &writes {
+        write.write()?;
+      }
+      for cmd in &commands {
+        cmd.exec()?;
+      }
+      for proj_id in &proj_writes {
+        if let Some((root, hooks)) = data.hooks.get(proj_id) {
+          hooks.execute_post_write(*root)?;
+        }
+      }
+      Ok(())
+    })();
+    undo_on_error(repo, Written::Discard, applied)?;
+
     // Setter commands change files too, even if versio doesn't know which ones.
     let did_write = !writes.is_empty() || !commands.is_empty();
     let written = writes.iter().map(|w| w.path().to_path_buf()).collect();
-
-    for cmd in &commands {
-      cmd.exec()?;
-    }
-
-    for proj_id in &proj_writes {
-      if let Some((root, hooks)) = data.hooks.get(proj_id) {
-        hooks.execute_post_write(*root)?;
-      }
-    }
 
     let commit_state = CommitState {
       proj_writes,
@@ -94,10 +99,9 @@ impl StateWrite {
     };
 
     if data.pause {
-      paused::write(commit_state)?;
+      undo_on_error(repo, Written::Discard, paused::write(commit_state))?;
       Ok(false)
     } else {
-      // A release that fails leaves the repository as it found it, to run again from scratch.
       commit_state.resume(repo, Written::Discard)
     }
   }

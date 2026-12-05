@@ -17,6 +17,14 @@ fn fill_from_old(old: &BTreeMap<ProjectId, String>, new_tags: &mut BTreeMap<Proj
   }
 }
 
+/// `result`, but when it failed, what the release did to the local repository is undone first (see `Repo::undo`).
+pub(super) fn undo_on_error<T>(repo: &Repo, written: Written, result: Result<T>) -> Result<T> {
+  result.or_else(|e| match repo.undo(written) {
+    Ok(()) => Err(e),
+    Err(undo) => bail!("{:#}\nUndoing the local changes failed too: {:#}", e, undo)
+  })
+}
+
 /// A command to commit, tag, and push everything
 pub struct CommitState {
   /// The projects whose files versio wrote, and those it ran setter commands for: their tags go on HEAD.
@@ -43,12 +51,7 @@ impl CommitState {
   /// Commits, tags and publishes; returns whether a commit was made. If any of it fails, what it did to the local
   /// repository is undone, and the files it wrote go as `written` says (see `Repo::undo`), so that it can be tried
   /// again.
-  pub fn resume(self, repo: &Repo, written: Written) -> Result<bool> {
-    self.apply(repo).or_else(|e| match repo.undo(written) {
-      Ok(()) => Err(e),
-      Err(undo) => bail!("{:#}\nUndoing the local changes failed too: {:#}", e, undo)
-    })
-  }
+  pub fn resume(self, repo: &Repo, written: Written) -> Result<bool> { undo_on_error(repo, written, self.apply(repo)) }
 
   fn apply(self, repo: &Repo) -> Result<bool> {
     let committed = if self.did_write {

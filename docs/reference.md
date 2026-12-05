@@ -208,11 +208,12 @@ along with their options and flags. You can always use `versio help` or
   create/update changelogs, and commit/tag/push all changes. The commit
   takes every change in the working tree, new files included, but those
   that git ignores (`.gitignore` and the like), even if Versio wrote
-  them. If the
-  commit, a tag or the push fails (say, the remote rejects the push),
+  them. If
+  anything fails, from writing a file, a setter or a `post_write` hook
+  to the commit, a tag or the push (say, the remote rejects the push),
   Versio undoes what the release did locally: its commit, its tags and
-  the files it wrote. The repository is left as it was, so the release
-  can simply run again.
+  the files it wrote or made (but those that git ignores). The
+  repository is left as it was, so the release can simply run again.
   - `--show-all` (`-a`): Show the run results for all projects, even
     those that weren't updated.
   - `--pause` (`-p <stage>`): Pause the release process before a stage

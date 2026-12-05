@@ -15,7 +15,8 @@ use tracing::info;
 pub enum Written {
   /// They stay in the working tree, as a paused release left them.
   Keep,
-  /// They go: the working tree is back to before the release.
+  /// They go: the working tree is back to before the release, without the files the release made (but those that git
+  /// ignores).
   Discard
 }
 
@@ -76,6 +77,7 @@ impl Repo {
         let head = head.map_or_else(|| "HEAD".to_string(), |head| head.to_string());
         info!("Resetting to {}, discarding the written files.", head);
         git.reset_hard(&head)?;
+        git.remove_untracked()?;
       }
     }
     Ok(())

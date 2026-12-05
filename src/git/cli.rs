@@ -148,6 +148,12 @@ impl<'a> Git<'a> {
     Ok(())
   }
 
+  /// Removes the untracked files of the working tree, but those that git ignores.
+  pub fn remove_untracked(&self) -> Result<()> {
+    self.check(self.command(), ["clean", "--quiet", "--force", "-d"])?;
+    Ok(())
+  }
+
   /// Points each ref at the object it goes with, in one transaction: all of them move, or none.
   pub fn update_refs(&self, updates: &[(String, String)]) -> Result<()> {
     let input: String = updates.iter().map(|(refname, target)| format!("update {} {}\n", refname, target)).collect();

@@ -364,6 +364,60 @@ sizes:
   assert_eq!(sb.read("Chart.yaml"), chart("0.2.1"));
 }
 
+/// A release whose post-write hook fails leaves the repository as it found it, so that it can run again.
+#[test]
+fn failed_hook_leaves_a_clean_tree() {
+  let sb = Sandbox::local();
+  let config = CONFIG.replace(
+    "    root: \"actions/beta\"\n",
+    "    root: \"actions/beta\"\n    hooks:\n      post_write: \"echo partial > made.txt && test -n \
+     \\\"$HOOK_OK\\\"\"\n"
+  );
+  seed(&sb);
+  sb.commit("chore: add a hook", &[(".versio.yaml", &config)]);
+  feature_work(&sb);
+  let before = (sb.git(&["rev-parse", "HEAD"]), sb.tags());
+
+  assert!(!sb.run(&["-l", "local", "release"]).status.success(), "the hook fails");
+  assert_eq!(sb.git(&["status", "--porcelain"]), "", "the failed release leaves a clean tree");
+  assert_eq!((sb.git(&["rev-parse", "HEAD"]), sb.tags()), before);
+
+  sb.versio_with(&["-l", "local", "release"], &[("HOOK_OK", "1")]);
+  assert!(sb.tags().contains("beta/v0.3.1"), "{}", sb.tags());
+}
+
+/// A release whose setter fails leaves the repository as it found it, so that it can run again.
+#[test]
+fn failed_setter_leaves_a_clean_tree() {
+  let sb = Sandbox::local();
+  let config = r#"options:
+  prev_tag: "versio-prev"
+projects:
+  - name: tool
+    id: 1
+    tag_prefix: "tool"
+    changelog:
+      file: "CHANGELOG.md"
+      template: "builtin:html"
+    version:
+      get: "cat ver.txt"
+      set: "echo junk > made.txt && test -n \"$SET_OK\" && printf '%s'"
+sizes:
+  use_angular: true
+"#;
+  sb.commit("chore: seed", &[(".versio.yaml", config), ("ver.txt", "0.1.0")]);
+  sb.git(&["tag", "-a", "-m", r#"{"versions":{}}"#, "versio-prev"]);
+  sb.commit("feat: something", &[("src.txt", "x\n")]);
+  let before = (sb.git(&["rev-parse", "HEAD"]), sb.tags());
+
+  assert!(!sb.run(&["-l", "local", "release"]).status.success(), "the setter fails");
+  assert_eq!(sb.git(&["status", "--porcelain"]), "", "the failed release leaves a clean tree");
+  assert_eq!((sb.git(&["rev-parse", "HEAD"]), sb.tags()), before);
+
+  sb.versio_with(&["-l", "local", "release"], &[("SET_OK", "1")]);
+  assert!(sb.tags().contains("tool-v0.2.0"), "{}", sb.tags());
+}
+
 #[test]
 fn remote_release_over_ssh() {
   // allopneus-ci checks out with an ssh key: versio must fetch with gitoxide and push with git over ssh.
