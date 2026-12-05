@@ -53,8 +53,6 @@ pub fn check(pref_vcs: Option<VcsRange>, ignore_current: bool) -> Result<()> {
   let mut output = output.check();
 
   mono.check()?;
-  output.write_done()?;
-
   output.commit()
 }
 
@@ -414,7 +412,6 @@ pub fn resume(user_pref_vcs: Option<VcsRange>) -> Result<()> {
     output.write_commit();
   }
 
-  output.write_done()?;
   output.commit()?;
 
   Ok(())

@@ -383,10 +383,6 @@ impl FileWrite {
       FileWrite::Write { path, val, .. } => {
         Ok(std::fs::write(path, val).with_context(|| format!("Can't write to {}", path.to_string_lossy()))?)
       }
-      // FileWrite::Append { path, val } => {
-      //   let mut file = OpenOptions::new().append(true).open(path)?;
-      //   Ok(file.write_all(val.as_bytes())?)
-      // }
       FileWrite::Update { pick, val } => pick.write_value(val)
     }
   }

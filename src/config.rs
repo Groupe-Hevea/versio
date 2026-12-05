@@ -493,7 +493,7 @@ impl Project {
 
   /// Ensure that we don't have a version tag without a tag_prefix.
   fn check_prefix(&self) -> Result<()> {
-    if self.version.is_tag() && self.tag_prefix.is_none() {
+    if self.version.is_tags() && self.tag_prefix.is_none() {
       bail!("Proj {} has version: tag without tag_prefix.", self.id);
     }
     Ok(())
@@ -542,11 +542,7 @@ impl Project {
 
   fn rooted_pattern(&self, pat: &str) -> String {
     if let Some(root) = self.root() {
-      if root == "." {
-        pat.to_string()
-      } else {
-        PathBuf::from_slash(root).join(PathBuf::from_slash(pat)).to_slash_lossy().into_owned()
-      }
+      PathBuf::from_slash(root).join(PathBuf::from_slash(pat)).to_slash_lossy().into_owned()
     } else {
       pat.to_string()
     }
@@ -881,7 +877,6 @@ impl SubExtent {
 }
 
 #[derive(Clone, Debug)]
-// #[serde(untagged)]
 enum Location {
   File(FileLocation),
   Tag(TagLocation),
@@ -955,8 +950,6 @@ impl Location {
       Location::Cmd(getter, _) => getter.exec(root)
     }
   }
-
-  pub fn is_tag(&self) -> bool { matches!(self, Location::Tag(..)) }
 
   pub fn is_optional(&self) -> bool { matches!(self, Location::File(FileLocation { optional: true, .. })) }
 
@@ -1162,7 +1155,7 @@ impl FloatingTag {
   }
 }
 
-#[derive(Clone, Deserialize, Debug)]
+#[derive(Clone, Debug)]
 struct TagLocation {
   tags: TagSpec
 }
@@ -1215,14 +1208,12 @@ impl MajorTagSpec {
   pub fn majors(&self) -> &[u32] { &self.majors }
 }
 
-#[derive(Clone, Deserialize, Debug)]
+#[derive(Clone, Debug)]
 struct FileLocation {
   file: String,
-  #[serde(flatten)]
   picker: Picker,
   format: Option<String>,
   /// When set, a missing file or value is skipped with a warning instead of failing the release.
-  #[serde(default)]
   optional: bool
 }
 

@@ -39,7 +39,6 @@ impl Default for CheckOutput {
 
 impl CheckOutput {
   pub fn new() -> CheckOutput { CheckOutput {} }
-  pub fn write_done(&mut self) -> Result<()> { Ok(()) }
 
   pub fn commit(&mut self) -> Result<()> {
     println!("Check complete.");
@@ -55,7 +54,6 @@ impl Default for ResumeOutput {
 
 impl ResumeOutput {
   pub fn new() -> ResumeOutput { ResumeOutput {} }
-  pub fn write_done(&mut self) -> Result<()> { Ok(()) }
   pub fn write_commit(&mut self) {
     println!("Changes committed.");
   }

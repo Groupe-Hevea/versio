@@ -67,11 +67,3 @@ impl Change {
     if self.value_change { Some((&self.old_mark.mark, &self.new_mark.mark)) } else { None }
   }
 }
-
-// fn difference<T: Copy + Eq + Hash>(o1: &[T], o2: &HashSet<T>) -> Vec<T> {
-//   o1.iter().filter(|t| !o2.contains(t)).copied().collect()
-// }
-//
-// fn intersection<T: Copy + Eq + Hash>(o1: &[T], o2: &HashSet<T>) -> Vec<T> {
-//   o1.iter().filter(|t| o2.contains(t)).copied().collect()
-// }

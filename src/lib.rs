@@ -1,7 +1,5 @@
 //! Versio is a version management utility.
 
-#![recursion_limit = "1024"]
-
 #[macro_use]
 pub mod errors;
 pub mod commands;

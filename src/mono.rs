@@ -8,7 +8,6 @@ use crate::git::{Auth, CommitInfoBuf, FromTag, FromTagBuf, FullPr, GithubInfo, R
 use crate::github::{Changes, changes, line_commits_head};
 use crate::state::{CommitArgs, CurrentState, OldTags, PrevFiles, PrevTagMessage, StateRead, StateWrite};
 use crate::vcs::VcsState;
-use jiff::Timestamp;
 use serde::Deserialize;
 use std::cmp::{Ordering, max};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
@@ -180,9 +179,7 @@ impl Mono {
         plan.start_commit(commit.clone())?;
         for file in commit.files() {
           plan.start_file(file)?;
-          plan.finish_file()?;
         }
-        plan.finish_commit()?;
       }
       plan.finish_pr()?;
     }
@@ -250,9 +247,7 @@ fn find_last_commits(current: &Config<CurrentState>, repo: &Repo) -> Result<BTre
     last_commits.start_line_commit(&commit)?;
     for file in commit.files() {
       last_commits.start_line_file(file)?;
-      last_commits.finish_line_file()?;
     }
-    last_commits.finish_line_commit()?;
   }
 
   let result = last_commits.build();
@@ -347,7 +342,6 @@ impl Changelog {
 pub struct LoggedPr {
   number: u32,
   title: String,
-  _closed_at: Timestamp,
   discovery_order: usize,
   commits: Vec<LoggedCommit>,
   url: Option<String>
@@ -358,7 +352,6 @@ impl LoggedPr {
     LoggedPr {
       number: pr.number(),
       title: pr.title().to_string(),
-      _closed_at: *pr.closed_at(),
       discovery_order: pr.discovery_order(),
       commits: Vec::new(),
       url
@@ -367,7 +360,6 @@ impl LoggedPr {
 
   pub fn number(&self) -> u32 { self.number }
   pub fn title(&self) -> &str { &self.title }
-  pub fn _closed_at(&self) -> &Timestamp { &self._closed_at }
   pub fn discovery_order(&self) -> usize { self.discovery_order }
   pub fn commits(&self) -> &[LoggedCommit] { &self.commits }
   pub fn url(&self) -> &Option<String> { &self.url }
@@ -495,11 +487,6 @@ impl<'s> PlanBuilder<'s> {
     Ok(())
   }
 
-  pub fn finish_commit(&mut self) -> Result<()> {
-    trace!("  planning commit done.");
-    Ok(())
-  }
-
   pub fn start_file(&mut self, path: &str) -> Result<()> {
     trace!("    planning file {}.", path);
     let commit = self.on_commit.as_ref().ok_or_else(|| bad!("Not on a commit"))?;
@@ -521,8 +508,6 @@ impl<'s> PlanBuilder<'s> {
     }
     Ok(())
   }
-
-  pub fn finish_file(&mut self) -> Result<()> { Ok(()) }
 
   pub fn handle_deps(&mut self) -> Result<()> {
     // Use a modified Kahn's algorithm to traverse deps in order.
@@ -619,8 +604,6 @@ impl<'s, C: StateRead> LastCommitBuilder<'s, C> {
     Ok(())
   }
 
-  pub fn finish_line_commit(&mut self) -> Result<()> { Ok(()) }
-
   pub fn start_line_file(&mut self, path: &str) -> Result<()> {
     let commit_id = self.on_line_commit.as_ref().ok_or_else(|| bad!("Not on a line commit"))?;
 
@@ -635,8 +618,6 @@ impl<'s, C: StateRead> LastCommitBuilder<'s, C> {
     }
     Ok(())
   }
-
-  pub fn finish_line_file(&mut self) -> Result<()> { Ok(()) }
 
   pub fn build(self) -> Result<BTreeMap<ProjectId, String>> { Ok(self.last_commits) }
 }
