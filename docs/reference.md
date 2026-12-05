@@ -540,6 +540,7 @@ version:
 ```
 
 In a list, numbers index sequences: they must be whole and not negative.
+The list can't be empty.
 
 Versio understands `toml`, `json`, `yaml`, and `xml` formatting, and
 `pattern` to use the extended regex pattern for searching through a

@@ -337,3 +337,19 @@ fractional index:
 4 |     tag_prefix: p
 5 |     version: { file: f, json: [a, 1.5] }
   |                                   ^ invalid index 1.5: an index is a whole number
+empty json parts:
+  error: line 5 column 31: empty parts target: it must name at least one key or index
+ --> <input>:5:31
+  |
+3 |     id: 1
+4 |     tag_prefix: p
+5 |     version: { file: f, json: [] }
+  |                               ^ empty parts target: it must name at least one key or index
+empty toml parts:
+  error: line 5 column 31: empty parts target: it must name at least one key or index
+ --> <input>:5:31
+  |
+3 |     id: 1
+4 |     tag_prefix: p
+5 |     version: { file: f, toml: [] }
+  |                               ^ empty parts target: it must name at least one key or index

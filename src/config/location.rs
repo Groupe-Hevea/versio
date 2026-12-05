@@ -13,7 +13,7 @@ use crate::snapshot::Files;
 use crate::snapshot::tags::OldTags;
 use liquid::ParserBuilder;
 use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
-use serde::{Deserialize, Deserializer};
+use serde::{Deserialize, Deserializer, de};
 use std::borrow::Cow;
 
 #[derive(Clone, Debug, Deserialize)]
@@ -131,7 +131,11 @@ struct RawLocation {
 struct Parts(#[serde(deserialize_with = "deser_parts")] Vec<Part>);
 
 fn deser_parts<'de, D: Deserializer<'de>>(desr: D) -> std::result::Result<Vec<Part>, D::Error> {
-  string_or_seq(desr, "a parts target", parse_path)
+  let parts = string_or_seq(desr, "a parts target", parse_path)?;
+  if parts.is_empty() {
+    return Err(de::Error::custom("empty parts target: it must name at least one key or index"));
+  }
+  Ok(parts)
 }
 
 impl JsonSchema for Parts {

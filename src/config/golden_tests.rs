@@ -226,6 +226,8 @@ fn invalid_configs() {
     ("unknown hook", location("{ file: f }\n    hooks: { pre_tag: echo }")),
     ("negative index", location("{ file: f, json: [a, -1] }")),
     ("fractional index", location("{ file: f, json: [a, 1.5] }")),
+    ("empty json parts", location("{ file: f, json: [] }")),
+    ("empty toml parts", location("{ file: f, toml: [] }")),
   ];
 
   let report: String = cases
