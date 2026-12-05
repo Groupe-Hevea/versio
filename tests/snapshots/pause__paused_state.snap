@@ -1,0 +1,5 @@
+---
+source: tests/pause.rs
+expression: "sb.read(\".versio-paused\")"
+---
+{"write":{"writes":[],"proj_writes":[0,1,2],"commands":[],"proj_commands":[],"tag_head":[],"tag_commit":{},"tag_head_or_last":[["v1.1.0",0],["alpha/v0.2.0",1],["beta/v0.3.1",2]],"new_tags":{"0":"1.1.0","1":"0.2.0","2":"0.3.1"}},"did_write":true,"written":["Version.toml","CHANGELOG.md","actions/alpha/Version.toml","actions/alpha/README.md","actions/alpha/CHANGELOG.md","actions/beta/package.json","wf/main.yml"],"prev_tag":"versio-prev","last_commits":{"1":"[oid]","2":"[oid]"},"old_tags":{},"advance_prev":true,"commit_config":{"message":"chore(versio): generate release","author":"Versio","email":"noreply@versio.invalid"}}

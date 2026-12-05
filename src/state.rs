@@ -452,3 +452,36 @@ pub fn read_from_slice<P: AsRef<Path>>(slice: &Slice, path: P) -> Result<String>
   let blob = slice.blob(&path)?;
   String::from_utf8(blob).with_context(|| format!("Not UTF8 content: {}", path))
 }
+
+#[cfg(test)]
+mod test {
+  use super::CommitState;
+  use crate::config::ProjectId;
+  use std::path::PathBuf;
+
+  /// A `.versio-paused` file in the format `release --pause commit` writes, with a major subproject among its ids.
+  const PAUSED: &str = include_str!("../tests/fixtures/versio-paused.json");
+
+  #[test]
+  fn paused_file_round_trips() {
+    let state: CommitState = serde_json::from_str(PAUSED).unwrap();
+    assert!(state.did_write);
+    assert!(state.advance_prev);
+    assert_eq!(state.prev_tag, "versio-prev");
+    assert_eq!(state.written, ["Version.toml", "CHANGELOG.md", "lib/v1/package.json"].map(PathBuf::from));
+    assert_eq!(state.last_commits[&ProjectId::new(3, vec![1])], "89abcdef0123456789abcdef0123456789abcdef");
+    assert_eq!(state.old_tags[&ProjectId::from_id(2)], "0.3.0");
+    assert_eq!(state.write.new_tags[&ProjectId::new(3, vec![1])], "1.0.1");
+    assert_eq!(state.commit_config.message(), "chore(versio): generate release");
+    assert_eq!(serde_json::to_string(&state).unwrap(), PAUSED.trim_end());
+  }
+
+  /// Files paused by versio before `written` existed still resume.
+  #[test]
+  fn paused_file_without_written() {
+    let legacy = PAUSED.replace(r#""written":["Version.toml","CHANGELOG.md","lib/v1/package.json"],"#, "");
+    assert_ne!(legacy, PAUSED);
+    let state: CommitState = serde_json::from_str(&legacy).unwrap();
+    assert!(state.written.is_empty());
+  }
+}

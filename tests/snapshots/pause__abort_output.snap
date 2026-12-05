@@ -1,0 +1,6 @@
+---
+source: tests/pause.rs
+expression: "sb.versio(&[\"-l\", \"local\", \"release\", \"--abort\"])"
+---
+Release aborted. You may need to rollback your VCS 
+(i.e `git checkout -- .`)

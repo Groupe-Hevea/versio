@@ -1,0 +1,11 @@
+---
+source: tests/pause.rs
+expression: "sb.git(&[\"status\", \"--porcelain\"])"
+---
+ M Version.toml
+ M actions/alpha/README.md
+ M actions/alpha/Version.toml
+ M actions/beta/package.json
+ M wf/main.yml
+?? CHANGELOG.md
+?? actions/alpha/CHANGELOG.md

@@ -3,6 +3,7 @@
 #![allow(dead_code)]
 
 pub mod github_api;
+pub mod monorepo;
 
 use std::fs;
 use std::path::{Path, PathBuf};
