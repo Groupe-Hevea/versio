@@ -82,6 +82,8 @@ impl Repo {
 
   pub fn update_tag_head_anno(&self, tag: &str, msg: &str) -> Result<()> {
     let Some((repo, root)) = self.repo_and_root() else { return Ok(()) };
+    // Where the remote has the tag, before it moves here: a resumed release hasn't read the tags yet.
+    self.fetch_tags()?;
     let previous = repo.try_find_reference(tag_refname(tag).as_str())?.map(|r| r.id().detach());
     Git::new(root).tag_annotated(tag, "HEAD", msg, &self.identity())?;
     self.tags.borrow_mut().take();
@@ -93,6 +95,7 @@ impl Repo {
   /// listed several times ends where it is listed last.
   pub fn update_tags(&self, tags: &[(&str, &str)]) -> Result<()> {
     let Some((repo, root)) = self.repo_and_root() else { return Ok(()) };
+    self.fetch_tags()?;
     let mut updates: Vec<(String, String)> = Vec::new();
     let mut at: HashMap<String, usize> = HashMap::new();
     let mut pending = Vec::new();
@@ -120,8 +123,10 @@ impl Repo {
 
   /// Publish what the release changed: the branch and all tags, in a single atomic push.
   ///
-  /// The branch only moves forward. New tags are never forced over existing remote ones; tags that we moved (like
-  /// the `prev_tag`) are leased: they only move if the remote still has them where we last saw them.
+  /// The branch only moves forward. What counts for a tag is where the remote had it when the release fetched the
+  /// tags, not where it was here: a tag made here only (by a release at the local level) is pushed even if it doesn't
+  /// move. A tag the remote lacks is never forced over one it got since; one it has elsewhere (like the `prev_tag`)
+  /// is leased: it only moves if the remote still has it where the release saw it.
   pub fn publish(&self) -> Result<()> {
     let GitVcsLevel::Remote { repo, root, branch_name, remote_name, .. } = &self.vcs else { return Ok(()) };
     // Kept until the push succeeds, for `undo`.
@@ -134,13 +139,13 @@ impl Repo {
       refspecs.push(format!("refs/heads/{0}:refs/heads/{0}", branch));
     }
 
-    // What counts is where a tag was before the release, and where it is now.
-    for (tag, previous) in pending.tags_before() {
+    let published = self.published_tags.borrow();
+    for (tag, _) in pending.tags_before() {
       let refname = tag_refname(&tag);
       let current = repo.find_reference(refname.as_str())?.id().detach();
-      match previous {
-        Some(previous) if previous == current => continue,
-        Some(previous) => leases.push((refname.clone(), previous.to_string())),
+      match published.get(&tag) {
+        Some(remote) if *remote == current => continue,
+        Some(remote) => leases.push((refname.clone(), remote.to_string())),
         None => ()
       }
       refspecs.push(format!("{0}:{0}", refname));

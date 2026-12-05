@@ -22,15 +22,20 @@ impl Repo {
   }
 
   /// At the remote levels, fetches all tags, once. A command that writes fetches them over the local tags: it builds
-  /// on them, and pushes its own tags with leases taken from them. A command that only reads leaves the local tags
+  /// on them, and pushes its own tags against where the remote had them (see `publish`). A command that only reads leaves the local tags
   /// alone: it fetches the remote's apart, and reads them in place of the local ones of the same names.
-  fn fetch_tags(&self) -> Result<()> {
+  pub(super) fn fetch_tags(&self) -> Result<()> {
     let GitVcsLevel::Remote { repo, remote_name, .. } = &self.vcs else { return Ok(()) };
     if *self.fetched_tags.borrow() {
       return Ok(());
     }
     if self.writes {
-      fetch(repo, remote_name, &["+refs/tags/*:refs/tags/*"]).context("Can't fetch all tags")?;
+      let outcome = fetch(repo, remote_name, &["+refs/tags/*:refs/tags/*"]).context("Can't fetch all tags")?;
+      let published = outcome.ref_map.mappings.iter().filter_map(|m| {
+        let name = m.remote.as_name()?.to_str().ok()?.strip_prefix("refs/tags/")?;
+        Some((name.to_string(), m.remote.as_id()?.to_owned()))
+      });
+      *self.published_tags.borrow_mut() = published.collect();
     } else {
       let prefix = remote_tags_prefix(remote_name);
       let outcome =

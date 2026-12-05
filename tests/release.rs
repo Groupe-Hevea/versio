@@ -105,6 +105,47 @@ fn remote_release_from_a_branch_ahead() {
   assert_eq!(sb.tags(), sb.remote_tags(), "tags pushed");
 }
 
+/// A release at the local level tags only here: a release at the remote level then publishes those tags, even those it
+/// puts back where they are.
+#[test]
+fn remote_release_publishes_the_tags_of_a_local_release() {
+  let sb = Sandbox::with_remote();
+  seed(&sb);
+  feature_work(&sb);
+  sb.git(&["push", "-q", "origin", "main", "--tags"]);
+  sb.versio(&["-l", "local", "release"]);
+  assert!(sb.tags().contains("alpha/v0.2.0"), "{}", sb.tags());
+
+  let out = sb.versio(&["-l", "remote", "release"]);
+  assert!(out.ends_with("Release complete.\n"), "{}", out);
+  assert_eq!(sb.git(&["rev-parse", "HEAD"]), sb.remote_git(&["rev-parse", "main"]), "branch pushed");
+  assert_eq!(sb.tags(), sb.remote_tags(), "tags pushed");
+}
+
+/// A floating tag that a local release made, which the remote lacks, moves with the next release at the remote level.
+#[test]
+fn remote_release_moves_a_tag_only_made_here() {
+  let sb = Sandbox::with_remote();
+  let config =
+    CONFIG.replace("    tag_prefix: \"alpha\"\n", "    tag_prefix: \"alpha\"\n    floating_tags: [major, minor]\n");
+  seed(&sb);
+  sb.commit("chore: floating tags", &[(".versio.yaml", &config)]);
+  feature_work(&sb);
+  sb.git(&["push", "-q", "origin", "main", "--tags"]);
+  sb.versio(&["-l", "local", "release"]);
+  assert!(sb.tags().contains("alpha/v0 -> "), "{}", sb.tags());
+  // The remote gets the release, but not its tags.
+  sb.git(&["push", "-q", "origin", "main", "+versio-prev"]);
+
+  sb.commit("fix: alpha edge case", &[("actions/alpha/action.sh", "echo alpha fixed\n")]);
+  sb.versio(&["-l", "remote", "release"]);
+  let second = sb.git(&["rev-parse", "alpha/v0.2.1^{commit}"]);
+  for floating in ["alpha/v0", "alpha/v0.2"] {
+    let published = sb.remote_git(&["rev-parse", &format!("{}^{{commit}}", floating)]);
+    assert_eq!(published, second, "{} is published", floating);
+  }
+}
+
 /// A branch that has diverged from the remote is refused before anything changes, here or there.
 #[test]
 fn remote_release_refuses_a_diverged_branch() {
