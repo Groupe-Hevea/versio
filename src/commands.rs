@@ -3,12 +3,12 @@
 use crate::config::{ConfigFile, ProjectId};
 use crate::errors::{Context as _, Result};
 use crate::git::Repo;
-use crate::mono::Mono;
+use crate::mono::{Mono, find_working_dir};
 pub use crate::output::InfoShow;
-use crate::output::{self, ProjLine, ReleaseEvent, ReleaseReport};
+use crate::output::{self, ReleaseEvent, ReleaseReport};
 use crate::plan::decide::{Decision, decide};
 use crate::release::paused::{self, PAUSED_FILE};
-use crate::snapshot::Snapshot;
+use crate::snapshot::{ProjLine, Snapshot};
 use crate::template::read_template;
 use crate::vcs::{VcsLevel, VcsRange, VcsState};
 use schemars::schema_for;
@@ -17,7 +17,7 @@ use std::path::{Path, PathBuf};
 
 pub fn early_info() -> Result<EarlyInfo> {
   let vcs = VcsRange::detect()?.max();
-  let root = Repo::find_working_dir(".", vcs, true)?;
+  let root = find_working_dir(".".as_ref(), vcs, true)?;
   let file = ConfigFile::from_dir(&root)?;
   let project_count = file.projects().len();
   let orig_dir = std::env::current_dir()?;

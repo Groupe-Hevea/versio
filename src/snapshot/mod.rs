@@ -61,6 +61,32 @@ impl Snapshot<'_> {
   }
 }
 
+/// What the commands show of a project at a version.
+pub struct ProjLine {
+  pub id: ProjectId,
+  pub name: String,
+  pub tag_prefix: Option<String>,
+  pub tag_prefix_separator: String,
+  pub version: String,
+  pub full_version: Option<String>,
+  pub root: Option<String>
+}
+
+impl ProjLine {
+  /// The line of a project, at its version in `snap`.
+  pub fn from(p: &Project, snap: &Snapshot) -> Result<ProjLine> { Ok(ProjLine::from_version(p, snap.version(p)?)) }
+
+  pub fn from_version(p: &Project, version: String) -> ProjLine {
+    let id = p.id().clone();
+    let name = p.name().to_string();
+    let tag_prefix = p.tag_prefix().clone();
+    let tag_prefix_separator = p.tag_prefix_separator().to_string();
+    let full_version = p.full_version(&version);
+    let root = p.root().map(str::to_string);
+    ProjLine { id, name, tag_prefix, tag_prefix_separator, version, full_version, root }
+  }
+}
+
 /// The files of the projects: in the working tree, or at a commit.
 pub enum Files<'r> {
   Worktree(PathBuf),

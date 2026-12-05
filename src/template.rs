@@ -1,58 +1,14 @@
-//! Template and changelog management for Versio.
+//! Reading and rendering the changelog templates.
 
-use crate::config::Project;
 use crate::errors::Result;
-use crate::output::ProjLine;
 use crate::plan::model::{Changelog, ChangelogEntry};
-use crate::release::staging::StateWrite;
+use crate::snapshot::ProjLine;
 use liquid::ParserBuilder;
 use path_slash::PathBufExt;
 use std::path::{Path, PathBuf};
 
-/// Stages the changelog of a project's new version, unless it has no changelog or nothing to log: returns its path.
-pub async fn write_changelog(
-  proj: &Project, write: &mut StateWrite, cl: &Changelog, new_vers: &str
-) -> Result<Option<PathBuf>> {
-  if cl.is_empty() {
-    return Ok(None);
-  }
-
-  if let Some((log_path, template)) = proj.changelog().as_ref() {
-    let log_path = PathBuf::from_slash(log_path.as_ref());
-    let old_content = extract_old_content(&log_path)?;
-    let tmpl = read_template(template, proj.root().map(PathBuf::from_slash).as_deref(), true).await?;
-    write.write_file(
-      log_path.clone(),
-      construct_changelog_html(cl, ProjLine::from_version(proj, new_vers.to_string()), new_vers, old_content, tmpl)?,
-      proj.id(),
-      true
-    );
-    Ok(Some(log_path))
-  } else {
-    Ok(None)
-  }
-}
-
-/// Extract everything in an old changelog between the `BEGIN CONTENT` and `END CONTENT` lines.
-pub fn extract_old_content(path: &Path) -> Result<String> {
-  if !path.exists() {
-    return Ok("".into());
-  }
-
-  let full_content = std::fs::read_to_string(path)?;
-  let content = full_content
-    .split('\n')
-    .skip_while(|l| !l.contains("### VERSIO BEGIN CONTENT ###"))
-    .skip(1)
-    .take_while(|l| !l.contains("### VERSIO END CONTENT ###"))
-    .collect::<Vec<_>>()
-    .join("\n");
-  Ok(content)
-}
-
-pub fn construct_changelog_html(
-  cl: &Changelog, proj: ProjLine, new_vers: &str, old_content: String, tmpl: String
-) -> Result<String> {
+/// The changelog `tmpl` renders for the version of `proj`, after `old_content`.
+pub fn construct_changelog_html(cl: &Changelog, proj: ProjLine, old_content: String, tmpl: String) -> Result<String> {
   let tmpl = ParserBuilder::with_stdlib().build()?.parse(&tmpl)?;
   let nowymd = jiff::Timestamp::now().strftime("%Y-%m-%d").to_string();
 
@@ -117,7 +73,7 @@ pub fn construct_changelog_html(
       "name": proj.name,
       "tag_prefix": proj.tag_prefix.unwrap_or_default(),
       "tag_prefix_separator": proj.tag_prefix_separator,
-      "version": proj.version,
+      "version": proj.version.clone(),
       "full_version": proj.full_version.unwrap_or_default(),
       "root": proj.root.unwrap_or_default(),
     },
@@ -125,7 +81,7 @@ pub fn construct_changelog_html(
       "date": nowymd,
       "prs": prs,
       "deps": dps,
-      "version": new_vers
+      "version": proj.version
     },
     "old_content": old_content,
     "content_marker": format!("CONTENT {}", nowymd)

@@ -1,13 +1,13 @@
 //! What the commands show: each renderer returns the text that its command prints.
 
 use crate::analyze::Analysis;
-use crate::config::{Project, ProjectId};
+use crate::config::ProjectId;
 use crate::errors::{Context as _, Result};
 use crate::github::Changes;
 use crate::mono::Mono;
 use crate::plan::decide::{Decision, decide};
 use crate::plan::model::{ChangelogEntry, LoggedPr, Plan};
-use crate::snapshot::Snapshot;
+use crate::snapshot::ProjLine;
 use crate::template::{construct_changelog_html, read_template};
 use crate::version::Version;
 use serde_json::json;
@@ -24,31 +24,6 @@ pub struct InfoShow {
   pub show_tag_prefix: bool,
   pub show_full_version: bool,
   pub show_version: bool
-}
-
-pub struct ProjLine {
-  pub id: ProjectId,
-  pub name: String,
-  pub tag_prefix: Option<String>,
-  pub tag_prefix_separator: String,
-  pub version: String,
-  pub full_version: Option<String>,
-  pub root: Option<String>
-}
-
-impl ProjLine {
-  /// The line of a project, at its version in `snap`.
-  pub fn from(p: &Project, snap: &Snapshot) -> Result<ProjLine> { Ok(ProjLine::from_version(p, snap.version(p)?)) }
-
-  pub fn from_version(p: &Project, version: String) -> ProjLine {
-    let id = p.id().clone();
-    let name = p.name().to_string();
-    let tag_prefix = p.tag_prefix().clone();
-    let tag_prefix_separator = p.tag_prefix_separator().to_string();
-    let full_version = p.full_version(&version);
-    let root = p.root().map(str::to_string);
-    ProjLine { id, name, tag_prefix, tag_prefix_separator, version, full_version, root }
-  }
 }
 
 /// The versions of the projects, as `show` and `get` print them.
@@ -300,9 +275,9 @@ async fn template_plan(
     let new_vers = decision.released(&curt_vers)?.map(Version::into_string).unwrap_or(curt_vers);
 
     let proj = curt.config().get_project(id).ok_or_else(|| bad!("No such project ID {}", id))?;
-    let proj = ProjLine::from_version(proj, new_vers.clone());
+    let proj = ProjLine::from_version(proj, new_vers);
 
-    let html = construct_changelog_html(changelog, proj, &new_vers, "".to_string(), template)?;
+    let html = construct_changelog_html(changelog, proj, "".to_string(), template)?;
     return Ok(format!("{}\n", html));
   }
 

@@ -11,7 +11,6 @@ mod types;
 pub use gix::ObjectId;
 pub use types::{Auth, CommitConfig, CommitInfoBuf, FromTag, FromTagBuf, FullPr, GithubInfo, Span};
 
-use crate::config::CONFIG_FILENAME;
 use crate::errors::{Context as _, Result};
 use crate::vcs::{VcsLevel, VcsState};
 use cli::{Git, Identity};
@@ -82,25 +81,12 @@ impl Repo {
     }
   }
 
-  pub fn find_working_dir<P: AsRef<Path>>(path: P, vcs: VcsLevel, allow_cwd: bool) -> Result<PathBuf> {
-    if vcs == VcsLevel::None {
-      return match find_root_blind(path.as_ref()) {
-        Ok(path) => Ok(path),
-        Err(_) if allow_cwd => Ok(path.as_ref().to_path_buf()),
-        Err(e) => Err(e)
-      };
-    }
-
-    workdir_of(&open_repo(path.as_ref())?)
-  }
+  /// The working tree of the repository that holds `path`.
+  pub fn working_dir(path: &Path) -> Result<PathBuf> { workdir_of(&open_repo(path)?) }
 
   pub fn open<P: AsRef<Path>>(path: P, vcs: VcsState, commit_config: CommitConfig) -> Result<Repo> {
     let level = match vcs.level() {
-      VcsLevel::None => {
-        // Only checks that this is a versio project.
-        find_root_blind(path.as_ref())?;
-        GitVcsLevel::None
-      }
+      VcsLevel::None => GitVcsLevel::None,
       level => {
         let repo = open_repo(path.as_ref())?;
         let root = workdir_of(&repo)?;
@@ -501,14 +487,6 @@ fn open_repo(path: &Path) -> Result<gix::Repository> {
 
 fn workdir_of(repo: &gix::Repository) -> Result<PathBuf> {
   Ok(repo.workdir().ok_or_else(|| bad!("Repo has no working dir"))?.to_path_buf())
-}
-
-fn find_root_blind(path: &Path) -> Result<PathBuf> {
-  if path.join(CONFIG_FILENAME).exists() {
-    Ok(path.to_path_buf())
-  } else {
-    path.parent().ok_or_else(|| bad!("Not found in path: {}", CONFIG_FILENAME)).and_then(find_root_blind)
-  }
 }
 
 fn find_branch_name(repo: &gix::Repository) -> Result<Option<String>> {

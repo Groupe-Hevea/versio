@@ -27,6 +27,15 @@ use std::path::{Path, PathBuf};
 
 pub const CONFIG_FILENAME: &str = ".versio.yaml";
 
+/// The closest directory from `path` up that holds a config.
+pub fn find_root(path: &Path) -> Result<PathBuf> {
+  if path.join(CONFIG_FILENAME).exists() {
+    Ok(path.to_path_buf())
+  } else {
+    path.parent().ok_or_else(|| bad!("Not found in path: {}", CONFIG_FILENAME)).and_then(find_root)
+  }
+}
+
 /// The path of `rel` under `root` (the top if `None`), both slash-separated as the config writes them.
 fn rooted(root: Option<&str>, rel: &str) -> PathBuf {
   match root {

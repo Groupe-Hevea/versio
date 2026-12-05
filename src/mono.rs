@@ -1,7 +1,7 @@
 //! A monorepo can read and alter the current state of all projects.
 
 use crate::analyze::{Analysis, analyze};
-use crate::config::{ConfigFile, Project, ProjectId};
+use crate::config::{ConfigFile, Project, ProjectId, find_root};
 use crate::errors::Result;
 use crate::git::{FromTagBuf, FullPr, Repo};
 use crate::github::{Changes, changes};
@@ -10,10 +10,11 @@ use crate::plan::last_commits::find_last_commits;
 use crate::plan::model::{Changelog, Plan};
 use crate::prefs::{UserPrefs, read_env_prefs};
 use crate::release::staging::{CommitArgs, StateWrite};
-use crate::snapshot::Snapshot;
 use crate::snapshot::tags::find_old_tags;
-use crate::template::write_changelog;
-use crate::vcs::VcsState;
+use crate::snapshot::{ProjLine, Snapshot};
+use crate::template::{construct_changelog_html, read_template};
+use crate::vcs::{VcsLevel, VcsState};
+use path_slash::PathBufExt as _;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use tracing::trace;
@@ -30,7 +31,7 @@ impl Mono {
   pub fn here(vcs: VcsState) -> Result<Mono> { Mono::open(".", vcs) }
 
   pub fn open<P: AsRef<Path>>(dir: P, vcs: VcsState) -> Result<Mono> {
-    let root = Repo::find_working_dir(dir.as_ref(), *vcs.level(), false)?;
+    let root = find_working_dir(dir.as_ref(), *vcs.level(), false)?;
 
     // The config comes first: the repository needs its commit settings.
     let file = ConfigFile::from_dir(&root)?;
@@ -135,11 +136,28 @@ impl Mono {
     })
   }
 
+  /// Stages the changelog of a project's new version, unless it has no changelog or nothing to log: returns its
+  /// path.
   pub async fn write_changelog(
     &mut self, id: &ProjectId, changelog: &Changelog, new_vers: &str
   ) -> Result<Option<PathBuf>> {
     let proj = self.current.config().get_project(id).ok_or_else(|| bad!("No such project {}", id))?;
-    write_changelog(proj, &mut self.next, changelog, new_vers).await
+    if changelog.is_empty() {
+      return Ok(None);
+    }
+    let Some((log_path, template)) = proj.changelog() else { return Ok(None) };
+
+    let log_path = PathBuf::from_slash(log_path.as_ref());
+    let old_content = extract_old_content(&log_path)?;
+    let tmpl = read_template(template, proj.root().map(PathBuf::from_slash).as_deref(), true).await?;
+    let line = ProjLine::from_version(proj, new_vers.to_string());
+    self.next.write_file(
+      log_path.clone(),
+      construct_changelog_html(changelog, line, old_content, tmpl)?,
+      proj.id(),
+      true
+    );
+    Ok(Some(log_path))
   }
 
   fn do_project_write<F, T>(&mut self, id: &ProjectId, f: F) -> Result<T>
@@ -172,6 +190,36 @@ impl Mono {
     let base = FromTagBuf::new(self.current.config().prev_tag().to_string(), true);
     changes(self.user_prefs.auth(), &self.repo, base, "HEAD".into()).await
   }
+}
+
+/// The root of the projects: the working tree of the repository, or at level None the closest directory from `dir`
+/// up that holds a config (`dir` itself if there is none and `allow_cwd`).
+pub fn find_working_dir(dir: &Path, level: VcsLevel, allow_cwd: bool) -> Result<PathBuf> {
+  if level != VcsLevel::None {
+    return Repo::working_dir(dir);
+  }
+  match find_root(dir) {
+    Ok(root) => Ok(root),
+    Err(_) if allow_cwd => Ok(dir.to_path_buf()),
+    Err(e) => Err(e)
+  }
+}
+
+/// Extract everything in an old changelog between the `BEGIN CONTENT` and `END CONTENT` lines.
+fn extract_old_content(path: &Path) -> Result<String> {
+  if !path.exists() {
+    return Ok("".into());
+  }
+
+  let full_content = std::fs::read_to_string(path)?;
+  let content = full_content
+    .split('\n')
+    .skip_while(|l| !l.contains("### VERSIO BEGIN CONTENT ###"))
+    .skip(1)
+    .take_while(|l| !l.contains("### VERSIO END CONTENT ###"))
+    .collect::<Vec<_>>()
+    .join("\n");
+  Ok(content)
 }
 
 fn pr_keyed_files(repo: &Repo, pr: &FullPr) -> Result<Vec<(String, String)>> {
