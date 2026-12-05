@@ -1,0 +1,7 @@
+---
+source: tests/commands.rs
+expression: "sb.versio(&[\"-l\", \"local\", \"plan\"])"
+---
+app : patch
+  Other commits : patch
+    * commit c4995bd (patch) : fix: b while it is covered

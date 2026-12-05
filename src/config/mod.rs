@@ -13,7 +13,7 @@ pub use id::ProjectId;
 pub use project::{Depends, Project};
 
 use crate::errors::Result;
-use crate::git::{CommitConfig, Slice};
+use crate::git::CommitConfig;
 use crate::snapshot::Files;
 use crate::version::Size;
 use schemars::JsonSchema;
@@ -51,15 +51,15 @@ impl Default for ConfigFile {
 }
 
 impl ConfigFile {
-  pub fn from_files(files: &Files) -> Result<ConfigFile> {
+  pub fn from_files(files: &Files) -> Result<ConfigFile> { ConfigFile::unexpanded(files)?.expand(files) }
+
+  /// The config as written in `files`, before the expansion of its subprojects.
+  pub fn unexpanded(files: &Files) -> Result<ConfigFile> {
     if !files.has_file(CONFIG_FILENAME.as_ref())? {
       return Ok(Default::default());
     }
-    ConfigFile::read(&files.read_file(CONFIG_FILENAME.as_ref())?)?.expand(files)
+    ConfigFile::read(&files.read_file(CONFIG_FILENAME.as_ref())?)
   }
-
-  /// The config as it is in `slice`, such as at a past commit.
-  pub fn from_slice(slice: Slice<'_>) -> Result<ConfigFile> { ConfigFile::from_files(&Files::Commit(slice)) }
 
   pub fn from_dir<P: AsRef<Path>>(p: P) -> Result<ConfigFile> {
     ConfigFile::from_files(&Files::Worktree(p.as_ref().to_path_buf()))
@@ -71,7 +71,8 @@ impl ConfigFile {
     Ok(file)
   }
 
-  fn expand(self, files: &Files) -> Result<ConfigFile> {
+  /// Expands each project with subprojects into one project per major version directory in `files`.
+  pub fn expand(self, files: &Files) -> Result<ConfigFile> {
     let mut projects = Vec::new();
     for project in self.projects {
       projects.extend(project.expand(files)?);
@@ -79,6 +80,9 @@ impl ConfigFile {
 
     Ok(ConfigFile { projects, ..self })
   }
+
+  /// Whether the expansion of the config depends on the directories of its files.
+  pub fn has_subs(&self) -> bool { self.projects.iter().any(|p| p.subs.is_some()) }
 
   pub fn prev_tag(&self) -> &str { self.options.prev_tag() }
   pub fn projects(&self) -> &[Project] { &self.projects }

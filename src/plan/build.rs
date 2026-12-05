@@ -1,13 +1,15 @@
 //! Building the plan from the pull requests and commits since the previous release.
 
 use super::model::{Changelog, ChangelogEntry, LoggedCommit, LoggedPr, Plan, PlanInfo};
-use crate::config::{ConfigFile, Coverage, Depends, Project, ProjectId};
+use super::past_coverage::PastCoverage;
+use crate::config::{ConfigFile, Coverage, Depends, ProjectId};
 use crate::errors::Result;
-use crate::git::{Auth, CommitInfoBuf, FromTagBuf, FullPr, GithubInfo, Repo};
+use crate::git::{Auth, CommitInfoBuf, FullPr, GithubInfo, Repo};
 use crate::github::Changes;
 use crate::version::Size;
 use std::cmp::{Ordering, max};
 use std::collections::{BTreeMap, HashSet, VecDeque};
+use std::rc::Rc;
 use tracing::trace;
 
 /// Plans the release of the projects of `current` for the `changes` since the previous release.
@@ -39,9 +41,9 @@ struct PlanBuilder<'s> {
   on_pr_sizes: BTreeMap<ProjectId, LoggedPr>,
   on_ineffective: Option<LoggedPr>,
   on_commit: Option<CommitInfoBuf>,
-  repo: &'s Repo,
+  past: PastCoverage<'s>,
   /// What the projects covered at the commit being planned.
-  prev: Option<Vec<Coverage>>,
+  prev: Option<Rc<[Coverage]>>,
   current: &'s ConfigFile,
   incrs: BTreeMap<ProjectId, (Size, Changelog)>,
   // proj ID, incr size, changelog
@@ -59,7 +61,7 @@ impl<'s> PlanBuilder<'s> {
       on_pr_sizes: BTreeMap::new(),
       on_ineffective: None,
       on_commit: None,
-      repo,
+      past: PastCoverage::new(repo),
       prev: None,
       current,
       incrs: BTreeMap::new(),
@@ -112,8 +114,7 @@ impl<'s> PlanBuilder<'s> {
     let kind = commit.kind().to_string();
     let summary = commit.summary().to_string();
     let msg = commit.message().to_string();
-    let prev = ConfigFile::from_slice(self.repo.slice(FromTagBuf::new(id.clone(), false)))?;
-    self.prev = Some(prev.projects().iter().map(Project::coverage).collect());
+    self.prev = Some(self.past.at(&id)?);
 
     let url = self
       .github_info
@@ -141,7 +142,7 @@ impl<'s> PlanBuilder<'s> {
     let commit_id = commit.id();
 
     let prev = self.prev.as_ref().ok_or_else(|| bad!("No config: not on a commit"))?;
-    for prev_project in prev {
+    for prev_project in prev.iter() {
       if let Some(logged_pr) = self.on_pr_sizes.get_mut(prev_project.id()) {
         trace!("      vs current project {}.", prev_project.id());
         if prev_project.covers(path)? {

@@ -8,13 +8,13 @@ mod cli;
 mod github_url;
 mod types;
 
+pub use gix::ObjectId;
 pub use types::{Auth, CommitConfig, CommitInfoBuf, FromTag, FromTagBuf, FullPr, GithubInfo, Span};
 
 use crate::config::CONFIG_FILENAME;
 use crate::errors::{Context as _, Result};
 use crate::vcs::{VcsLevel, VcsState};
 use cli::{Git, Identity};
-use gix::ObjectId;
 use gix::bstr::ByteSlice as _;
 use gix::remote::Direction;
 use jiff::Timestamp;
@@ -363,7 +363,12 @@ pub struct Slice<'r> {
 }
 
 impl<'r> Slice<'r> {
-  pub fn has_blob(&self, path: &str) -> Result<bool> { Ok(self.entry(path)?.is_some_and(|e| e.mode().is_blob())) }
+  pub fn has_blob(&self, path: &str) -> Result<bool> { Ok(self.blob_id(path)?.is_some()) }
+
+  /// The id of the file at `path`, if there is one.
+  pub fn blob_id(&self, path: &str) -> Result<Option<ObjectId>> {
+    Ok(self.entry(path)?.filter(|e| e.mode().is_blob()).map(|e| e.object_id()))
+  }
 
   /// The content of the file at `path`.
   pub fn blob(&self, path: &str) -> Result<Vec<u8>> {

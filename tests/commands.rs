@@ -51,6 +51,28 @@ fn diff_against_prev() {
   insta::assert_snapshot!("diff", sb.versio(&["-l", "local", "diff"]));
 }
 
+/// Each commit is matched against the projects of its own config, even when a later config is the same as an earlier
+/// one.
+#[test]
+fn plan_reads_the_config_of_each_commit() {
+  let config = |includes: &str| {
+    format!(
+      "sizes:\n  use_angular: true\nprojects:\n  - name: app\n    id: 1\n    includes: {}\n    version:\n      file: \
+       VERSION\n",
+      includes
+    )
+  };
+  let sb = Sandbox::local();
+  sb.commit("chore: seed", &[(".versio.yaml", &config("[\"a/**/*\"]")), ("VERSION", "1.0.0\n"), ("a/x", "a\n")]);
+  sb.git(&["tag", "-a", "-m", r#"{"versions":{}}"#, "versio-prev"]);
+  sb.commit("feat: b before it is covered", &[("b/x", "b\n")]);
+  sb.commit("chore: cover b", &[(".versio.yaml", &config("[\"a/**/*\", \"b/**/*\"]"))]);
+  sb.commit("fix: b while it is covered", &[("b/x", "b2\n")]);
+  sb.commit("chore: stop covering b", &[(".versio.yaml", &config("[\"a/**/*\"]"))]);
+  sb.commit("feat: b after it is covered", &[("b/x", "b3\n")]);
+  insta::assert_snapshot!("plan_config_history", sb.versio(&["-l", "local", "plan"]));
+}
+
 #[test]
 fn set_writes_the_version() {
   let sb = monorepo();
