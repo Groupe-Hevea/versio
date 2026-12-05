@@ -89,32 +89,6 @@ impl<S: StateRead> Config<S> {
   }
 }
 
-pub struct FsConfig<F: FilesRead> {
-  files: F,
-  file: ConfigFile
-}
-
-impl<'r> FsConfig<PrevFiles<'r>> {
-  pub fn slice_to(&self, spec: FromTagBuf) -> Result<FsConfig<PrevFiles<'r>>> {
-    FsConfig::from_read(self.files.slice_to(spec)?)
-  }
-
-  pub fn from_slice(slice: Slice<'r>) -> Result<FsConfig<PrevFiles<'r>>> {
-    FsConfig::from_read(PrevFiles::from_slice(slice)?)
-  }
-}
-
-impl<F: FilesRead> FsConfig<F> {
-  pub fn new(files: F, file: ConfigFile) -> FsConfig<F> { FsConfig { files, file } }
-
-  pub fn from_read(files: F) -> Result<FsConfig<F>> {
-    let file = ConfigFile::from_read(&files)?;
-    Ok(FsConfig::new(files, file))
-  }
-
-  pub fn file(&self) -> &ConfigFile { &self.file }
-}
-
 #[derive(Deserialize, JsonSchema, Debug)]
 pub struct ConfigFile {
   #[serde(default)]
@@ -148,6 +122,9 @@ impl ConfigFile {
     }
     ConfigFile::read(&read.read_file(CONFIG_FILENAME.as_ref())?)?.expand(read)
   }
+
+  /// The config as it is in `slice`, such as at a past commit.
+  pub fn from_slice(slice: Slice<'_>) -> Result<ConfigFile> { ConfigFile::from_read(&PrevFiles::new(slice)) }
 
   pub fn from_dir<P: AsRef<Path>>(p: P) -> Result<ConfigFile> {
     let files = CurrentFiles::new(p.as_ref().to_path_buf());

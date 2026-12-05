@@ -363,8 +363,6 @@ pub struct Slice<'r> {
 }
 
 impl<'r> Slice<'r> {
-  pub fn slice(&self, refspec: FromTagBuf) -> Slice<'r> { Slice { repo: self.repo, refspec } }
-
   pub fn has_blob(&self, path: &str) -> Result<bool> { Ok(self.entry(path)?.is_some_and(|e| e.mode().is_blob())) }
 
   /// The content of the file at `path`.

@@ -2,7 +2,7 @@
 
 use crate::config::{CommitConfig, HookSet, ProjectId};
 use crate::errors::{Context as _, Result};
-use crate::git::{FromTagBuf, Repo, Slice};
+use crate::git::{Repo, Slice};
 use crate::mark::{NamedData, Picker};
 use crate::shell::bash;
 use path_slash::{PathBufExt as _, PathExt as _};
@@ -113,10 +113,7 @@ impl FilesRead for PrevFiles<'_> {
 }
 
 impl<'r> PrevFiles<'r> {
-  pub fn from_slice(slice: Slice<'r>) -> Result<Self> { Ok(Self::new(slice)) }
-
   pub fn new(slice: Slice<'r>) -> Self { Self { slice } }
-  pub fn slice_to(&self, spec: FromTagBuf) -> Result<PrevFiles<'r>> { PrevFiles::from_slice(self.slice.slice(spec)) }
 }
 
 #[derive(Debug)]

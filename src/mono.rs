@@ -1,13 +1,13 @@
 //! A monorepo can read and alter the current state of all projects.
 
 use crate::analyze::{Analysis, analyze};
-use crate::config::{Config, ConfigFile, Depends, FsConfig, Project, ProjectId};
+use crate::config::{Config, ConfigFile, Depends, Project, ProjectId};
 use crate::errors::Result;
 use crate::git::{Auth, CommitInfoBuf, FromTag, FromTagBuf, FullPr, GithubInfo, Repo};
 use crate::github::{Changes, changes, line_commits_head};
 use crate::prefs::{UserPrefs, read_env_prefs};
 use crate::snapshot::tags::find_old_tags;
-use crate::state::{CommitArgs, CurrentState, PrevFiles, StateRead, StateWrite};
+use crate::state::{CommitArgs, CurrentState, StateWrite};
 use crate::template::write_changelog;
 use crate::vcs::VcsState;
 use crate::version::Size;
@@ -198,20 +198,27 @@ impl Mono {
 
 /// Find the last covering commit ID, if any, for each current project.
 fn find_last_commits(current: &Config<CurrentState>, repo: &Repo) -> Result<BTreeMap<ProjectId, String>> {
-  let prev_spec = current.prev_tag();
-  let mut last_commits = LastCommitBuilder::create(repo, current);
+  let mut last_commits = BTreeMap::new();
 
   // Consider the in-line commits to determine the last commit (if any) for each project.
-  for commit in line_commits_head(repo, FromTag::new(prev_spec, true))? {
-    last_commits.start_line_commit(&commit)?;
-    for file in commit.files() {
-      last_commits.start_line_file(file)?;
+  for commit in line_commits_head(repo, FromTag::new(current.prev_tag(), true))? {
+    let commit_id = commit.id().to_string();
+    let prev = ConfigFile::from_slice(repo.slice(FromTagBuf::new(commit_id.clone(), false)))?;
+    for path in commit.files() {
+      for prev_project in prev.projects() {
+        let proj_id = prev_project.id();
+        if current.get_project(proj_id).is_some()
+          && prev_project.does_cover(path)?
+          && !last_commits.contains_key(proj_id)
+        {
+          last_commits.insert(proj_id.clone(), commit_id.clone());
+        }
+      }
     }
   }
 
-  let result = last_commits.build();
-  trace!("Found last commits: {:?}", result);
-  result
+  trace!("Found last commits: {:?}", last_commits);
+  Ok(last_commits)
 }
 
 fn pr_keyed_files(repo: &Repo, pr: &FullPr) -> Result<Vec<(String, String)>> {
@@ -351,7 +358,9 @@ struct PlanBuilder<'s> {
   on_pr_sizes: BTreeMap<ProjectId, LoggedPr>,
   on_ineffective: Option<LoggedPr>,
   on_commit: Option<CommitInfoBuf>,
-  prev: Slicer<'s>,
+  repo: &'s Repo,
+  /// The config at the commit being planned.
+  prev: Option<ConfigFile>,
   current: &'s ConfigFile,
   incrs: BTreeMap<ProjectId, (Size, Changelog)>,
   // proj ID, incr size, changelog
@@ -364,13 +373,13 @@ struct PlanBuilder<'s> {
 
 impl<'s> PlanBuilder<'s> {
   fn create(repo: &'s Repo, current: &'s ConfigFile, auth: &Option<Auth>) -> PlanBuilder<'s> {
-    let prev = Slicer::init(repo);
     let github_info = repo.github_info(auth).ok();
     PlanBuilder {
       on_pr_sizes: BTreeMap::new(),
       on_ineffective: None,
       on_commit: None,
-      prev,
+      repo,
+      prev: None,
       current,
       incrs: BTreeMap::new(),
       ineffective: Vec::new(),
@@ -422,7 +431,7 @@ impl<'s> PlanBuilder<'s> {
     let kind = commit.kind().to_string();
     let summary = commit.summary().to_string();
     let msg = commit.message().to_string();
-    self.prev.slice_to(FromTagBuf::new(id.clone(), false))?;
+    self.prev = Some(ConfigFile::from_slice(self.repo.slice(FromTagBuf::new(id.clone(), false)))?);
 
     let url = self
       .github_info
@@ -449,7 +458,8 @@ impl<'s> PlanBuilder<'s> {
     let commit = self.on_commit.as_ref().ok_or_else(|| bad!("Not on a commit"))?;
     let commit_id = commit.id();
 
-    for prev_project in self.prev.file()?.projects() {
+    let prev = self.prev.as_ref().ok_or_else(|| bad!("No config: not on a commit"))?;
+    for prev_project in prev.projects() {
       if let Some(logged_pr) = self.on_pr_sizes.get_mut(prev_project.id()) {
         trace!("      vs current project {}.", prev_project.id());
         if prev_project.does_cover(path)? {
@@ -538,68 +548,5 @@ impl<'s> PlanBuilder<'s> {
 
   pub fn build(self) -> Plan {
     Plan { incrs: self.incrs, ineffective: self.ineffective, chain_writes: self.chain_writes, info: self.info }
-  }
-}
-
-struct LastCommitBuilder<'s, C: StateRead> {
-  on_line_commit: Option<String>,
-  last_commits: BTreeMap<ProjectId, String>,
-  prev: Slicer<'s>,
-  current: &'s Config<C>
-}
-
-impl<'s, C: StateRead> LastCommitBuilder<'s, C> {
-  fn create(repo: &'s Repo, current: &'s Config<C>) -> LastCommitBuilder<'s, C> {
-    let prev = Slicer::init(repo);
-    LastCommitBuilder { on_line_commit: None, last_commits: BTreeMap::new(), prev, current }
-  }
-
-  pub fn start_line_commit(&mut self, commit: &CommitInfoBuf) -> Result<()> {
-    let id = commit.id().to_string();
-    self.on_line_commit = Some(id.clone());
-    self.prev.slice_to(FromTagBuf::new(id, false))?;
-    Ok(())
-  }
-
-  pub fn start_line_file(&mut self, path: &str) -> Result<()> {
-    let commit_id = self.on_line_commit.as_ref().ok_or_else(|| bad!("Not on a line commit"))?;
-
-    for prev_project in self.prev.file()?.projects() {
-      let proj_id = prev_project.id();
-      if self.current.get_project(proj_id).is_some()
-        && prev_project.does_cover(path)?
-        && !self.last_commits.contains_key(proj_id)
-      {
-        self.last_commits.insert(proj_id.clone(), commit_id.clone());
-      }
-    }
-    Ok(())
-  }
-
-  pub fn build(self) -> Result<BTreeMap<ProjectId, String>> { Ok(self.last_commits) }
-}
-
-#[allow(clippy::large_enum_variant)]
-enum Slicer<'r> {
-  Orig(&'r Repo),
-  Slice(FsConfig<PrevFiles<'r>>)
-}
-
-impl<'r> Slicer<'r> {
-  pub fn init(repo: &'r Repo) -> Slicer<'r> { Slicer::Orig(repo) }
-
-  pub fn file(&self) -> Result<&ConfigFile> {
-    match self {
-      Slicer::Slice(fsc) => Ok(fsc.file()),
-      _ => err!("Slicer not sliced")
-    }
-  }
-
-  pub fn slice_to(&mut self, id: FromTagBuf) -> Result<()> {
-    *self = Slicer::Slice(match self {
-      Slicer::Orig(repo) => FsConfig::from_slice(repo.slice(id))?,
-      Slicer::Slice(fsc) => fsc.slice_to(id)?
-    });
-    Ok(())
   }
 }
