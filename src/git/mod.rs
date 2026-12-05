@@ -252,8 +252,15 @@ fn check_clean(repo: &gix::Repository, untracked: bool) -> Result<()> {
   if let Some(state) = repo.state() {
     bail!("Repository is in the middle of an operation: {:?}.", state);
   }
-  let untracked_files = if untracked { UntrackedFiles::Files } else { UntrackedFiles::None };
-  let status = repo.status(gix::progress::Discard)?.untracked_files(untracked_files);
+  let status = repo.status(gix::progress::Discard)?;
+  let status = if untracked {
+    // Whatever the configuration says: with `status.showUntrackedFiles=no`, gix drops the directory walk, which
+    // `untracked_files()` alone wouldn't bring back.
+    let walk = repo.dirwalk_options()?.emit_untracked(gix::dir::walk::EmissionMode::Matching);
+    status.index_worktree_options_mut(|opts| opts.dirwalk_options = Some(walk))
+  } else {
+    status.untracked_files(UntrackedFiles::None)
+  };
   if let Some(item) = status.into_iter(None)?.next() {
     let item = item?;
     if matches!(item, Item::IndexWorktree(index_worktree::Item::DirectoryContents { .. })) {

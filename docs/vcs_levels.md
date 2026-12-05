@@ -80,11 +80,17 @@ depending on your workflow.
 `set` and `release` always do the check (they warn that they ignore
 `--no-current`), because only a current repo can be committed, and
 reconciled with remote changes. They also refuse untracked files, which
-they would commit (and remove, if the release fails): commit them,
-remove them, or have git ignore them. The commands that make no changes
-don't mind untracked files, which change nothing they read. At the
-level of "none", the VCS isn't
-consulted in any case, so the flag is effectively ignored.
+they would commit (and remove, if the release fails), whatever git's
+`status.showUntrackedFiles` says: commit them, remove them, or have git
+ignore them. `release --dry-run` and `release --changelog-only` commit
+nothing, so they don't refuse untracked files; `release --resume`
+doesn't either, and commits what was added during the pause.
+
+The commands that make no changes don't refuse untracked files, with or
+without `--no-current`: they read the working tree as it is, untracked
+files included (a `.versio.yaml`, a version file, a new major
+subdirectory). At the level of "none", the VCS isn't consulted in any
+case, so the flag is effectively ignored.
 
 ## Calculation
 
