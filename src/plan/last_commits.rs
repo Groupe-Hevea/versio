@@ -24,7 +24,7 @@ pub fn find_last_commits(current: &ConfigFile, repo: &Repo) -> Result<BTreeMap<P
     let commit_id = commit.id();
     let prev = past.at(&commit_id)?;
     for path in commit.files()? {
-      for prev_project in prev.iter() {
+      for prev_project in prev.candidates(&path) {
         let proj_id = prev_project.id();
         if current.get_project(proj_id).is_some()
           && !last_commits.contains_key(proj_id)

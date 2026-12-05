@@ -8,7 +8,7 @@ mod project;
 mod sizes;
 mod string_or;
 
-pub use coverage::Coverage;
+pub use coverage::Coverages;
 pub use hooks::HookSet;
 pub use id::{Ident, ProjectId};
 pub use project::{Depends, Project};
@@ -22,6 +22,7 @@ use schemars::JsonSchema;
 use serde::Deserialize;
 use sizes::{deser_sizes, insert_angular, schema_sizes};
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::fmt;
 use std::iter::once;
 use std::path::{Path, PathBuf};
 
@@ -44,7 +45,7 @@ fn rooted(root: Option<&str>, rel: &str) -> PathBuf {
   }
 }
 
-#[derive(Deserialize, JsonSchema, Debug)]
+#[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ConfigFile {
   #[serde(default)]
@@ -58,7 +59,24 @@ pub struct ConfigFile {
 
   #[serde(deserialize_with = "deser_sizes", default)]
   #[schemars(schema_with = "schema_sizes", default)]
-  sizes: HashMap<String, Size>
+  sizes: HashMap<String, Size>,
+
+  /// The index of each project in `projects`, by id.
+  #[serde(skip)]
+  #[schemars(skip)]
+  by_id: HashMap<ProjectId, usize>
+}
+
+/// As derived, without the index of the projects.
+impl fmt::Debug for ConfigFile {
+  fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+    f.debug_struct("ConfigFile")
+      .field("options", &self.options)
+      .field("projects", &self.projects)
+      .field("commit", &self.commit)
+      .field("sizes", &self.sizes)
+      .finish()
+  }
 }
 
 impl Default for ConfigFile {
@@ -67,7 +85,13 @@ impl Default for ConfigFile {
     insert_angular(&mut sizes);
     sizes.insert("*".into(), Size::Fail);
 
-    ConfigFile { options: Default::default(), projects: Default::default(), commit: Default::default(), sizes }
+    ConfigFile {
+      options: Default::default(),
+      projects: Default::default(),
+      commit: Default::default(),
+      sizes,
+      by_id: Default::default()
+    }
   }
 }
 
@@ -92,7 +116,7 @@ impl ConfigFile {
   pub(crate) fn read(data: &str) -> Result<ConfigFile> {
     let file: ConfigFile = serde_saphyr::from_str(data)?;
     file.validate()?;
-    Ok(file)
+    Ok(file.indexed())
   }
 
   /// Expands each project with subprojects into one project per major version directory in `files`.
@@ -102,7 +126,16 @@ impl ConfigFile {
       projects.extend(project.expand(files)?);
     }
 
-    Ok(ConfigFile { projects, ..self })
+    Ok(ConfigFile { projects, ..self }.indexed())
+  }
+
+  /// Indexes the projects by id: the first of each id, if several share it.
+  fn indexed(mut self) -> ConfigFile {
+    self.by_id.clear();
+    for (index, project) in self.projects.iter().enumerate() {
+      self.by_id.entry(project.id().clone()).or_insert(index);
+    }
+    self
   }
 
   /// Whether the expansion of the config depends on the directories of its files.
@@ -110,7 +143,9 @@ impl ConfigFile {
 
   pub fn prev_tag(&self) -> &str { self.options.prev_tag() }
   pub fn projects(&self) -> &[Project] { &self.projects }
-  pub fn get_project(&self, id: &ProjectId) -> Option<&Project> { self.projects.iter().find(|p| p.id() == id) }
+  pub fn get_project(&self, id: &ProjectId) -> Option<&Project> {
+    self.by_id.get(id).map(|&index| &self.projects[index])
+  }
 
   /// The project `id`, which must exist.
   pub fn project(&self, id: &ProjectId) -> Result<&Project> {

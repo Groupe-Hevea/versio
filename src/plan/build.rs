@@ -2,7 +2,7 @@
 
 use super::model::{Changelog, ChangelogEntry, CommitMeta, LoggedCommit, LoggedPr, Plan, PlanInfo};
 use super::past_coverage::PastCoverage;
-use crate::config::{ConfigFile, Coverage, Depends, ProjectId};
+use crate::config::{ConfigFile, Coverages, Depends, ProjectId};
 use crate::errors::Result;
 use crate::git::{Auth, CommitInfoBuf, FullPr, GithubInfo, Repo};
 use crate::github::Changes;
@@ -44,7 +44,7 @@ struct PlanBuilder<'s> {
   on_ineffective: Option<LoggedPr>,
   past: PastCoverage<'s>,
   /// What the projects covered at the commit being planned.
-  prev: Option<Rc<[Coverage]>>,
+  prev: Option<Rc<Coverages>>,
   current: &'s ConfigFile,
   /// The size of each project's change, and its changelog.
   incrs: BTreeMap<ProjectId, (Size, Changelog)>,
@@ -141,7 +141,7 @@ impl<'s> PlanBuilder<'s> {
   pub fn start_file(&mut self, path: &str) -> Result<()> {
     trace!("    planning file {}.", path);
     let prev = self.prev.as_ref().ok_or_else(|| bad!("No config: not on a commit"))?;
-    for prev_project in prev.iter() {
+    for prev_project in prev.candidates(path) {
       if let Some(logged_pr) = self.on_pr_sizes.get_mut(prev_project.id()) {
         trace!("      vs current project {}.", prev_project.id());
         // The commit being planned is the last one pushed.
@@ -186,7 +186,7 @@ impl<'s> PlanBuilder<'s> {
           if converted_size > Size::Empty {
             let (val, ch_log) = &mut self.incrs.entry(depd_id.clone()).or_insert((Size::Empty, Changelog::empty()));
             *val = max(*val, converted_size);
-            let project = self.current.projects().iter().find(|p| p.id() == &id).unwrap();
+            let project = self.current.get_project(&id).unwrap();
             ch_log.add_dep(id.clone(), project.name());
           }
 
