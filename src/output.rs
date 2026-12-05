@@ -261,7 +261,7 @@ async fn template_plan(
     let Decided { curt: curt_vers, decision, .. } = decided?;
     let new_vers = decision.released(&curt_vers)?.map(Version::into_string).unwrap_or(curt_vers);
 
-    let proj = mono.current().config().get_project(id).ok_or_else(|| bad!("No such project ID {}", id))?;
+    let proj = mono.get_project(id)?;
     let proj = ProjLine::from_version(proj, new_vers);
 
     let html = construct_changelog_html(changelog, proj, "".to_string(), template)?;

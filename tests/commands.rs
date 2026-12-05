@@ -201,3 +201,19 @@ fn option_conflicts() {
     .collect();
   insta::assert_snapshot!("option_conflicts", report);
 }
+
+/// An id that no project has gets the same answer from every command.
+#[test]
+fn unknown_project_id() {
+  let sb = monorepo();
+  for args in [
+    &["-l", "local", "get", "-i", "99"][..],
+    &["-l", "local", "get", "--prev", "-i", "99"],
+    &["-l", "local", "set", "-i", "99", "-v", "1.0.0"]
+  ] {
+    let out = sb.run(args);
+    assert!(!out.status.success(), "{:?}", args);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("Error: No such project 99.\n"), "{:?}: {}", args, stderr);
+  }
+}

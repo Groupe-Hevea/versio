@@ -71,7 +71,7 @@ pub fn get(
 fn get_using(snap: &Snapshot, wide: bool, versonly: bool, ident: &Ident) -> Result<()> {
   let cfg = snap.config();
   let id = cfg.resolve(ident)?;
-  let line = ProjLine::from(cfg.get_project(&id).ok_or_else(|| bad!("No such project."))?, snap)?;
+  let line = ProjLine::from(cfg.project(&id)?, snap)?;
 
   print!("{}", output::projects(&[line], wide, versonly));
   Ok(())

@@ -112,6 +112,11 @@ impl ConfigFile {
   pub fn projects(&self) -> &[Project] { &self.projects }
   pub fn get_project(&self, id: &ProjectId) -> Option<&Project> { self.projects.iter().find(|p| p.id() == id) }
 
+  /// The project `id`, which must exist.
+  pub fn project(&self, id: &ProjectId) -> Result<&Project> {
+    self.get_project(id).ok_or_else(|| bad!("No such project {}.", id))
+  }
+
   /// The size of a change of type `kind`: the one configured for it, or for `*`.
   pub fn size_of(&self, kind: &str) -> Result<Size> {
     let kind = kind.trim();

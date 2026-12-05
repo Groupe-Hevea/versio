@@ -77,9 +77,7 @@ impl Mono {
     )
   }
 
-  pub fn get_project(&self, id: &ProjectId) -> Result<&Project> {
-    self.current.config().get_project(id).ok_or_else(|| bad!("No such project {}", id))
-  }
+  pub fn get_project(&self, id: &ProjectId) -> Result<&Project> { self.current.config().project(id) }
 
   pub fn write_chains(&mut self, ids: &[(ProjectId, ProjectId)], vers: &BTreeMap<ProjectId, String>) -> Result<()> {
     for (id, dpid) in ids {
@@ -106,11 +104,8 @@ impl Mono {
   }
 
   fn decided(&self, prev: &Snapshot, id: &ProjectId, size: Size) -> Result<Decided> {
-    let curt = self
-      .current
-      .get_value(id)
-      .with_context(|| format!("Unable to find project {} value.", id))?
-      .ok_or_else(|| bad!("No such project {}.", id))?;
+    let curt =
+      self.current.version(self.get_project(id)?).with_context(|| format!("Unable to find project {} value.", id))?;
     let prev = prev.get_value(id).with_context(|| format!("Unable to find prev {} value.", id))?;
     let decision = decide(size, prev.as_deref(), &curt)?;
     Ok(Decided { prev, curt, decision })
@@ -148,7 +143,7 @@ impl Mono {
   pub async fn write_changelog(
     &mut self, id: &ProjectId, changelog: &Changelog, new_vers: &str
   ) -> Result<Option<PathBuf>> {
-    let proj = self.current.config().get_project(id).ok_or_else(|| bad!("No such project {}", id))?;
+    let proj = self.current.config().project(id)?;
     if changelog.is_empty() {
       return Ok(None);
     }
@@ -171,7 +166,7 @@ impl Mono {
   where
     F: FnOnce(&Project, &mut StateWrite) -> Result<T>
   {
-    let proj = self.current.config().get_project(id).ok_or_else(|| bad!("No such project {}", id))?;
+    let proj = self.current.config().project(id)?;
     f(proj, &mut self.next)
   }
 
