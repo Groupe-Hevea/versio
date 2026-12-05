@@ -15,6 +15,7 @@ mod mark;
 mod mono;
 mod output;
 mod plan;
+mod prefs;
 mod shell;
 mod state;
 mod template;

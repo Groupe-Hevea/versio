@@ -5,18 +5,15 @@ use crate::config::{Config, ConfigFile, Depends, FsConfig, Project, ProjectId};
 use crate::errors::Result;
 use crate::git::{Auth, CommitInfoBuf, FromTag, FromTagBuf, FullPr, GithubInfo, Repo};
 use crate::github::{Changes, changes, line_commits_head};
+use crate::prefs::{UserPrefs, read_env_prefs};
 use crate::state::{CommitArgs, CurrentState, OldTags, PrevFiles, PrevTagMessage, StateRead, StateWrite};
 use crate::template::write_changelog;
 use crate::vcs::VcsState;
 use crate::version::{Size, Version};
-use serde::Deserialize;
 use std::cmp::{Ordering, max};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use tracing::trace;
-
-const USER_PREFS_DIR: &str = ".versio";
-const USER_PREFS_FILE: &str = "prefs.toml";
 
 pub struct Mono {
   current: Config<CurrentState>,
@@ -194,46 +191,8 @@ impl Mono {
 
   pub async fn changes(&self) -> Result<Changes> {
     let base = FromTagBuf::new(self.current.prev_tag().to_string(), true);
-    changes(&self.user_prefs.auth, &self.repo, base, "HEAD".into()).await
+    changes(self.user_prefs.auth(), &self.repo, base, "HEAD".into()).await
   }
-}
-
-/// Read the user preferences file, with some values override with environment variables.
-fn read_env_prefs() -> Result<UserPrefs> {
-  read_user_prefs().map(|mut prefs| {
-    if let Ok(token) = std::env::var("GITHUB_TOKEN") {
-      if let Some(auth) = prefs.auth_mut() {
-        auth.set_github_token(Some(token))
-      } else {
-        prefs.auth = Some(Auth::new(Some(token)));
-      }
-    }
-    prefs
-  })
-}
-
-fn read_user_prefs() -> Result<UserPrefs> {
-  let homefile = dirs::home_dir().map(|h| h.join(USER_PREFS_DIR).join(USER_PREFS_FILE));
-  let homefile = match homefile {
-    Some(f) => f,
-    None => return Ok(Default::default())
-  };
-  if !homefile.exists() {
-    return Ok(Default::default());
-  }
-
-  let user_prefs: UserPrefs = toml::from_str(&std::fs::read_to_string(homefile)?)?;
-  Ok(user_prefs)
-}
-
-#[derive(Deserialize, Debug, Default)]
-struct UserPrefs {
-  auth: Option<Auth>
-}
-
-impl UserPrefs {
-  fn auth(&self) -> &Option<Auth> { &self.auth }
-  fn auth_mut(&mut self) -> &mut Option<Auth> { &mut self.auth }
 }
 
 /// Find the last covering commit ID, if any, for each current project.
