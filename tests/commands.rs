@@ -12,24 +12,6 @@ fn monorepo() -> Sandbox {
   sb
 }
 
-/// Sorts the indented lines under each heading: `diff` walks a hash map, so their order changes from one run to the next.
-fn sort_sections(out: &str) -> String {
-  let mut sections: Vec<(&str, Vec<&str>)> = Vec::new();
-  for line in out.lines() {
-    match sections.last_mut() {
-      Some((_, items)) if line.starts_with("  ") => items.push(line),
-      _ => sections.push((line, Vec::new()))
-    }
-  }
-  sections
-    .into_iter()
-    .map(|(heading, mut items)| {
-      items.sort_unstable();
-      std::iter::once(heading).chain(items).map(|l| format!("{}\n", l)).collect::<String>()
-    })
-    .collect()
-}
-
 #[test]
 fn read_only_commands() {
   let sb = Sandbox::local();
@@ -47,7 +29,7 @@ fn read_only_commands() {
   });
   insta::assert_snapshot!("info_label", sb.versio(&["-l", "local", "info", "-l", "js", "-N", "-V"]));
   insta::assert_snapshot!("changes", sb.versio(&["-l", "local", "changes"]));
-  insta::assert_snapshot!("diff_unchanged", sort_sections(&sb.versio(&["-l", "local", "diff"])));
+  insta::assert_snapshot!("diff_unchanged", sb.versio(&["-l", "local", "diff"]));
 }
 
 #[test]
@@ -66,7 +48,7 @@ fn diff_against_prev() {
       ("actions/beta/package.json", "{\n  \"name\": \"beta\",\n  \"version\": \"0.4.0\"\n}\n")
     ]
   );
-  insta::assert_snapshot!("diff", sort_sections(&sb.versio(&["-l", "local", "diff"])));
+  insta::assert_snapshot!("diff", sb.versio(&["-l", "local", "diff"]));
 }
 
 #[test]

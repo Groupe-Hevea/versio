@@ -1,7 +1,7 @@
 //! Some simple routines to compare the difference between sets of projects.
 
 use crate::config::ProjectId;
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet};
 
 pub fn analyze(olds: Vec<AnnotatedMark>, news: Vec<AnnotatedMark>) -> Analysis {
   let olds_ids: BTreeSet<ProjectId> = olds.iter().map(|m| m.id.clone()).collect();
@@ -10,8 +10,8 @@ pub fn analyze(olds: Vec<AnnotatedMark>, news: Vec<AnnotatedMark>) -> Analysis {
   let (older, old_matches): (Vec<_>, Vec<_>) = olds.into_iter().partition(|m| !news_ids.contains(&m.id));
   let (newer, new_matches): (Vec<_>, Vec<_>) = news.into_iter().partition(|m| !olds_ids.contains(&m.id));
 
-  let old_matches: HashMap<_, _> = old_matches.into_iter().map(|m| (m.id.clone(), m)).collect();
-  let mut new_matches: HashMap<_, _> = new_matches.into_iter().map(|m| (m.id.clone(), m)).collect();
+  let old_matches: BTreeMap<_, _> = old_matches.into_iter().map(|m| (m.id.clone(), m)).collect();
+  let mut new_matches: BTreeMap<_, _> = new_matches.into_iter().map(|m| (m.id.clone(), m)).collect();
 
   let changes = old_matches.into_iter().map(|(id, o)| Change::calc(o, new_matches.remove(&id).unwrap())).collect();
 

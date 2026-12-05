@@ -1,8 +1,8 @@
 ---
 source: tests/commands.rs
-expression: "sort_sections(&sb.versio(&[\"-l\", \"local\", \"diff\"]))"
+expression: "sb.versio(&[\"-l\", \"local\", \"diff\"])"
 ---
 Unchanged versions:
+  workflows : 1.0.0
   alpha : 0.1.0
   beta : 0.3.0
-  workflows : 1.0.0
