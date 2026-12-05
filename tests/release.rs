@@ -79,21 +79,51 @@ fn remote_release_picks_up_remote_commits() {
   sb.git(&["push", "-q", "origin", "main", "--tags"]);
 
   // Someone else pushes a feature; our clone is behind.
-  let other = sb.work.with_file_name("other");
-  std::process::Command::new("git")
-    .args(["clone", "-q", sb.remote.as_ref().unwrap().to_str().unwrap(), other.to_str().unwrap()])
-    .status()
-    .unwrap();
-  std::fs::write(other.join("actions/beta/index.js"), "console.log('remote feature');\n").unwrap();
-  for args in [
-    vec!["-c", "user.name=Other", "-c", "user.email=o@example.com", "commit", "-qam", "feat: beta remote feature"],
-    vec!["push", "-q", "origin", "main"]
-  ] {
-    assert!(std::process::Command::new("git").current_dir(&other).args(&args).status().unwrap().success());
-  }
+  sb.push_from_elsewhere("feat: beta remote feature", &[("actions/beta/index.js", "console.log('remote feature');\n")]);
 
   sb.versio(&["-l", "remote", "release"]);
   insta::assert_snapshot!("remote_pull_tags", sb.remote_tags());
+}
+
+/// Local commits not pushed yet: the release builds on them, up to the local HEAD, and publishes them with its own.
+#[test]
+fn remote_release_from_a_branch_ahead() {
+  let sb = Sandbox::with_remote();
+  seed(&sb);
+  sb.git(&["push", "-q", "origin", "main", "--tags"]);
+  // Not pushed: beta raised by hand, then a commit that touches no project.
+  sb.commit(
+    "feat: beta grows",
+    &[("actions/beta/package.json", "{\n  \"name\": \"beta\",\n  \"version\": \"0.4.0\"\n}\n")]
+  );
+  sb.commit("docs: unrelated readme", &[("README.md", "hello\n")]);
+
+  sb.versio(&["-l", "remote", "release"]);
+
+  assert!(sb.tags().contains("beta/v0.4.0 -> feat: beta grows\n"), "tagged on its latest commit: {}", sb.tags());
+  assert_eq!(sb.git(&["rev-parse", "HEAD"]), sb.remote_git(&["rev-parse", "main"]), "the local commits are pushed");
+  assert_eq!(sb.tags(), sb.remote_tags(), "tags pushed");
+}
+
+/// A branch that has diverged from the remote is refused before anything changes, here or there.
+#[test]
+fn remote_release_refuses_a_diverged_branch() {
+  let sb = Sandbox::with_remote();
+  seed(&sb);
+  feature_work(&sb);
+  sb.git(&["push", "-q", "origin", "main", "--tags"]);
+  sb.push_from_elsewhere("feat: beta remote feature", &[("actions/beta/index.js", "console.log('remote feature');\n")]);
+  sb.commit("fix: alpha local fix", &[("actions/alpha/action.sh", "echo alpha local\n")]);
+  let local = || (sb.git(&["rev-parse", "HEAD"]), sb.tags(), sb.git(&["status", "--porcelain"]));
+  let remote = || (sb.remote_git(&["rev-parse", "main"]), sb.remote_tags());
+  let (local_before, remote_before) = (local(), remote());
+
+  let out = sb.run(&["-l", "remote", "release"]);
+  assert!(!out.status.success(), "the release must fail");
+  let stderr = String::from_utf8_lossy(&out.stderr);
+  assert!(stderr.contains("Branch \"main\" has diverged from origin"), "{}", stderr);
+  assert_eq!(local(), local_before, "nothing changes here");
+  assert_eq!(remote(), remote_before, "nothing is published");
 }
 
 #[test]

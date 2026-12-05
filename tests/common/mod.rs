@@ -126,6 +126,21 @@ impl Sandbox {
 
   pub fn remote_git(&self, args: &[&str]) -> String { self.git_in(self.remote.as_ref().expect("no remote"), args) }
 
+  /// Commits `files` with `message` in another clone of origin, and pushes it: the remote moves on without this clone.
+  pub fn push_from_elsewhere(&self, message: &str, files: &[(&str, &str)]) {
+    let remote = self.remote.as_ref().expect("no remote");
+    let other = self.work.with_file_name("other");
+    if !other.exists() {
+      self.git_in(&self.home, &["clone", "-q", remote.to_str().unwrap(), other.to_str().unwrap()]);
+    }
+    self.git_in(&other, &["pull", "-q", "--ff-only"]);
+    for (path, content) in files {
+      fs::write(other.join(path), content).unwrap();
+    }
+    self.git_in(&other, &["commit", "-qam", message]);
+    self.git_in(&other, &["push", "-q", "origin", "main"]);
+  }
+
   pub fn write(&self, path: &str, content: &str) {
     let full = self.work.join(path);
     fs::create_dir_all(full.parent().unwrap()).unwrap();

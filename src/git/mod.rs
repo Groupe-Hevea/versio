@@ -49,6 +49,7 @@ pub struct Repo {
 
 #[derive(Default, Clone)]
 struct Pending {
+  /// Whether to push the branch: the release committed on it, or it was ahead of the remote.
   branch: bool,
   /// Where HEAD was before the release commit, if it made one.
   head: Option<ObjectId>,
@@ -79,7 +80,8 @@ impl Repo {
   // The methods of `Repo` do the best they can at the current VCS level. For example, `commits_to_head` returns
   // nothing at None, and the commits from the given spec to HEAD at Local. At Remote and Smart, it first fetches the
   // current branch, then returns the commits from the spec to its remote head; a command that writes also
-  // fast-forwards the branch and working tree to it.
+  // fast-forwards the branch and working tree to it, or works up to the local HEAD if the branch is ahead (see
+  // `catch_up`).
   //
   // Methods that take or return git OIDs fail at None: OIDs only make sense in a repository. Methods that only deal
   // with names, such as `commits_to_head` or `tags_matching`, work at any VCS level.
@@ -287,7 +289,8 @@ impl Repo {
   }
 
   /// The commit that `spec` points at. At the remote levels, branches are fetched first (into their remote-tracking
-  /// branches), and for a command that writes, the current branch is fast-forwarded to its remote counterpart.
+  /// branches), and for a command that writes, the current branch is brought up to its remote counterpart (see
+  /// `catch_up`).
   pub fn get_oid(&self, spec: &str) -> Result<ObjectId> {
     match &self.vcs {
       GitVcsLevel::None => bail!("Can't get OID at `none`."),
@@ -318,16 +321,43 @@ impl Repo {
         if !fetched_into(&outcome, &tracking) {
           bail!("The remote has no branch {}.", spec);
         }
-        let oid = peel_to_commit_id(repo, &tracking)?;
+        let mut oid = peel_to_commit_id(repo, &tracking)?;
 
         // Only a command that writes moves the current branch: one that reads reads the remote's.
         if self.writes && branch_name.as_deref() == Some(spec) {
-          info!("Fast-forwarding \"{}\" to {}.", spec, oid);
-          Git::new(root).merge_ff_only(&oid.to_string())?;
+          oid = self.catch_up(repo, root, spec, remote_name, oid)?;
         }
         self.fetches.borrow_mut().insert(spec.to_string(), oid);
         Ok(oid)
       }
+    }
+  }
+
+  /// For a command that writes: brings the current branch `branch` up to `remote`, its head on the remote, and returns
+  /// the commit to work from. Behind, the branch is fast-forwarded to `remote`. Ahead, it stays where it is, and is
+  /// pushed with the release: what the release reads and tags goes up to the local HEAD, so it publishes the commits
+  /// that the remote lacks. A branch that has diverged from the remote is refused.
+  fn catch_up(
+    &self, repo: &gix::Repository, root: &Path, branch: &str, remote_name: &str, remote: ObjectId
+  ) -> Result<ObjectId> {
+    let local = peel_to_commit_id(repo, "HEAD")?;
+    let base = repo.merge_base(local, remote)?.map(|base| base.detach());
+    if base == Some(local) {
+      if local != remote {
+        info!("Fast-forwarding \"{}\" to {}.", branch, remote);
+        Git::new(root).merge_ff_only(&remote.to_string())?;
+      }
+      Ok(remote)
+    } else if base == Some(remote) {
+      info!("\"{}\" is ahead of {}: working from its HEAD {}, and pushing it.", branch, remote_name, local);
+      self.pending.borrow_mut().branch = true;
+      Ok(local)
+    } else {
+      bail!(
+        "Branch \"{}\" has diverged from {}: bring it up to date with the remote (pull or rebase), then try again.",
+        branch,
+        remote_name
+      )
     }
   }
 
