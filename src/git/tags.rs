@@ -13,13 +13,12 @@ impl Repo {
     let Some((repo, _)) = self.repo_and_root() else { return Ok(Vec::new()) };
     self.fetch_tags()?;
 
-    let pattern = pattern.map(glob::Pattern::new).transpose()?;
     let mut cache = self.tags.borrow_mut();
     let all = match cache.as_ref() {
       Some(all) => all,
       None => cache.insert(self.list_tags(repo)?)
     };
-    Ok(all.iter().filter(|(name, _)| pattern.as_ref().is_none_or(|p| p.matches(name))).cloned().collect())
+    matching(all, pattern)
   }
 
   /// At the remote levels, fetches all tags, once. A command that writes fetches them over the local tags: it builds
@@ -91,6 +90,16 @@ impl Repo {
   }
 }
 
+/// The tags of `all`, sorted by name, that match `pattern`. Those it may match start with its literal start, so they
+/// are together: only they are matched.
+fn matching(all: &[(String, ObjectId)], pattern: Option<&str>) -> Result<Vec<(String, ObjectId)>> {
+  let compiled = pattern.map(glob::Pattern::new).transpose()?;
+  let literal = pattern.map_or("", |p| p.find(['*', '?', '[']).map_or(p, |wild| &p[.. wild]));
+  let first = all.partition_point(|(name, _)| name.as_str() < literal);
+  let candidates = all[first ..].iter().take_while(|(name, _)| name.starts_with(literal));
+  Ok(candidates.filter(|(name, _)| compiled.as_ref().is_none_or(|p| p.matches(name))).cloned().collect())
+}
+
 /// The full name of the local tag `tag`.
 pub(super) fn tag_refname(tag: &str) -> String { format!("refs/tags/{}", tag) }
 
@@ -112,4 +121,29 @@ fn list_refs(repo: &gix::Repository, prefix: &str) -> Result<Vec<(String, Object
   }
   tags.sort();
   Ok(tags)
+}
+
+#[cfg(test)]
+mod test {
+  use super::matching;
+  use gix::ObjectId;
+
+  /// Only the tags that start with the literal start of a pattern are matched: the same as matching them all.
+  #[test]
+  fn matching_only_reads_the_literal_start() {
+    let mut all: Vec<(String, ObjectId)> =
+      ["a-v1", "a-v2.0", "a-v10", "ab-v1", "b-v1", "a/b-v1", "a[x", "v1.2", "v2.0"]
+        .iter()
+        .map(|name| (name.to_string(), ObjectId::null(gix::hash::Kind::Sha1)))
+        .collect();
+    all.sort();
+    let names = |pattern| -> Vec<String> { matching(&all, pattern).unwrap().into_iter().map(|(n, _)| n).collect() };
+    for pattern in ["a-v*", "a-v1*", "*-v1", "a?v1", "a*", "a/*", "v*", "v2.*", "[ab]-v1", "a-v1", "c*", ""] {
+      let all_matched: Vec<String> =
+        all.iter().map(|(n, _)| n.clone()).filter(|n| glob::Pattern::new(pattern).unwrap().matches(n)).collect();
+      assert_eq!(names(Some(pattern)), all_matched, "{}", pattern);
+    }
+    assert_eq!(names(None).len(), all.len());
+    assert_eq!(names(Some("a-v*")), ["a-v1", "a-v10", "a-v2.0"]);
+  }
 }
