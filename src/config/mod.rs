@@ -111,7 +111,12 @@ impl ConfigFile {
   pub fn prev_tag(&self) -> &str { self.options.prev_tag() }
   pub fn projects(&self) -> &[Project] { &self.projects }
   pub fn get_project(&self, id: &ProjectId) -> Option<&Project> { self.projects.iter().find(|p| p.id() == id) }
-  pub fn sizes(&self) -> &HashMap<String, Size> { &self.sizes }
+
+  /// The size of a change of type `kind`: the one configured for it, or for `*`.
+  pub fn size_of(&self, kind: &str) -> Result<Size> {
+    let kind = kind.trim();
+    self.sizes.get(kind).or_else(|| self.sizes.get("*")).copied().ok_or_else(|| bad!("Unknown kind \"{}\".", kind))
+  }
   pub fn branch(&self) -> &Option<String> { self.options.branch() }
 
   /// The id of the project that `ident` names. An id is taken as given, even if no project has it.

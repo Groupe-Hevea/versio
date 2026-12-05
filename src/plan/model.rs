@@ -4,6 +4,7 @@ use crate::config::ProjectId;
 use crate::git::{CommitInfoBuf, FullPr};
 use crate::version::Size;
 use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
 
 /// Additional information about a plan that doesn't contribute to its execution, but may still interest the user.
 #[derive(Default)]
@@ -92,27 +93,38 @@ impl LoggedPr {
   pub fn url(&self) -> &Option<String> { &self.url }
 }
 
-pub struct LoggedCommit {
-  pub(super) oid: String,
+/// What describes a commit, the same in the changelog of every project: shared rather than copied for each one.
+pub struct CommitMeta {
+  oid: String,
   summary: String,
   message: String,
-  pub(super) size: Size,
-  pub(super) applies: bool,
-  pub(super) duplicate: bool,
   url: Option<String>
 }
 
+impl CommitMeta {
+  pub fn new(oid: String, summary: String, message: String, url: Option<String>) -> CommitMeta {
+    CommitMeta { oid, summary, message, url }
+  }
+}
+
+pub struct LoggedCommit {
+  meta: Rc<CommitMeta>,
+  pub(super) size: Size,
+  pub(super) applies: bool,
+  pub(super) duplicate: bool
+}
+
 impl LoggedCommit {
-  pub fn new(oid: String, summary: String, message: String, size: Size, url: Option<String>) -> LoggedCommit {
-    LoggedCommit { oid, summary, message, size, applies: false, duplicate: false, url }
+  pub fn new(meta: Rc<CommitMeta>, size: Size) -> LoggedCommit {
+    LoggedCommit { meta, size, applies: false, duplicate: false }
   }
 
   pub fn applies(&self) -> bool { self.applies }
   pub fn duplicate(&self) -> bool { self.duplicate }
   pub fn included(&self) -> bool { self.applies && !self.duplicate }
-  pub fn oid(&self) -> &str { &self.oid }
-  pub fn summary(&self) -> &str { &self.summary }
-  pub fn message(&self) -> &str { &self.message }
+  pub fn oid(&self) -> &str { &self.meta.oid }
+  pub fn summary(&self) -> &str { &self.meta.summary }
+  pub fn message(&self) -> &str { &self.meta.message }
   pub fn size(&self) -> Size { self.size }
-  pub fn url(&self) -> &Option<String> { &self.url }
+  pub fn url(&self) -> &Option<String> { &self.meta.url }
 }

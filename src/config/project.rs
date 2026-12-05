@@ -10,7 +10,7 @@ use crate::errors::{Context as _, Result};
 use crate::release::staging::StateWrite;
 use crate::snapshot::Files;
 use crate::snapshot::tags::OldTags;
-use crate::version::{RelativeSize, Size, Version};
+use crate::version::{RelativeSize, Version};
 use glob::glob_with;
 use path_slash::PathBufExt as _;
 use regex::{Regex, escape};
@@ -18,7 +18,7 @@ use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
 use serde::Deserialize;
 use serde::de::Deserializer;
 use std::borrow::Cow;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 use std::iter::once;
 
 #[derive(Deserialize, JsonSchema, Debug)]
@@ -81,15 +81,6 @@ impl Project {
   pub fn tag_prefix(&self) -> &Option<String> { &self.tag_prefix }
   pub fn tag_prefix_separator(&self) -> &str { self.tag_prefix_separator.as_deref().unwrap_or("-") }
   pub fn tag_majors(&self) -> Option<&[u32]> { self.version.tag_majors() }
-
-  pub fn size(&self, parent_sizes: &HashMap<String, Size>, kind: &str) -> Result<Size> {
-    let kind = kind.trim();
-    parent_sizes
-      .get(kind)
-      .copied()
-      .map(Ok)
-      .unwrap_or_else(|| parent_sizes.get("*").copied().map(Ok).unwrap_or_else(|| err!("Unknown kind \"{}\".", kind)))
-  }
 
   /// The files the project covers, from its patterns under its root.
   pub fn coverage(&self) -> Coverage {

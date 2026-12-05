@@ -1,6 +1,6 @@
 //! Building the plan from the pull requests and commits since the previous release.
 
-use super::model::{Changelog, ChangelogEntry, LoggedCommit, LoggedPr, Plan, PlanInfo};
+use super::model::{Changelog, ChangelogEntry, CommitMeta, LoggedCommit, LoggedPr, Plan, PlanInfo};
 use super::past_coverage::PastCoverage;
 use crate::config::{ConfigFile, Coverage, Depends, ProjectId};
 use crate::errors::Result;
@@ -20,7 +20,7 @@ pub fn build_plan(repo: &Repo, current: &ConfigFile, auth: &Option<Auth>, change
   for pr in changes.groups().values() {
     plan.start_pr(pr)?;
     for commit in pr.included_commits() {
-      plan.start_commit(commit.clone())?;
+      plan.start_commit(commit)?;
       for file in commit.files() {
         plan.start_file(file)?;
       }
@@ -42,7 +42,6 @@ pub fn build_plan(repo: &Repo, current: &ConfigFile, auth: &Option<Auth>, change
 struct PlanBuilder<'s> {
   on_pr_sizes: BTreeMap<ProjectId, LoggedPr>,
   on_ineffective: Option<LoggedPr>,
-  on_commit: Option<CommitInfoBuf>,
   past: PastCoverage<'s>,
   /// What the projects covered at the commit being planned.
   prev: Option<Rc<[Coverage]>>,
@@ -62,7 +61,6 @@ impl<'s> PlanBuilder<'s> {
     PlanBuilder {
       on_pr_sizes: BTreeMap::new(),
       on_ineffective: None,
-      on_commit: None,
       past: PastCoverage::new(repo),
       prev: None,
       current,
@@ -111,12 +109,9 @@ impl<'s> PlanBuilder<'s> {
     Ok(())
   }
 
-  pub fn start_commit(&mut self, commit: CommitInfoBuf) -> Result<()> {
-    let id = commit.id().to_string();
-    let kind = commit.kind().to_string();
-    let summary = commit.summary().to_string();
-    let msg = commit.message().to_string();
-    self.prev = Some(self.past.at(&id)?);
+  pub fn start_commit(&mut self, commit: &CommitInfoBuf) -> Result<()> {
+    let id = commit.id();
+    self.prev = Some(self.past.at(id)?);
 
     let url = self
       .github_info
@@ -124,32 +119,34 @@ impl<'s> PlanBuilder<'s> {
       .map(|gh| format!("https://github.com/{}/{}/commit/{}", gh.owner_name(), gh.repo_name(), id));
     trace!("  planning commit {} at {}.", id, url.as_deref().unwrap_or("<no url>"));
 
-    for (proj_id, logged_pr) in &mut self.on_pr_sizes {
-      if let Some(cur_project) = self.current.get_project(proj_id) {
-        let size = cur_project.size(self.current.sizes(), &kind)?;
-        if size.is_failure() {
-          self.info.add_failed_commit(commit.clone());
-        }
-        logged_pr.commits.push(LoggedCommit::new(id.clone(), summary.clone(), msg.clone(), size, url.clone()));
-      }
+    // Every project of the PR is a current project, and the size of a commit doesn't depend on the project.
+    if self.on_pr_sizes.is_empty() {
+      return Ok(());
     }
-
-    self.on_commit = Some(commit);
+    let size = self.current.size_of(commit.kind())?;
+    if size.is_failure() {
+      self.info.add_failed_commit(commit.clone());
+    }
+    let meta =
+      Rc::new(CommitMeta::new(id.to_string(), commit.summary().to_string(), commit.message().to_string(), url));
+    for logged_pr in self.on_pr_sizes.values_mut() {
+      logged_pr.commits.push(LoggedCommit::new(meta.clone(), size));
+    }
     Ok(())
   }
 
   pub fn start_file(&mut self, path: &str) -> Result<()> {
     trace!("    planning file {}.", path);
-    let commit = self.on_commit.as_ref().ok_or_else(|| bad!("Not on a commit"))?;
-    let commit_id = commit.id();
-
     let prev = self.prev.as_ref().ok_or_else(|| bad!("No config: not on a commit"))?;
     for prev_project in prev.iter() {
       if let Some(logged_pr) = self.on_pr_sizes.get_mut(prev_project.id()) {
         trace!("      vs current project {}.", prev_project.id());
-        if prev_project.covers(path)? {
-          let LoggedCommit { applies, .. } = logged_pr.commits.iter_mut().find(|c| c.oid == commit_id).unwrap();
-          *applies = true;
+        // The commit being planned is the last one pushed.
+        let commit = logged_pr.commits.last_mut().ok_or_else(|| bad!("Not on a commit"))?;
+        if commit.applies {
+          trace!("        already covered.");
+        } else if prev_project.covers(path)? {
+          commit.applies = true;
           trace!("        covered.");
         } else {
           trace!("        not covered.");
@@ -218,11 +215,10 @@ impl<'s> PlanBuilder<'s> {
       let mut seen_commits = HashSet::new();
       for entry in &mut changelog.entries {
         if let ChangelogEntry::Pr(pr, size) = entry {
-          for LoggedCommit { oid, duplicate, .. } in &mut pr.commits {
-            if seen_commits.contains(oid) {
-              *duplicate = true;
+          for commit in &mut pr.commits {
+            if !seen_commits.insert(commit.oid().to_string()) {
+              commit.duplicate = true;
             }
-            seen_commits.insert(oid.clone());
           }
           *size = pr.commits().iter().filter(|c| c.included()).map(|c| c.size).max().unwrap_or(Size::Empty);
         }
