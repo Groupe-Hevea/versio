@@ -177,8 +177,15 @@ impl Repo {
 fn open_repo(path: &Path) -> Result<gix::Repository> {
   // Canonical, so the working directory we report is absolute, like the paths versio derives from it.
   let path = path.canonicalize().with_context(|| format!("Can't find {}", path.display()))?;
-  Ok(gix::discover(path)?)
+  let mut repo = gix::discover(path)?;
+  // Walking and diffing the history reads the same trees again and again: keep the objects read in memory, unless the
+  // git configuration sizes that cache itself (core.deltaBaseCacheLimit and gitoxide.objects.cacheLimit).
+  repo.object_cache_size_if_unset(OBJECT_CACHE_BYTES);
+  Ok(repo)
 }
+
+/// The memory for the objects read from the repository.
+const OBJECT_CACHE_BYTES: usize = 64 * 1024 * 1024;
 
 fn workdir_of(repo: &gix::Repository) -> Result<PathBuf> {
   Ok(repo.workdir().ok_or_else(|| bad!("Repo has no working dir"))?.to_path_buf())
