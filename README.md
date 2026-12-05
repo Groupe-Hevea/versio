@@ -26,7 +26,11 @@ maintained. Compared with upstream 0.8.5, it:
   else moved it;
 - ships static Linux binaries (x86_64 and arm64) that run on any
   distribution, with no OpenSSL, libgit2 or GnuPG dependency;
-- produces deterministic output (projects and hooks in id order).
+- produces deterministic output (projects and hooks in id order);
+- refuses changelog templates fetched over plain http, and undoes a
+  failed release locally so that it can simply run again;
+- publishes attested release binaries, and has a
+  [security policy](./SECURITY.md).
 
 ## Getting Started
 

@@ -166,6 +166,26 @@ check required to merge into `main`.
 `main` only takes pull requests (squash or rebase, linear history), and
 only the release workflow creates, moves or deletes tags.
 
+### Security of the build
+
+- Workflows start with no permissions; each job asks for the ones it
+  needs, with a comment saying why. Actions are pinned by commit SHA
+  (Renovate keeps them up to date), checkouts don't keep their
+  credentials, and `task lint:workflows` (actionlint, ghalint, zizmor
+  `--pedantic`) checks all of this.
+- The tools come from [aqua](https://aquaproj.github.io/), which checks
+  every download against `aqua-checksums.json` and refuses one with no
+  checksum. After changing a tool's version in `aqua.yaml` (a Renovate
+  pull request included), run `aqua update-checksum` and commit the
+  result, or CI fails.
+- `cargo deny` checks advisories, licenses and sources of the
+  dependencies; the code itself forbids `unsafe`.
+- The `scorecard` workflow runs the [OpenSSF
+  Scorecard](https://scorecard.dev/) on `main` and every week, and
+  reports its findings in code scanning.
+- Vulnerabilities are reported privately: see
+  [SECURITY.md](../SECURITY.md).
+
 ## Releasing
 
 The `release` workflow (run manually from GitHub Actions, on `main`
@@ -175,7 +195,7 @@ identity allowed to push to `main` and to write tags; the key lives in
 the `release` environment, which only serves `main`. The workflow then
 builds the binaries without any cache, attests their provenance and
 publishes them, with their `SHA256SUMS`, on an immutable GitHub
-release.
+release. [SECURITY.md](../SECURITY.md) explains how to verify them.
 
 If a build fails after the version was pushed, re-run the failed jobs:
 they build from the release tag.
