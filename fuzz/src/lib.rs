@@ -5,10 +5,10 @@ use versio::fuzzing::{Format, Found, find, find_version, rewrite};
 /// What a release writes in place of the value it found.
 const NEW_VALUE: &str = "10.20.30";
 
-/// The input is a path, a newline, then the content of a file. When the scanner of `format` finds a value at the
-/// path, a release replaces exactly the bytes of the value, and when it is a version, the file it writes has the new
-/// value at the same place. A release may refuse to, if the value isn't written as it reads (escaped, or folded from
-/// several lines), but not when its bytes are the value and replacing them gives that file.
+/// The input is a path, a newline, then the content of a file. When the scanner of `format` finds a version at the
+/// path, a release replaces exactly the bytes of the version, and the file it writes has the new value at the same
+/// place. A release refuses a value that isn't a version, and may refuse a version that isn't written as it reads
+/// (escaped, or folded from several lines), but not when its bytes are the version and replacing them gives that file.
 pub fn check_scanner(format: Format, input: &[u8]) {
   let Ok(input) = std::str::from_utf8(input) else { return };
   let Some((path, data)) = input.split_once('\n') else { return };
@@ -32,11 +32,15 @@ pub fn check_scanner(format: Format, input: &[u8]) {
   });
   match rewrite(format, path, data, NEW_VALUE) {
     Ok(rewritten) => {
+      assert!(version.is_ok(), "a value that isn't a version is replaced");
       let (replaced, read_back) = replaced.expect("the value's bytes are replaced");
       assert_eq!(rewritten, replaced);
-      // A value that isn't a version may end with a line break that the format adds back (a YAML block).
-      assert!(read_back || version.is_err(), "the new version isn't read back");
+      assert!(read_back, "the new version isn't read back");
     }
-    Err(e) => assert!(!(written_as_read && replaced.is_some_and(|(_, read_back)| read_back)), "refused: {:#}", e)
+    Err(e) => assert!(
+      version.is_err() || !(written_as_read && replaced.is_some_and(|(_, read_back)| read_back)),
+      "refused: {:#}",
+      e
+    )
   }
 }

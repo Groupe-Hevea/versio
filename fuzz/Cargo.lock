@@ -3814,6 +3814,7 @@ dependencies = [
  "ignore",
  "jiff",
  "liquid",
+ "liquid-core",
  "octocrab",
  "path-slash",
  "regex",

@@ -40,9 +40,9 @@ pub struct Found {
   pub start: usize
 }
 
-/// The value at `path` in `data`, as a release finds the value it replaces: it needn't be a version.
+/// The value at `path` in `data`, as the scanners find it: it needn't be a version.
 pub fn find(format: Format, path: &str, data: &str) -> Result<Found> {
-  let marked = picker(format, path).scan(NamedData::new(PathBuf::new(), data.to_string()))?;
+  let marked = picker(format, path).scanner().scan(NamedData::new(PathBuf::new(), data.to_string()))?;
   Ok(Found { value: marked.value().to_string(), start: marked.start() })
 }
 
@@ -52,7 +52,7 @@ pub fn find_version(format: Format, path: &str, data: &str) -> Result<Found> {
   Ok(Found { start: mark.start(), value: mark.into_value() })
 }
 
-/// `data` with the value at `path` replaced by `new_value`, as a release writes it.
+/// `data` with the version at `path` replaced by `new_value`, as a release writes it: only a version is replaced.
 pub fn rewrite(format: Format, path: &str, data: &str, new_value: &str) -> Result<String> {
   let mut marked = picker(format, path).scan(NamedData::new(PathBuf::new(), data.to_string()))?;
   marked.set_value(new_value)?;

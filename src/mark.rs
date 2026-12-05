@@ -31,7 +31,8 @@ impl Picker {
     }
   }
 
-  fn scanner(&self) -> &dyn Scanner {
+  /// The scanner of the picker, which finds any value, version or not.
+  pub(crate) fn scanner(&self) -> &dyn Scanner {
     match self {
       Picker::Json(p) => p,
       Picker::Yaml(p) => p,
@@ -42,8 +43,14 @@ impl Picker {
     }
   }
 
-  pub fn scan(&self, data: NamedData) -> Result<MarkedData> { self.scanner().scan(data) }
+  /// The version in `data`, for a release to replace: a value that isn't a version is refused, as `find` refuses it.
+  pub fn scan(&self, data: NamedData) -> Result<MarkedData> {
+    let marked = self.scanner().scan(data)?;
+    marked.mark.validate_version()?;
+    Ok(marked)
+  }
 
+  /// The version in `data`.
   pub fn find(&self, data: &str) -> Result<Mark> { self.scanner().find_version(data) }
 }
 
@@ -235,7 +242,8 @@ mod test {
       (Picker::Toml(TomlScanner::new("version")), r#"version = "1.2.3\\""#)
     ];
     for (picker, data) in cases {
-      let mut marked = picker.scan(NamedData::new(PathBuf::from("v"), data.to_string())).unwrap();
+      // Some of these values aren't versions either: replacing them is refused whatever their bytes.
+      let mut marked = picker.scanner().scan(NamedData::new(PathBuf::from("v"), data.to_string())).unwrap();
       let err = marked.set_value("1.2.4").unwrap_err();
       assert!(err.to_string().contains("isn't written as is"), "{:?}: {}", data, err);
       assert_eq!(marked.data, data);
@@ -256,6 +264,21 @@ mod test {
       let mut marked = picker.scan(NamedData::new(PathBuf::from("v"), data.to_string())).unwrap();
       marked.set_value("1.2.4").unwrap();
       assert_eq!(marked.data, written);
+    }
+  }
+
+  /// A release replaces the version it reads: a value that isn't one is refused, as reading it is.
+  #[test]
+  fn only_versions_are_replaced() {
+    let cases = [
+      (Picker::Json(JsonScanner::new("version")), r#"{"version": "abc"}"#),
+      (Picker::Toml(TomlScanner::new("version")), "version = \"1.2\"\n"),
+      (Picker::Yaml(YamlScanner::new("version")), "version: 1.2.3.4\n")
+    ];
+    for (picker, data) in cases {
+      assert!(picker.find(data).is_err(), "{:?} is read", data);
+      let err = picker.scan(NamedData::new(PathBuf::from("v"), data.to_string())).err();
+      assert!(err.is_some_and(|e| e.to_string().contains("is not a version")), "{:?} would be replaced", data);
     }
   }
 
