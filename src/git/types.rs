@@ -7,6 +7,7 @@ use regex::Regex;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::cmp::Ordering;
+use std::collections::HashSet;
 use std::fmt;
 use std::rc::Rc;
 use std::sync::LazyLock;
@@ -142,7 +143,11 @@ pub struct FullPr {
   base_commit: Option<ObjectId>,
   base_time: Timestamp,
   commits: Vec<CommitInfoBuf>,
+  /// The ids of `commits`, to tell at once whether the pull request has a commit.
+  commit_ids: HashSet<String>,
+  /// The commits left out of the pull request, in the order they were found, and as a set.
   excludes: Vec<String>,
+  exclude_ids: HashSet<String>,
   discovery_order: usize
 }
 
@@ -152,8 +157,21 @@ impl FullPr {
     number: u32, title: String, head_ref: String, head_oid: Option<ObjectId>, base: FromTagBuf,
     base_commit: Option<ObjectId>, base_time: Timestamp, commits: Vec<CommitInfoBuf>, discovery_order: usize
   ) -> FullPr {
-    let excludes = Vec::new();
-    FullPr { number, title, head_ref, head_oid, base, base_commit, base_time, commits, excludes, discovery_order }
+    let commit_ids = commits.iter().map(|c| c.id().to_string()).collect();
+    FullPr {
+      number,
+      title,
+      head_ref,
+      head_oid,
+      base,
+      base_commit,
+      base_time,
+      commits,
+      commit_ids,
+      excludes: Vec::new(),
+      exclude_ids: HashSet::new(),
+      discovery_order
+    }
   }
 
   pub fn number(&self) -> u32 { self.number }
@@ -164,7 +182,7 @@ impl FullPr {
   pub fn commits(&self) -> &[CommitInfoBuf] { &self.commits }
   pub fn excludes(&self) -> &[String] { &self.excludes }
   pub fn best_guess(&self) -> bool { self.head_oid.is_none() }
-  pub fn has_exclude(&self, oid: &str) -> bool { self.excludes.iter().any(|c| c == oid) }
+  pub fn has_exclude(&self, oid: &str) -> bool { self.exclude_ids.contains(oid) }
   pub fn discovery_order(&self) -> usize { self.discovery_order }
 
   pub fn included_commits(&self) -> impl Iterator<Item = &CommitInfoBuf> + '_ {
@@ -176,18 +194,18 @@ impl FullPr {
   }
 
   pub fn add_commit(&mut self, data: CommitInfoBuf) {
-    if !self.contains(data.id()) {
+    if self.commit_ids.insert(data.id().to_string()) {
       self.commits.push(data)
     }
   }
 
   pub fn add_exclude(&mut self, commit_oid: &str) {
-    if !self.has_exclude(commit_oid) {
+    if self.exclude_ids.insert(commit_oid.to_string()) {
       self.excludes.push(commit_oid.to_string());
     }
   }
 
-  pub fn contains(&self, commit_oid: &str) -> bool { self.commits.iter().any(|c| c.id() == commit_oid) }
+  pub fn contains(&self, commit_oid: &str) -> bool { self.commit_ids.contains(commit_oid) }
 }
 
 #[derive(Clone)]

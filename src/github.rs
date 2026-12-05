@@ -8,7 +8,8 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use tokio::task::JoinSet;
 use tracing::warn;
 
-/// The most GraphQL requests in flight at once.
+/// The most GraphQL requests in flight at once. GitHub's secondary rate limits allow 2000 points a minute on the
+/// GraphQL API, and a query like ours costs one: 6 requests in flight that take 200 ms each already make 1800 a minute.
 const MAX_IN_FLIGHT: usize = 6;
 
 /// Find all changes in a repo more cleverly than `git rev-parse begin..end` using the GitHub v4 GraphQL API.
