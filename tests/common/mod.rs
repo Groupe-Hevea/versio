@@ -7,7 +7,7 @@ pub mod monorepo;
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::{Command, Output, Stdio};
 use tempfile::TempDir;
 
 /// A fixed date keeps the commits created by the fixtures reproducible.
@@ -166,6 +166,16 @@ impl Sandbox {
   pub fn run_in(&self, dir: &str, args: &[&str], env: &[(&str, &str)]) -> Output {
     let mut cmd = self.base_cmd(env!("CARGO_BIN_EXE_versio"), &self.work.join(dir));
     cmd.env("RUST_LOG", "off").envs(env.iter().copied()).args(args).output().expect("versio")
+  }
+
+  /// Runs versio with its standard output closed before it writes, as `versio plan | head` leaves it once `head` has
+  /// its lines.
+  pub fn run_closed_stdout(&self, args: &[&str]) -> Output {
+    let mut cmd = self.base_cmd(env!("CARGO_BIN_EXE_versio"), &self.work);
+    cmd.env("RUST_LOG", "off").args(args).stdout(Stdio::piped()).stderr(Stdio::piped());
+    let mut child = cmd.spawn().expect("versio");
+    drop(child.stdout.take());
+    child.wait_with_output().expect("versio")
   }
 
   /// Runs versio, asserts success and returns its stdout.

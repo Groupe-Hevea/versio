@@ -74,14 +74,17 @@ impl<'a> Git<'a> {
     let mut child = cmd.spawn().map_err(unable_to_run)?;
     let mut stdin = child.stdin.take().expect("piped stdin");
     // Written apart from reading the output, so that neither waits on the other with a full pipe.
-    let out = std::thread::scope(|scope| {
+    let (written, out) = std::thread::scope(|scope| {
       let writer = scope.spawn(move || stdin.write_all(input));
       let out = child.wait_with_output();
-      writer.join().expect("the writer doesn't panic").and(out)
-    })?;
+      (writer.join().expect("the writer doesn't panic"), out)
+    });
+    // A git that fails may stop reading its input: its own error says more than the broken pipe.
+    let out = out?;
     if !out.status.success() {
       bail!("git failed ({}): {}", out.status, String::from_utf8_lossy(&out.stderr).trim());
     }
+    written?;
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
   }
 

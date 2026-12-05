@@ -52,8 +52,7 @@ impl EarlyInfo {
 pub fn check(pref_vcs: Option<VcsRange>, ignore_current: bool) -> Result<()> {
   let mono = with_opts(pref_vcs, PREFER_LOCAL, ignore_current)?;
   mono.check()?;
-  println!("Check complete.");
-  Ok(())
+  output::emit("Check complete.\n")
 }
 
 pub fn get(
@@ -73,8 +72,7 @@ fn get_using(snap: &Snapshot, wide: bool, versonly: bool, ident: &Ident) -> Resu
   let id = cfg.resolve(ident)?;
   let line = ProjLine::from(cfg.project(&id)?, snap)?;
 
-  print!("{}", output::projects(&[line], wide, versonly));
-  Ok(())
+  output::emit(&output::projects(&[line], wide, versonly))
 }
 
 pub fn show(pref_vcs: Option<VcsRange>, wide: bool, prev: bool, ignore_current: bool) -> Result<()> {
@@ -85,8 +83,7 @@ pub fn show(pref_vcs: Option<VcsRange>, wide: bool, prev: bool, ignore_current: 
 
 fn show_using(snap: &Snapshot, wide: bool) -> Result<()> {
   let lines = snap.config().projects().iter().map(|p| ProjLine::from(p, snap)).collect::<Result<Vec<_>>>()?;
-  print!("{}", output::projects(&lines, wide, false));
-  Ok(())
+  output::emit(&output::projects(&lines, wide, false))
 }
 
 pub fn set(pref_vcs: Option<VcsRange>, ident: &Ident, value: &str) -> Result<()> {
@@ -100,20 +97,17 @@ pub fn set(pref_vcs: Option<VcsRange>, ident: &Ident, value: &str) -> Result<()>
 
 pub fn diff(pref_vcs: Option<VcsRange>, ignore_current: bool) -> Result<()> {
   let mono = with_opts(pref_vcs, PREFER_LOCAL_NEED_LOCAL, ignore_current)?;
-  print!("{}", output::diff(&mono.diff()?));
-  Ok(())
+  output::emit(&output::diff(&mono.diff()?))
 }
 
 pub async fn files(pref_vcs: Option<VcsRange>, ignore_current: bool) -> Result<()> {
   let mono = with_opts(pref_vcs, PREFER_SMART_NEED_LOCAL, ignore_current)?;
-  print!("{}", output::files(&mono.keyed_files().await?));
-  Ok(())
+  output::emit(&output::files(&mono.keyed_files().await?))
 }
 
 pub async fn changes(pref_vcs: Option<VcsRange>, ignore_current: bool) -> Result<()> {
   let mono = with_opts(pref_vcs, PREFER_SMART_NEED_LOCAL, ignore_current)?;
-  print!("{}", output::changes(&mono.changes().await?));
-  Ok(())
+  output::emit(&output::changes(&mono.changes().await?))
 }
 
 pub async fn plan(
@@ -123,15 +117,13 @@ pub async fn plan(
   let plan = mono.build_plan().await?;
   let id = id.map(|i| ProjectId::from_id(*i));
 
-  print!("{}", output::plan(&plan, &mono, id.as_ref(), template, early_info.orig_dir()).await?);
-  Ok(())
+  output::emit(&output::plan(&plan, &mono, id.as_ref(), template, early_info.orig_dir()).await?)
 }
 
 pub async fn template(early_info: &EarlyInfo, template: &str) -> Result<()> {
   let orig_dir = early_info.orig_dir();
   let template = read_template(template, Some(orig_dir), false).await?;
-  println!("{}", template);
-  Ok(())
+  output::emit(&format!("{}\n", template))
 }
 
 pub fn info(
@@ -156,14 +148,12 @@ pub fn info(
     .map(|p| ProjLine::from(p, snap))
     .collect::<Result<Vec<_>>>()?;
 
-  print!("{}", output::info(&lines, &show)?);
-  Ok(())
+  output::emit(&output::info(&lines, &show)?)
 }
 
 pub fn schema() -> Result<()> {
   let schema = schema_for!(ConfigFile);
-  println!("{}", serde_json::to_string_pretty(&schema)?);
-  Ok(())
+  output::emit(&format!("{}\n", serde_json::to_string_pretty(&schema)?))
 }
 
 pub async fn release(
@@ -177,8 +167,7 @@ pub async fn release(
   }
 
   if plan.incrs().is_empty() {
-    println!("No release: no projects.");
-    return Ok(());
+    return output::emit("No release: no projects.\n");
   }
 
   let mut report = ReleaseReport::new(all);
@@ -271,8 +260,7 @@ pub async fn release(
     }
   }
 
-  print!("{}", report.render());
-  Ok(())
+  output::emit(&report.render())
 }
 
 pub fn resume(user_pref_vcs: Option<VcsRange>) -> Result<()> {
@@ -287,16 +275,14 @@ pub fn resume(user_pref_vcs: Option<VcsRange>) -> Result<()> {
   // Only once the release is done: a failed resume can be tried again.
   remove_file(PAUSED_FILE)?;
   if committed {
-    println!("Changes committed.");
+    output::emit("Changes committed.\n")?;
   }
-  println!("Release complete.");
-  Ok(())
+  output::emit("Release complete.\n")
 }
 
 pub fn abort() -> Result<()> {
   remove_file(PAUSED_FILE)?;
-  println!("Release aborted. You may need to rollback your VCS \n(i.e `git checkout -- .`)");
-  Ok(())
+  output::emit("Release aborted. You may need to rollback your VCS \n(i.e `git checkout -- .`)\n")
 }
 
 pub fn sanity_check() -> Result<()> {

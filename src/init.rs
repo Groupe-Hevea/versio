@@ -25,7 +25,7 @@ pub fn init(max_depth: u16) -> Result<()> {
     .collect::<Result<_>>()?;
 
   if projs.is_empty() {
-    println!("No projects found.");
+    crate::output::emit("No projects found.\n")?;
   }
   write_yaml(&projs)?;
   append_ignore()?;

@@ -32,6 +32,17 @@ fn read_only_commands() {
   insta::assert_snapshot!("diff_unchanged", sb.versio(&["-l", "local", "diff"]));
 }
 
+/// A reader that goes away, as `head` does once it has its lines, ends the output quietly: no panic.
+#[test]
+fn closed_output_ends_quietly() {
+  let sb = monorepo();
+  for args in [&["-l", "local", "plan"][..], &["-l", "local", "show"], &["schema"]] {
+    let out = sb.run_closed_stdout(args);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(out.status.success() && stderr.is_empty(), "versio {:?}: {}\n{}", args, out.status, stderr);
+  }
+}
+
 /// A version that commands get and set: the previous one is the one that versio-prev recorded, not the current one.
 #[test]
 fn prev_of_a_command_location() {

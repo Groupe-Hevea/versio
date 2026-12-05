@@ -2,7 +2,7 @@
 
 use crate::analyze::Analysis;
 use crate::config::ProjectId;
-use crate::errors::Result;
+use crate::errors::{ClosedOutput, Result};
 use crate::github::Changes;
 use crate::mono::Mono;
 use crate::plan::decide::{Decided, Decision};
@@ -12,7 +12,18 @@ use crate::template::{construct_changelog_html, read_template};
 use crate::version::Version;
 use serde_json::json;
 use std::fmt::Write as _;
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
+
+/// Writes `text` to the standard output. Unlike `print!`, which panics when the reader has gone away, this fails with
+/// `ClosedOutput` then.
+pub fn emit(text: &str) -> Result<()> {
+  let mut out = std::io::stdout().lock();
+  match out.write_all(text.as_bytes()).and_then(|()| out.flush()) {
+    Err(e) if e.kind() == std::io::ErrorKind::BrokenPipe => Err(ClosedOutput.into()),
+    written => Ok(written?)
+  }
+}
 
 /// Which projects `info` picks, and which of their fields it shows.
 #[derive(Default)]
