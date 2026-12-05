@@ -2,7 +2,6 @@
 
 use crate::analyze::{Analysis, analyze};
 use crate::config::{Config, ConfigFile, Depends, FsConfig, Project, ProjectId, Size};
-use crate::either::{IterEither2 as E2, IterEither3 as E3};
 use crate::errors::Result;
 use crate::git::{Auth, CommitInfoBuf, FromTag, FromTagBuf, FullPr, GithubInfo, Repo};
 use crate::github::{Changes, changes, line_commits_head};
@@ -11,7 +10,6 @@ use crate::vcs::VcsState;
 use serde::Deserialize;
 use std::cmp::{Ordering, max};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
-use std::iter::{empty, once};
 use std::path::{Path, PathBuf};
 use tracing::trace;
 
@@ -157,16 +155,15 @@ impl Mono {
     Ok(())
   }
 
-  pub async fn keyed_files(&self) -> Result<impl Iterator<Item = Result<(String, String)>> + '_> {
+  pub async fn keyed_files(&self) -> Result<Vec<(String, String)>> {
     let changes = self.changes().await?;
     let prs = changes.into_groups().into_values().filter(|pr| !pr.best_guess());
 
-    let mut vec = Vec::new();
+    let mut keyed = Vec::new();
     for pr in prs {
-      vec.push(pr_keyed_files(&self.repo, pr));
+      keyed.extend(pr_keyed_files(&self.repo, &pr)?);
     }
-
-    Ok(vec.into_iter().flatten())
+    Ok(keyed)
   }
 
   pub async fn build_plan(&self) -> Result<Plan> {
@@ -255,37 +252,20 @@ fn find_last_commits(current: &Config<CurrentState>, repo: &Repo) -> Result<BTre
   result
 }
 
-fn pr_keyed_files(repo: &Repo, pr: FullPr) -> impl Iterator<Item = Result<(String, String)>> + '_ {
-  let head_oid = match pr.head_oid() {
-    Some(oid) => *oid,
-    None => return E3::C(empty())
-  };
+fn pr_keyed_files(repo: &Repo, pr: &FullPr) -> Result<Vec<(String, String)>> {
+  let Some(head_oid) = pr.head_oid() else { return Ok(Vec::new()) };
 
-  let iter = repo.commits_between(pr.base_oid(), head_oid, false).map(move |cmts| {
-    cmts
-      .filter_map(move |cmt| match cmt {
-        Ok(cmt) => {
-          if pr.has_exclude(&cmt.id()) {
-            None
-          } else {
-            match cmt.files() {
-              Ok(files) => {
-                let kind = cmt.kind();
-                Some(E2::A(files.map(move |f| Ok((kind.clone(), f)))))
-              }
-              Err(e) => Some(E2::B(once(Err(e))))
-            }
-          }
-        }
-        Err(e) => Some(E2::B(once(Err(e))))
-      })
-      .flatten()
-  });
-
-  match iter {
-    Ok(iter) => E3::A(iter),
-    Err(e) => E3::B(once(Err(e)))
+  let mut keyed = Vec::new();
+  for cmt in repo.commits_between(pr.base_oid(), *head_oid, false)? {
+    let cmt = cmt?;
+    if pr.has_exclude(&cmt.id()) {
+      continue;
+    }
+    let files = cmt.files()?;
+    let kind = cmt.kind();
+    keyed.extend(files.map(|f| (kind.clone(), f)));
   }
+  Ok(keyed)
 }
 
 /// Additional information about a plan that doesn't contribute to plan's execution, but may still be of
@@ -720,21 +700,17 @@ fn fill_from_prev(
 ///
 /// This will return an empty iterator if the project doesn't have a tag_prefix. The resulting patterns are
 /// usable by both `Repository::tag_names` and as a git fetch refspec `refs/tags/{pattern}`.
-fn tag_fnmatches(proj: &Project) -> impl Iterator<Item = String> + '_ {
-  let majors = proj.tag_majors();
-
-  let majors_v = if let Some(majors) = majors {
-    E2::A(majors.iter().map(|major| format!("v{}.*", major)))
-  } else {
-    E2::B(once("v*".to_string()))
+fn tag_fnmatches(proj: &Project) -> Vec<String> {
+  let majors_v: Vec<String> = match proj.tag_majors() {
+    Some(majors) => majors.iter().map(|major| format!("v{}.*", major)).collect(),
+    None => vec!["v*".to_string()]
   };
 
   let sep = proj.tag_prefix_separator();
-  let tag_prefix = proj.tag_prefix().as_deref();
-  match tag_prefix {
-    None => E3::A(empty()),
-    Some("") => E3::B(majors_v),
-    Some(pref) => E3::C(majors_v.map(move |major_v| format!("{}{}{}", pref, sep, major_v)))
+  match proj.tag_prefix().as_deref() {
+    None => Vec::new(),
+    Some("") => majors_v,
+    Some(pref) => majors_v.into_iter().map(|major_v| format!("{}{}{}", pref, sep, major_v)).collect()
   }
 }
 

@@ -255,10 +255,7 @@ impl Default for FilesOutput {
 impl FilesOutput {
   pub fn new() -> FilesOutput { FilesOutput { files: Vec::new() } }
 
-  pub fn write_files(&mut self, files: impl Iterator<Item = Result<(String, String)>>) -> Result<()> {
-    self.files = files.collect::<std::result::Result<_, _>>()?;
-    Ok(())
-  }
+  pub fn write_files(&mut self, files: Vec<(String, String)>) { self.files = files; }
 
   pub fn commit(&mut self) -> Result<()> {
     for (key, path) in &self.files {

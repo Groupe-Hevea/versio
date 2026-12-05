@@ -9,7 +9,6 @@ pub mod vcs;
 
 mod analyze;
 mod config;
-mod either;
 mod git;
 mod github;
 mod mark;

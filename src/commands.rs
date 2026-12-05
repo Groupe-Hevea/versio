@@ -148,7 +148,7 @@ pub async fn files(pref_vcs: Option<VcsRange>, ignore_current: bool) -> Result<(
   let output = Output::new();
   let mut output = output.files();
 
-  output.write_files(mono.keyed_files().await?)?;
+  output.write_files(mono.keyed_files().await?);
   output.commit()
 }
 

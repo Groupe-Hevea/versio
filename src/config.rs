@@ -1,7 +1,6 @@
 //! The configuration and top-level commands for Versio.
 
 use crate::analyze::AnnotatedMark;
-use crate::either::IterEither2 as E2;
 use crate::errors::{Context as _, Result};
 use crate::git::{FromTagBuf, Repo, Slice};
 use crate::mark::{FilePicker, LinePicker, Picker, ScanningPicker};
@@ -255,8 +254,10 @@ impl ConfigFile {
   }
 
   fn expand<R: FilesRead>(self, read: &R) -> Result<ConfigFile> {
-    let iters: Vec<_> = self.projects.into_iter().map(move |p| p.expand(read)).collect::<Result<_>>()?;
-    let projects = iters.into_iter().flatten().collect();
+    let mut projects = Vec::new();
+    for project in self.projects {
+      projects.extend(project.expand(read)?);
+    }
 
     Ok(ConfigFile { projects, ..self })
   }
@@ -548,27 +549,32 @@ impl Project {
     }
   }
 
-  fn expand<R: FilesRead>(self, read: &R) -> Result<impl Iterator<Item = Project> + use<R>> {
+  fn expand<R: FilesRead>(self, read: &R) -> Result<Vec<Project>> {
     if let Some(subs) = self.read_subs(read)? {
-      Ok(E2::A(subs.into_iter().map(move |sub| Project {
-        name: expand_name(&self.name, &sub),
-        id: self.id.expand(&sub),
-        root: expand_root(self.root(), &sub),
-        includes: self.includes.clone(),
-        excludes: expand_excludes(&self.excludes, &sub),
-        depends: expand_depends(&self.depends, &sub),
-        changelog: self.changelog.clone(),
-        version: expand_version(&self.version, &sub),
-        also: expand_also(&self.also),
-        labels: Default::default(),
-        tag_prefix: self.tag_prefix.clone(),
-        tag_prefix_separator: self.tag_prefix_separator.clone(),
-        floating_tags: self.floating_tags.clone(),
-        subs: None,
-        hooks: self.hooks.clone()
-      })))
+      Ok(
+        subs
+          .into_iter()
+          .map(|sub| Project {
+            name: expand_name(&self.name, &sub),
+            id: self.id.expand(&sub),
+            root: expand_root(self.root(), &sub),
+            includes: self.includes.clone(),
+            excludes: expand_excludes(&self.excludes, &sub),
+            depends: expand_depends(&self.depends, &sub),
+            changelog: self.changelog.clone(),
+            version: expand_version(&self.version, &sub),
+            also: expand_also(&self.also),
+            labels: Default::default(),
+            tag_prefix: self.tag_prefix.clone(),
+            tag_prefix_separator: self.tag_prefix_separator.clone(),
+            floating_tags: self.floating_tags.clone(),
+            subs: None,
+            hooks: self.hooks.clone()
+          })
+          .collect()
+      )
     } else {
-      Ok(E2::B(once(self)))
+      Ok(vec![self])
     }
   }
 
