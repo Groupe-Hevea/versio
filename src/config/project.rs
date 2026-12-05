@@ -5,6 +5,7 @@ use super::hooks::HookSet;
 use super::id::ProjectId;
 use super::location::Location;
 use super::rooted;
+use super::string_or::{string_or_map, string_or_seq};
 use crate::errors::{Context as _, Result};
 use crate::release::staging::StateWrite;
 use crate::snapshot::Files;
@@ -15,10 +16,9 @@ use path_slash::PathBufExt as _;
 use regex::{Regex, escape};
 use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
 use serde::Deserialize;
-use serde::de::{self, Deserializer, MapAccess, SeqAccess, Visitor};
+use serde::de::Deserializer;
 use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap};
-use std::fmt;
 use std::iter::once;
 
 #[derive(Deserialize, JsonSchema, Debug)]
@@ -267,40 +267,21 @@ fn default_changelog_template() -> String { "builtin:html".to_string() }
 
 impl<'de> Deserialize<'de> for ChangelogConfig {
   fn deserialize<D: Deserializer<'de>>(desr: D) -> std::result::Result<ChangelogConfig, D::Error> {
-    struct TheVisitor;
-    type T = ChangelogConfig;
-    type R<T, E> = std::result::Result<T, E>;
-
-    impl<'de> Visitor<'de> for TheVisitor {
-      type Value = T;
-
-      fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result { write!(f, "a changelog config") }
-
-      fn visit_str<E: de::Error>(self, v: &str) -> R<T, E> { Ok(ChangelogConfig::from_file(v.to_string())) }
-      fn visit_string<E: de::Error>(self, v: String) -> R<T, E> { Ok(ChangelogConfig::from_file(v)) }
-
-      fn visit_map<M: MapAccess<'de>>(self, map: M) -> R<T, M::Error> {
-        #[derive(Deserialize)]
-        #[serde(deny_unknown_fields)]
-        struct InnerConfig {
-          file: String,
-          #[serde(default = "default_changelog_template")]
-          template: String
-        }
-
-        impl InnerConfig {
-          pub fn into_changelog(self) -> ChangelogConfig {
-            ChangelogConfig { file: self.file, template: self.template }
-          }
-        }
-
-        let i: InnerConfig = Deserialize::deserialize(de::value::MapAccessDeserializer::new(map))?;
-        Ok(i.into_changelog())
-      }
-    }
-
-    desr.deserialize_any(TheVisitor)
+    string_or_map::<_, ChangelogMap, _>(desr, "a changelog config", |file| ChangelogConfig::from_file(file.into()))
   }
+}
+
+/// The long form of a changelog config.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ChangelogMap {
+  file: String,
+  #[serde(default = "default_changelog_template")]
+  template: String
+}
+
+impl From<ChangelogMap> for ChangelogConfig {
+  fn from(map: ChangelogMap) -> ChangelogConfig { ChangelogConfig { file: map.file, template: map.template } }
 }
 
 impl JsonSchema for ChangelogConfig {
@@ -426,24 +407,7 @@ impl Subs {
 fn default_includes() -> Vec<String> { vec!["**/*".into()] }
 
 fn deser_labels<'de, D: Deserializer<'de>>(desr: D) -> std::result::Result<Vec<String>, D::Error> {
-  struct StringsVisitor;
-  type T = Vec<String>;
-
-  impl<'de> Visitor<'de> for StringsVisitor {
-    type Value = T;
-
-    fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result { formatter.write_str("a string or list") }
-
-    fn visit_str<E: de::Error>(self, v: &str) -> std::result::Result<T, E> { Ok(vec![v.to_string()]) }
-    fn visit_borrowed_str<E: de::Error>(self, v: &'de str) -> std::result::Result<T, E> { Ok(vec![v.to_string()]) }
-    fn visit_string<E: de::Error>(self, v: String) -> std::result::Result<T, E> { Ok(vec![v]) }
-
-    fn visit_seq<S: SeqAccess<'de>>(self, seq: S) -> std::result::Result<T, S::Error> {
-      Deserialize::deserialize(de::value::SeqAccessDeserializer::new(seq))
-    }
-  }
-
-  desr.deserialize_any(StringsVisitor)
+  string_or_seq(desr, "a string or list", |label| vec![label.into()])
 }
 
 fn schema_labels(_gen: &mut SchemaGenerator) -> Schema {

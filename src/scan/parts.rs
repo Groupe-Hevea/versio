@@ -1,6 +1,6 @@
 //! Targets for finding a version in a file.
 
-use serde::de::{self, Deserialize, Deserializer, SeqAccess, Visitor};
+use serde::de::{self, Deserialize, Deserializer, Visitor};
 use serde::ser::{Serialize, Serializer};
 use std::fmt;
 
@@ -51,31 +51,6 @@ pub enum Part {
 
 pub fn is_match_str(key: &str, part: Option<&Part>) -> bool {
   if let Some(Part::Map(k)) = part { key == k } else { false }
-}
-
-pub fn deserialize_parts<'de, D: Deserializer<'de>>(desr: D) -> std::result::Result<Vec<Part>, D::Error> {
-  struct PartVecVisitor;
-
-  impl<'de> Visitor<'de> for PartVecVisitor {
-    type Value = Vec<Part>;
-
-    fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result { formatter.write_str("a parts target") }
-
-    fn visit_str<E: de::Error>(self, v: &str) -> std::result::Result<Self::Value, E> { Ok(v.into_part_vec()) }
-
-    fn visit_seq<V>(self, mut seq: V) -> std::result::Result<Self::Value, V::Error>
-    where
-      V: SeqAccess<'de>
-    {
-      let mut parts = Vec::new();
-      while let Some(part) = seq.next_element()? {
-        parts.push(part)
-      }
-      Ok(parts)
-    }
-  }
-
-  desr.deserialize_any(PartVecVisitor)
 }
 
 impl<'de> Deserialize<'de> for Part {

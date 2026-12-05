@@ -6,6 +6,7 @@ mod id;
 mod location;
 mod project;
 mod sizes;
+mod string_or;
 
 pub use coverage::Coverage;
 pub use hooks::HookSet;

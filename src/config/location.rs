@@ -2,17 +2,18 @@
 
 use super::id::ProjectId;
 use super::rooted;
+use super::string_or::string_or_seq;
 use crate::errors::Result;
 use crate::mark::{FilePicker, LinePicker, Picker};
 use crate::release::staging::{PickPath, StateWrite};
-use crate::scan::parts::{Part, deserialize_parts};
+use crate::scan::parts::{IntoPartVec as _, Part};
 use crate::scan::{JsonScanner, TomlScanner, XmlScanner, YamlScanner};
 use crate::shell::bash;
 use crate::snapshot::Files;
 use crate::snapshot::tags::OldTags;
 use liquid::ParserBuilder;
 use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
-use serde::Deserialize;
+use serde::{Deserialize, Deserializer};
 use std::borrow::Cow;
 
 #[derive(Clone, Debug, Deserialize)]
@@ -127,7 +128,11 @@ struct RawLocation {
 /// The parts of a file to scan for the version, such as `package.version` or `[package, version]`.
 #[derive(Deserialize)]
 #[serde(transparent)]
-struct Parts(#[serde(deserialize_with = "deserialize_parts")] Vec<Part>);
+struct Parts(#[serde(deserialize_with = "deser_parts")] Vec<Part>);
+
+fn deser_parts<'de, D: Deserializer<'de>>(desr: D) -> std::result::Result<Vec<Part>, D::Error> {
+  string_or_seq(desr, "a parts target", |target| target.into_part_vec())
+}
 
 impl JsonSchema for Parts {
   fn schema_name() -> Cow<'static, str> { "PartSpec".into() }
