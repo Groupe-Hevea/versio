@@ -269,6 +269,101 @@ fn release_leaves_ignored_written_files_out() {
   assert!(!sb.git(&["show", "--name-only", "--format=", "HEAD"]).contains("dist/VERSION"));
 }
 
+/// Two projects, the second depending on the first with the format of docs/chains.md: it writes `^1.0` for 1.0.0.
+const CHAINED_FORMAT: &str = r#"options:
+  prev_tag: "versio-prev"
+projects:
+  - name: proj_1
+    id: 1
+    root: "proj_1"
+    tag_prefix: "proj_1"
+    version:
+      file: "package.json"
+      json: "version"
+  - name: proj_2
+    id: 2
+    root: "proj_2"
+    tag_prefix: "proj_2"
+    depends:
+      1:
+        size: patch
+        files:
+          - file: "package.json"
+            json: 'dependencies.@myorg/core'
+            format: '{% assign a = v | split: "." %}^{{a[0]}}.{{a[1]}}'
+    version:
+      file: "package.json"
+      json: "version"
+sizes:
+  use_angular: true
+"#;
+
+/// A location with a format holds the version as the format writes it, not as a bare version: a release replaces it
+/// release after release.
+#[test]
+fn chain_with_a_format_releases_twice() {
+  let sb = Sandbox::local();
+  let proj_2 = |dep: &str, version: &str| {
+    format!("{{\n  \"version\": \"{}\",\n  \"dependencies\": {{\"@myorg/core\": \"{}\"}}\n}}\n", version, dep)
+  };
+  sb.commit(
+    "chore: seed",
+    &[
+      (".versio.yaml", CHAINED_FORMAT),
+      ("proj_1/package.json", "{\"version\": \"1.0.0\"}\n"),
+      ("proj_2/package.json", &proj_2("^1.0", "1.0.0"))
+    ]
+  );
+  sb.git(&["tag", "-a", "-m", r#"{"versions":{}}"#, "versio-prev"]);
+  sb.git(&["tag", "proj_1-v1.0.0"]);
+  sb.git(&["tag", "proj_2-v1.0.0"]);
+
+  sb.commit("feat: core grows", &[("proj_1/index.js", "1\n")]);
+  sb.versio(&["-l", "local", "release"]);
+  assert_eq!(sb.read("proj_1/package.json"), "{\"version\": \"1.1.0\"}\n");
+  assert_eq!(sb.read("proj_2/package.json"), proj_2("^1.1", "1.0.1"));
+
+  sb.commit("feat: core grows again", &[("proj_1/index.js", "2\n")]);
+  sb.versio(&["-l", "local", "release"]);
+  assert_eq!(sb.read("proj_1/package.json"), "{\"version\": \"1.2.0\"}\n");
+  assert_eq!(sb.read("proj_2/package.json"), proj_2("^1.2", "1.0.2"));
+  assert_eq!(sb.git(&["status", "--porcelain"]), "");
+}
+
+/// A chart whose `appVersion` follows its version with a `v` in front, through a format.
+#[test]
+fn also_with_a_format_releases_twice() {
+  let sb = Sandbox::local();
+  let config = r#"options:
+  prev_tag: "versio-prev"
+projects:
+  - name: chart
+    id: 1
+    tag_prefix: "chart"
+    version:
+      file: "Chart.yaml"
+      yaml: "version"
+    also:
+      - file: "Chart.yaml"
+        yaml: "appVersion"
+        format: "v{{v}}"
+sizes:
+  use_angular: true
+"#;
+  let chart = |version: &str| format!("name: app\nversion: {0}\nappVersion: \"v{0}\"\n", version);
+  sb.commit("chore: seed", &[(".versio.yaml", config), ("Chart.yaml", &chart("0.1.0"))]);
+  sb.git(&["tag", "-a", "-m", r#"{"versions":{}}"#, "versio-prev"]);
+  sb.git(&["tag", "chart-v0.1.0"]);
+
+  sb.commit("feat: deploy more", &[("templates/a.yaml", "a\n")]);
+  sb.versio(&["-l", "local", "release"]);
+  assert_eq!(sb.read("Chart.yaml"), chart("0.2.0"));
+
+  sb.commit("fix: deploy better", &[("templates/a.yaml", "b\n")]);
+  sb.versio(&["-l", "local", "release"]);
+  assert_eq!(sb.read("Chart.yaml"), chart("0.2.1"));
+}
+
 #[test]
 fn remote_release_over_ssh() {
   // allopneus-ci checks out with an ssh key: versio must fetch with gitoxide and push with git over ssh.
