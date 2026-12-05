@@ -24,7 +24,6 @@ use tracing::trace;
 pub struct Mono {
   current: Snapshot<'static>,
   next: StateWrite,
-  last_commits: BTreeMap<ProjectId, String>,
   repo: Repo,
   user_prefs: UserPrefs
 }
@@ -42,12 +41,11 @@ impl Mono {
     let repo = Repo::open(dir.as_ref(), vcs, file.commit_config().clone())?;
     let projects = file.projects().iter();
     let old_tags = find_old_tags(projects, file.prev_tag(), &repo)?;
-    let last_commits = find_last_commits(&file, &repo)?;
     let current = Snapshot::current(root, file, old_tags);
     let next = StateWrite::default();
     let user_prefs = read_env_prefs()?;
 
-    Ok(Mono { current, next, last_commits, repo, user_prefs })
+    Ok(Mono { current, next, repo, user_prefs })
   }
 
   pub fn check_branch(&self) -> std::result::Result<(), (String, String)> {
@@ -63,12 +61,15 @@ impl Mono {
 
   pub fn write_changelogs(&mut self) -> Result<()> { self.next.write_changelogs() }
 
+  /// Commits (or pauses before) what was written. Only then is the last commit of each project looked for: it can take
+  /// long on a long history, and the commands that don't commit don't need it.
   pub fn commit(self, advance_prev: bool, pause: bool) -> Result<bool> {
+    let last_commits = find_last_commits(self.current.config(), &self.repo)?;
     self.next.commit(
       &self.repo,
       CommitArgs::new(
         self.current.config().prev_tag(),
-        &self.last_commits,
+        &last_commits,
         self.current.old_tags().current(),
         advance_prev,
         &self.current.config().hooks(),

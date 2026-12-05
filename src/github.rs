@@ -1,7 +1,7 @@
 //! Interactions with github API v4.
 
 use crate::errors::Result;
-use crate::git::{Auth, CommitInfoBuf, FromTag, FromTagBuf, FullPr, GithubInfo, Repo, Span};
+use crate::git::{Auth, CommitInfoBuf, FromTagBuf, FullPr, GithubInfo, Repo, Span};
 use octocrab::Octocrab;
 use serde::Deserialize;
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -135,10 +135,6 @@ async fn commits_of_level(octo: &Octocrab, github_info: &GithubInfo, level: &[Sp
     answers[index] = Some(answer);
   }
   answers.into_iter().map(|answer| answer.expect("every span was fetched")).collect()
-}
-
-pub fn line_commits_head(repo: &Repo, base: FromTag) -> Result<Vec<CommitInfoBuf>> {
-  repo.commits_to_head(base, false)?.map(|i| i?.buffer()).collect::<Result<_>>()
 }
 
 fn client(github_info: &GithubInfo) -> Result<Octocrab> {

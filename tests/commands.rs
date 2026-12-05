@@ -235,3 +235,17 @@ fn no_current_is_ignored_by_writing_commands() {
   let out = sb.run(&["-c", "-l", "local", "show"]);
   assert!(!String::from_utf8_lossy(&out.stderr).contains(warning), "a reading command takes it");
 }
+
+/// The latest commit of each project, where a release puts the tags of the projects it doesn't change, is only looked
+/// for by the commands that commit: a past config that can't be read doesn't fail the commands that only show versions.
+#[test]
+fn only_commits_look_for_the_latest_commits() {
+  let sb = monorepo();
+  sb.commit("chore: break the config", &[(".versio.yaml", "projects: [")]);
+  sb.commit("chore: repair the config", &[(".versio.yaml", CONFIG)]);
+
+  for args in [&["-l", "local", "show"][..], &["-l", "local", "get", "-i", "1"], &["-l", "local", "check"]] {
+    sb.versio(args);
+  }
+  assert!(!sb.run(&["-l", "local", "set", "-i", "1", "-v", "0.2.0"]).status.success());
+}
