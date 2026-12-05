@@ -13,7 +13,9 @@ use std::rc::Rc;
 #[derive(Default)]
 pub struct PastCoverage {
   by_config: HashMap<Option<ObjectId>, Rc<Coverages>>,
-  by_commit: HashMap<String, Rc<Coverages>>
+  by_commit: HashMap<String, Rc<Coverages>>,
+  /// The config of commits not read yet, known from a child that didn't change it: the walks go from child to parent.
+  config_of: HashMap<ObjectId, Option<ObjectId>>
 }
 
 impl PastCoverage {
@@ -29,7 +31,18 @@ impl PastCoverage {
 
   fn read(&mut self, repo: &Repo, commit_id: &str) -> Result<Rc<Coverages>> {
     let slice = repo.slice(FromTagBuf::new(commit_id.to_string(), false));
-    let config_id = slice.blob_id(CONFIG_FILENAME)?;
+    let oid = ObjectId::from_hex(commit_id.as_bytes())?;
+    let config_id = match self.config_of.remove(&oid) {
+      Some(config_id) => config_id,
+      None => slice.blob_id(CONFIG_FILENAME)?
+    };
+    // A commit that changed no file named so has the config of its parent.
+    let (parent, files) = repo.changes_of(oid)?;
+    if let Some(parent) = parent
+      && !files.iter().any(|file| file == CONFIG_FILENAME)
+    {
+      self.config_of.insert(parent, config_id);
+    }
     if let Some(coverage) = self.by_config.get(&config_id) {
       return Ok(coverage.clone());
     }

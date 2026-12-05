@@ -49,28 +49,32 @@ impl Repo {
   }
 
   /// The files that the commit `id` changed compared to its parent: none for root and merge commits. Computed once.
-  pub fn files_of(&self, id: ObjectId) -> Result<Rc<[String]>> {
-    if let Some(files) = self.changed.borrow().get(&id) {
-      return Ok(files.clone());
+  pub fn files_of(&self, id: ObjectId) -> Result<Rc<[String]>> { Ok(self.changes_of(id)?.1) }
+
+  /// The parent of the commit `id` if it has only one, and the files it changed compared to it (none for root and
+  /// merge commits). Computed once.
+  pub fn changes_of(&self, id: ObjectId) -> Result<CommitChanges> {
+    if let Some(changes) = self.changed.borrow().get(&id) {
+      return Ok(changes.clone());
     }
     let repo = self.repo()?;
     let commit = repo.find_commit(id)?;
-    let parents: Vec<_> = commit.parent_ids().collect();
-    let changes = match parents.as_slice() {
+    let parents: Vec<_> = commit.parent_ids().map(|p| p.detach()).collect();
+    let (parent, changes) = match parents.as_slice() {
       [parent] => {
         let old = repo.find_commit(*parent)?.tree()?;
         let new = commit.tree()?;
         let options = gix::diff::Options::default().with_rewrites(None);
-        repo.diff_tree_to_tree(&old, &new, options)?
+        (Some(*parent), repo.diff_tree_to_tree(&old, &new, options)?)
       }
-      _ => Vec::new()
+      _ => (None, Vec::new())
     };
     let mut files: Vec<String> =
       changes.iter().filter(|c| !c.entry_mode().is_tree()).map(|c| c.location().to_str_lossy().into_owned()).collect();
     files.dedup();
-    let files: Rc<[String]> = files.into();
-    self.changed.borrow_mut().insert(id, files.clone());
-    Ok(files)
+    let changes = (parent, files.into());
+    self.changed.borrow_mut().insert(id, changes.clone());
+    Ok(changes)
   }
 
   /// The ids of the commits as in `git rev-list from..HEAD`, without reading the commits.
@@ -101,6 +105,9 @@ enum Walk<'r> {
   Walking { repo: &'r Repo, walk: gix::revision::Walk<'r>, ids: Vec<ObjectId>, key: Option<WalkKey> },
   Walked(Rc<[ObjectId]>, usize)
 }
+
+/// The single parent of a commit, if it has one, and the files the commit changed.
+pub(super) type CommitChanges = (Option<ObjectId>, Rc<[String]>);
 
 /// Where a walk starts, and the commits it hides.
 pub(super) type WalkKey = (ObjectId, Vec<ObjectId>);

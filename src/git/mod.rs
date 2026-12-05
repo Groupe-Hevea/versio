@@ -25,7 +25,7 @@ use crate::errors::{Context as _, Result};
 use crate::vcs::{VcsLevel, VcsState};
 use gix::bstr::ByteSlice as _;
 use gix::remote::Direction;
-use history::WalkKey;
+use history::{CommitChanges, WalkKey};
 use publish::Pending;
 use std::cell::RefCell;
 use std::collections::{BTreeSet, HashMap};
@@ -54,8 +54,8 @@ pub struct Repo {
   pending: RefCell<Pending>,
   /// The walks of the history that went to their end, by where they start and the commits they hide.
   walks: RefCell<HashMap<WalkKey, Rc<[ObjectId]>>>,
-  /// The files that each commit met so far changed.
-  changed: RefCell<HashMap<ObjectId, Rc<[String]>>>
+  /// The single parent of each commit met so far, if it has one, and the files the commit changed.
+  changed: RefCell<HashMap<ObjectId, CommitChanges>>
 }
 
 enum GitVcsLevel {
@@ -179,7 +179,7 @@ fn open_repo(path: &Path) -> Result<gix::Repository> {
   let path = path.canonicalize().with_context(|| format!("Can't find {}", path.display()))?;
   let mut repo = gix::discover(path)?;
   // Walking and diffing the history reads the same trees again and again: keep the objects read in memory, unless the
-  // git configuration sizes that cache itself (core.deltaBaseCacheLimit and gitoxide.objects.cacheLimit).
+  // git configuration sizes that cache itself (gitoxide.objects.cacheLimit).
   repo.object_cache_size_if_unset(OBJECT_CACHE_BYTES);
   Ok(repo)
 }
