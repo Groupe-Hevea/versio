@@ -58,7 +58,7 @@ for _ in $(seq 100); do [ -s "$SB/port" ] && break; sleep 0.1; done
 API="http://127.0.0.1:$(cat "$SB/port")"
 export GITHUB_GRAPHQL_URL="$API/graphql" GITHUB_TOKEN=fake
 
-requests() { curl -s "$API/stats" | python3 -c 'import json, sys; print(json.load(sys.stdin)["requests"])'; }
+requests() { python3 -c 'import json, sys, urllib.request; print(json.load(urllib.request.urlopen(sys.argv[1]))["requests"])' "$API/stats"; }
 run() { # label args...
   local label=$1 before w r x
   shift

@@ -3,6 +3,10 @@ name: release
 
 on:
   workflow_dispatch:
+  # Every Monday morning: what was merged during the week (dependency updates included) gets released. Nothing is
+  # published when there is nothing to release.
+  schedule:
+    - cron: '0 5 * * 1'
 
 permissions: {}
 

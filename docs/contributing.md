@@ -160,6 +160,13 @@ tests (`tests/*.rs`) build throwaway git repositories, run the
 `tests/snapshots` ([insta](https://insta.rs/)): review any snapshot
 change carefully before accepting it.
 
+`task coverage` runs them with [cargo-llvm-cov](https://github.com/taiki-e/cargo-llvm-cov),
+and fails when they cover less than 93% of the lines or 87% of the
+regions: dependency updates merge themselves once CI is green, so the
+tests must reach the code an update could break. Raise the thresholds
+when the coverage goes up; `task coverage -- --html` shows what the
+tests miss.
+
 ### Fuzzing
 
 The `fuzz/` directory holds [cargo-fuzz](https://rust-fuzz.github.io/book/cargo-fuzz.html)
@@ -199,7 +206,7 @@ monorepos, and tell whether two builds print the same: see
 ## Continuous integration
 
 Every pull request runs `task ci` (format, clippy, workflow linters
-including [zizmor](https://docs.zizmor.sh/), tests, `cargo deny`),
+including [zizmor](https://docs.zizmor.sh/), tests and their coverage, `cargo deny`),
 builds every published target, runs the tests on macOS and smoke-tests
 each binary, arm64 included. The `ci-ok` job sums this up: it's the
 check required to merge into `main`.
@@ -217,12 +224,19 @@ only the release workflow creates, moves or deletes tags.
 - The tools come from [aqua](https://aquaproj.github.io/), which checks
   every download against `aqua/aqua-checksums.json` and refuses one with no
   checksum. After changing a tool's version in `aqua/imports/` or the
-  version of the aqua registry, a Renovate pull request included, run
-  `aqua update-checksum` and commit the result, or CI fails.
+  version of the aqua registry, run `aqua update-checksum` and commit
+  the result, or CI fails. On Renovate's pull requests, the `aqua
+  checksums` workflow does it, then runs CI again.
 - Renovate types its updates of the cargo dependencies, and its
   vulnerability alerts, as `fix`: the release workflow then publishes a
   release with them. The updates of the tools (aqua, GitHub Actions)
   stay `build`, as they don't change the binaries.
+- Updates merge themselves, once `ci-ok` is green, and only a week
+  after their release: a malicious or broken version is usually yanked
+  by then. Security fixes don't wait. Major versions, and minor
+  versions of crates before 1.0, wait together in one `breaking
+  updates` pull request, which never merges itself: adapt the code to
+  them there.
 - `cargo deny` checks advisories, licenses and sources of the
   dependencies; the code itself forbids `unsafe`.
 - The `scorecard` workflow runs the [OpenSSF
@@ -233,8 +247,8 @@ only the release workflow creates, moves or deletes tags.
 
 ## Releasing
 
-The `release` workflow (run manually from GitHub Actions, on `main`
-only) uses Versio itself, built from the current commit, to bump the
+The `release` workflow (every Monday, or run manually from GitHub
+Actions, on `main` only) uses Versio itself, built from the current commit, to bump the
 version and write the changelog. It pushes with a deploy key, the only
 identity allowed to push to `main` and to write tags; the key lives in
 the `release` environment, which only serves `main`. The workflow then
