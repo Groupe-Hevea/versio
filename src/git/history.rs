@@ -48,11 +48,7 @@ impl Repo {
   pub fn commits_to_head(
     &self, from: FromTag, incl_from: bool
   ) -> Result<impl Iterator<Item = Result<CommitInfo<'_>>> + '_ + use<'_>> {
-    let commits = match self.vcs {
-      GitVcsLevel::None => None,
-      _ => Some(self.commits_between(from, self.get_oid_head()?, incl_from)?)
-    };
-    Ok(commits.into_iter().flatten())
+    Ok(self.commit_ids_to_head(from, incl_from)?.map(move |id| CommitInfo::new(self.repo()?, id?)))
   }
 
   /// The ids of the commits of `commits_to_head`, without reading the commits.

@@ -10,7 +10,7 @@ impl Repo {
   /// The tags matching the fnmatch-style `pattern` (where `*` also matches `/`), sorted, each with the commit it
   /// points at.
   pub fn tags_matching(&self, pattern: Option<&str>) -> Result<Vec<(String, ObjectId)>> {
-    let (GitVcsLevel::Local { repo, .. } | GitVcsLevel::Remote { repo, .. }) = &self.vcs else { return Ok(Vec::new()) };
+    let Some((repo, _)) = self.repo_and_root() else { return Ok(Vec::new()) };
     self.fetch_tags()?;
 
     let pattern = pattern.map(glob::Pattern::new).transpose()?;
@@ -67,7 +67,7 @@ impl Repo {
       GitVcsLevel::Remote { remote_name, .. } if self.remote_tags.borrow().contains(tag) => {
         format!("{}{}", remote_tags_prefix(remote_name), tag)
       }
-      _ => format!("refs/tags/{}", tag)
+      _ => tag_refname(tag)
     }
   }
 
@@ -90,6 +90,9 @@ impl Repo {
     Some(message)
   }
 }
+
+/// The full name of the local tag `tag`.
+pub(super) fn tag_refname(tag: &str) -> String { format!("refs/tags/{}", tag) }
 
 /// Where a command that only reads fetches the tags of `remote`, apart from the local tags.
 fn remote_tags_prefix(remote: &str) -> String { format!("refs/versio/tags/{}/", remote) }

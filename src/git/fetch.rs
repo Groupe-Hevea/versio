@@ -65,7 +65,7 @@ impl Repo {
     &self, repo: &gix::Repository, root: &Path, branch: &str, remote_name: &str, remote: ObjectId
   ) -> Result<ObjectId> {
     let local = peel_to_commit_id(repo, "HEAD")?;
-    let base = repo.merge_base(local, remote)?.map(|base| base.detach());
+    let base = merge_base(repo, local, remote)?;
     if base == Some(local) {
       if local != remote {
         info!("Fast-forwarding \"{}\" to {}.", branch, remote);
@@ -92,7 +92,7 @@ impl Repo {
     let GitVcsLevel::Remote { repo, branch_name: Some(branch), remote_name, .. } = &self.vcs else { return Ok(()) };
     let remote = fetch_branch(repo, remote_name, branch)?;
     let local = peel_to_commit_id(repo, "HEAD")?;
-    if repo.merge_base(local, remote)?.map(|base| base.detach()) != Some(local) {
+    if merge_base(repo, local, remote)? != Some(local) {
       info!("\"{}\" has commits that {} lacks: pushing it.", branch, remote_name);
       self.pending.borrow_mut().branch = true;
     }
@@ -117,9 +117,9 @@ impl Repo {
       return;
     }
 
-    let trackings: Vec<String> = wanted.iter().map(|spec| format!("refs/remotes/{}/{}", remote_name, spec)).collect();
+    let trackings: Vec<String> = wanted.iter().map(|spec| tracking_ref(remote_name, spec)).collect();
     let refspecs: Vec<String> =
-      wanted.iter().zip(&trackings).map(|(spec, tracking)| format!("+refs/heads/{}:{}", spec, tracking)).collect();
+      wanted.iter().zip(&trackings).map(|(spec, tracking)| branch_refspec(spec, tracking)).collect();
     let refspecs: Vec<&str> = refspecs.iter().map(String::as_str).collect();
     let outcome = match fetch(repo, remote_name, &refspecs) {
       Ok(outcome) => outcome,
@@ -141,12 +141,23 @@ impl Repo {
 
 /// Fetches the branch `branch` of the remote into its remote-tracking branch, and returns the commit it points at.
 fn fetch_branch(repo: &gix::Repository, remote_name: &str, branch: &str) -> Result<ObjectId> {
-  let tracking = format!("refs/remotes/{}/{}", remote_name, branch);
-  let outcome = fetch(repo, remote_name, &[&format!("+refs/heads/{}:{}", branch, tracking)])?;
+  let tracking = tracking_ref(remote_name, branch);
+  let outcome = fetch(repo, remote_name, &[&branch_refspec(branch, &tracking)])?;
   if !fetched_into(&outcome, &tracking) {
     bail!("The remote has no branch {}.", branch);
   }
   peel_to_commit_id(repo, &tracking)
+}
+
+/// The remote-tracking branch of the branch `branch` of the remote.
+fn tracking_ref(remote_name: &str, branch: &str) -> String { format!("refs/remotes/{}/{}", remote_name, branch) }
+
+/// The refspec that fetches the branch `branch` into its remote-tracking branch `tracking`.
+fn branch_refspec(branch: &str, tracking: &str) -> String { format!("+refs/heads/{}:{}", branch, tracking) }
+
+/// The best common ancestor of the commits `one` and `two`, if they have one.
+fn merge_base(repo: &gix::Repository, one: ObjectId, two: ObjectId) -> Result<Option<ObjectId>> {
+  Ok(repo.merge_base(one, two)?.map(|base| base.detach()))
 }
 
 /// Fetch `refspecs` from the remote. Credentials come from git's configuration (credential helpers, ssh agent), or

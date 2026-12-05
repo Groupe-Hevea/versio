@@ -1,6 +1,7 @@
 //! Publishing a release: the commit and tags it makes locally, then pushed in one go, or undone.
 
 use super::cli::{Git, Identity};
+use super::tags::tag_refname;
 use super::{GitVcsLevel, ObjectId, Repo, peel_to_commit_id};
 use crate::errors::Result;
 use std::path::Path;
@@ -44,9 +45,7 @@ impl Repo {
   ///
   /// Returns whether anything was committed.
   pub fn commit(&self, written: &[&Path], excluded: &[&Path]) -> Result<bool> {
-    let (GitVcsLevel::Local { repo, root, .. } | GitVcsLevel::Remote { repo, root, .. }) = &self.vcs else {
-      return Ok(false);
-    };
+    let Some((repo, root)) = self.repo_and_root() else { return Ok(false) };
     let head = peel_to_commit_id(repo, "HEAD").ok();
     let committed = Git::new(root).commit(self.commit_config.message(), &self.identity(), written, excluded)?;
     if committed {
@@ -61,12 +60,12 @@ impl Repo {
   /// and the branch and index to before its commit. The files it wrote stay in the working tree, or go as `written`
   /// says.
   pub fn undo(&self, written: Written) -> Result<()> {
-    let (GitVcsLevel::Local { root, .. } | GitVcsLevel::Remote { root, .. }) = &self.vcs else { return Ok(()) };
+    let Some((_, root)) = self.repo_and_root() else { return Ok(()) };
     let pending = std::mem::take(&mut *self.pending.borrow_mut());
     let git = Git::new(root);
     for (tag, previous) in pending.tags_before() {
       info!("Restoring tag {} to {:?}.", tag, previous);
-      git.set_ref(&format!("refs/tags/{}", tag), previous.map(|p| p.to_string()).as_deref())?;
+      git.set_ref(&tag_refname(&tag), previous.map(|p| p.to_string()).as_deref())?;
     }
     self.tags.borrow_mut().take();
     match (written, pending.head) {
@@ -92,10 +91,8 @@ impl Repo {
   pub fn update_tag(&self, tag: &str, spec: &str) -> Result<()> { self.set_tag(tag, spec, None) }
 
   fn set_tag(&self, tag: &str, spec: &str, annotation: Option<&str>) -> Result<()> {
-    let (GitVcsLevel::Local { repo, root, .. } | GitVcsLevel::Remote { repo, root, .. }) = &self.vcs else {
-      return Ok(());
-    };
-    let refname = format!("refs/tags/{}", tag);
+    let Some((repo, root)) = self.repo_and_root() else { return Ok(()) };
+    let refname = tag_refname(tag);
     let previous = repo.try_find_reference(refname.as_str())?.map(|r| r.id().detach());
     Git::new(root).tag(tag, spec, annotation, &self.identity())?;
     self.tags.borrow_mut().take();
@@ -121,7 +118,7 @@ impl Repo {
 
     // What counts is where a tag was before the release, and where it is now.
     for (tag, previous) in pending.tags_before() {
-      let refname = format!("refs/tags/{}", tag);
+      let refname = tag_refname(&tag);
       let current = repo.find_reference(refname.as_str())?.id().detach();
       match previous {
         Some(previous) if previous == current => continue,

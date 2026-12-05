@@ -135,9 +135,14 @@ impl Repo {
   }
 
   fn repo(&self) -> Result<&gix::Repository> {
+    self.repo_and_root().map(|(repo, _)| repo).ok_or_else(|| bad!("No repo at `none` level."))
+  }
+
+  /// The repository and its working tree: none at the None level.
+  fn repo_and_root(&self) -> Option<(&gix::Repository, &Path)> {
     match &self.vcs {
-      GitVcsLevel::None => err!("No repo at `none` level."),
-      GitVcsLevel::Local { repo, .. } | GitVcsLevel::Remote { repo, .. } => Ok(repo)
+      GitVcsLevel::None => None,
+      GitVcsLevel::Local { repo, root, .. } | GitVcsLevel::Remote { repo, root, .. } => Some((repo, root))
     }
   }
 
