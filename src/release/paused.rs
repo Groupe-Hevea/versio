@@ -24,7 +24,7 @@ pub fn write(state: CommitState) -> Result<()> {
 /// Reads the paused file, to resume its release.
 pub fn read() -> Result<CommitState> {
   let paused: Paused = serde_json::from_reader(BufReader::new(File::open(PAUSED_FILE)?))?;
-  Ok(paused.into())
+  paused.try_into()
 }
 
 #[derive(Deserialize, Serialize)]
@@ -76,10 +76,20 @@ impl From<CommitState> for Paused {
   }
 }
 
-impl From<Paused> for CommitState {
-  fn from(paused: Paused) -> CommitState {
+impl TryFrom<Paused> for CommitState {
+  type Error = crate::errors::Error;
+
+  fn try_from(paused: Paused) -> Result<CommitState> {
     let Paused { write, did_write, written, prev_tag, last_commits, old_tags, advance_prev, commit_config } = paused;
     let PausedWrite { proj_writes, proj_commands, tag_head, tag_commit, tag_head_or_last, new_tags, .. } = write;
+    // This versio never stages tags to move to HEAD or to a commit: a file that has some was paused by another build.
+    if !tag_head.is_empty() || !tag_commit.is_empty() {
+      bail!(
+        "{} has tags to move (`tag_head` or `tag_commit`) that this versio can't apply: resume with the versio that \
+         paused, or use `release --abort`.",
+        PAUSED_FILE
+      );
+    }
     let write = StateWrite {
       writes: Vec::new(),
       proj_writes,
@@ -90,7 +100,7 @@ impl From<Paused> for CommitState {
       tag_head_or_last,
       new_tags
     };
-    CommitState { write, did_write, written, prev_tag, last_commits, old_tags, advance_prev, commit_config }
+    Ok(CommitState { write, did_write, written, prev_tag, last_commits, old_tags, advance_prev, commit_config })
   }
 }
 
@@ -103,11 +113,11 @@ mod test {
   /// A `.versio-paused` file in the format `release --pause commit` writes, with a major subproject among its ids.
   const PAUSED: &str = include_str!("../../tests/fixtures/versio-paused.json");
 
-  fn read(json: &str) -> CommitState { serde_json::from_str::<Paused>(json).unwrap().into() }
+  fn read(json: &str) -> crate::errors::Result<CommitState> { serde_json::from_str::<Paused>(json).unwrap().try_into() }
 
   #[test]
   fn paused_file_round_trips() {
-    let state = read(PAUSED);
+    let state = read(PAUSED).unwrap();
     assert!(state.did_write);
     assert!(state.advance_prev);
     assert_eq!(state.prev_tag, "versio-prev");
@@ -124,6 +134,19 @@ mod test {
   fn paused_file_without_written() {
     let legacy = PAUSED.replace(r#""written":["Version.toml","CHANGELOG.md","lib/v1/package.json"],"#, "");
     assert_ne!(legacy, PAUSED);
-    assert!(read(&legacy).written.is_empty());
+    assert!(read(&legacy).unwrap().written.is_empty());
+  }
+
+  /// Tags to move to HEAD or to a commit can't be resumed: this versio never stages them.
+  #[test]
+  fn paused_file_with_tag_moves_is_refused() {
+    for (field, moves) in
+      [(r#""tag_head":[]"#, r#""tag_head":["v9.9.9"]"#), (r#""tag_commit":{}"#, r#""tag_commit":{"v9.9.9":"0123"}"#)]
+    {
+      let legacy = PAUSED.replace(field, moves);
+      assert_ne!(legacy, PAUSED);
+      let err = read(&legacy).err().expect("refused");
+      assert!(err.to_string().contains("tag_head"), "{err}");
+    }
   }
 }

@@ -38,6 +38,22 @@ fn pause_then_resume() {
   assert_eq!(snapshot_files(&sb), snapshot_files(&direct));
 }
 
+/// A paused file with tags to move to HEAD or to a commit is refused, and left in place for `--abort`.
+#[test]
+fn resume_refuses_tag_moves() {
+  let sb = paused();
+  let paused = sb.read(".versio-paused");
+  sb.write(".versio-paused", &paused.replace(r#""tag_head":[]"#, r#""tag_head":["v9.9.9"]"#));
+  let tags = sb.tags();
+
+  let out = sb.run(&["-l", "local", "release", "--resume"]);
+  assert!(!out.status.success());
+  let stderr = String::from_utf8_lossy(&out.stderr);
+  assert!(stderr.contains("tags to move (`tag_head` or `tag_commit`)"), "{stderr}");
+  assert!(sb.work.join(".versio-paused").exists());
+  assert_eq!(sb.tags(), tags, "nothing is tagged");
+}
+
 #[test]
 fn pause_then_abort() {
   let sb = paused();
