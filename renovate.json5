@@ -2,17 +2,39 @@
   extends: [
     'config:recommended',
     'github>aquaproj/aqua-renovate-config#2.15.0',
+    // aqua/aqua.yaml imports one file per tool: the default preset only looks at files named aqua.yaml.
+    'github>aquaproj/aqua-renovate-config:file#2.15.0(^aqua/imports/.*\\.ya?ml$)',
     'helpers:pinGitHubActionDigests',
     ':semanticCommitTypeAll(build)',
   ],
+  // This repository is a fork of chaaz/versio: the Renovate app skips forks unless told otherwise.
+  forkProcessing: 'enabled',
   dependencyDashboard: true,
   schedule: ['every weekend'],
   timezone: 'Europe/Paris',
+  // Security fixes known to OSV (RustSec included) get a pull request at once, whatever the schedule.
+  osvVulnerabilityAlerts: true,
   // A fix: a release follows, so a security fix of a dependency reaches the binaries. The tools (aqua,
   // github-actions) keep build: they aren't part of the binaries.
   vulnerabilityAlerts: {
     semanticCommitType: 'fix',
   },
+  // Transitive crates only move with the lock file: refresh it every week.
+  lockFileMaintenance: {
+    enabled: true,
+    schedule: ['every weekend'],
+  },
+  customManagers: [
+    {
+      // The Rust toolchain pinned for builds and CI.
+      customType: 'regex',
+      managerFilePatterns: ['/^rust-toolchain\\.toml$/'],
+      matchStrings: ['channel = "(?<currentValue>\\d+\\.\\d+\\.\\d+)"'],
+      depNameTemplate: 'rust',
+      packageNameTemplate: 'rust-lang/rust',
+      datasourceTemplate: 'github-releases',
+    },
+  ],
   packageRules: [
     {
       matchManagers: ['cargo'],
@@ -22,6 +44,11 @@
       groupName: 'cargo (non-major)',
       matchManagers: ['cargo'],
       matchUpdateTypes: ['minor', 'patch'],
+    },
+    {
+      // A bump of the aqua registry or of a tool needs `aqua update-checksum` (aqua/aqua-checksums.json).
+      matchFileNames: ['aqua/**'],
+      prBodyNotes: ['Run `aqua update-checksum` and commit `aqua/aqua-checksums.json` before merging: CI refuses tools without a checksum.'],
     },
   ],
 }
