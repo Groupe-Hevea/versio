@@ -11,7 +11,7 @@ projects:
       file: "Cargo.toml"
       toml: "package.version"
     hooks:
-      post_write: cargo update --workspace
+      post_write: cargo update --workspace && cargo update -p versio --manifest-path fuzz/Cargo.toml
 
 sizes:
   use_angular: true
