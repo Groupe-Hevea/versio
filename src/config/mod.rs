@@ -20,6 +20,7 @@ use schemars::JsonSchema;
 use serde::Deserialize;
 use sizes::{deser_sizes, insert_angular, schema_sizes};
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::iter::once;
 use std::path::Path;
 
 pub const CONFIG_FILENAME: &str = ".versio.yaml";
@@ -61,8 +62,11 @@ impl ConfigFile {
     ConfigFile::read(&files.read_file(CONFIG_FILENAME.as_ref())?)
   }
 
+  /// The current config, in the working tree `p`: unlike the configs of past commits, its dependencies must hold.
   pub fn from_dir<P: AsRef<Path>>(p: P) -> Result<ConfigFile> {
-    ConfigFile::from_files(&Files::Worktree(p.as_ref().to_path_buf()))
+    let config = ConfigFile::from_files(&Files::Worktree(p.as_ref().to_path_buf()))?;
+    config.check_depends()?;
+    Ok(config)
   }
 
   fn read(data: &str) -> Result<ConfigFile> {
@@ -113,6 +117,40 @@ impl ConfigFile {
   }
 
   pub fn commit_config(&self) -> &CommitConfig { &self.commit }
+
+  /// Checks that the projects depend on projects that exist (after the expansion of the subprojects), without cycles.
+  fn check_depends(&self) -> Result<()> {
+    for p in &self.projects {
+      if let Some(dep) = p.depends().keys().find(|dep| self.get_project(dep).is_none()) {
+        bail!("project {} depends on unknown project {}", p.id(), dep);
+      }
+    }
+
+    // A depth-first search, which meets a project again while it is still on the path only through a cycle.
+    fn visit<'c>(
+      config: &'c ConfigFile, id: &'c ProjectId, path: &mut Vec<&'c ProjectId>, done: &mut HashSet<&'c ProjectId>
+    ) -> Result<()> {
+      if let Some(start) = path.iter().position(|p| *p == id) {
+        let cycle: Vec<_> = path[start ..].iter().chain(once(&id)).map(|p| p.to_string()).collect();
+        bail!("dependency cycle between projects: {}", cycle.join(" -> "));
+      }
+      if !done.insert(id) {
+        return Ok(());
+      }
+      path.push(id);
+      for dep in config.get_project(id).into_iter().flat_map(|p| p.depends().keys()) {
+        visit(config, dep, path, done)?;
+      }
+      path.pop();
+      Ok(())
+    }
+
+    let mut done = HashSet::new();
+    for p in &self.projects {
+      visit(self, p.id(), &mut Vec::new(), &mut done)?;
+    }
+    Ok(())
+  }
 
   /// Check that IDs are unique, etc.
   fn validate(&self) -> Result<()> {
@@ -228,6 +266,30 @@ projects:
       "      tags:\n        default: \"0.0.0\"\n      optional: true\n"
     );
     assert!(ConfigFile::read(&config).is_err());
+  }
+
+  /// The current config in a working tree, with three projects whose dependencies are `depends`.
+  fn current_with_depends(depends: [&str; 3]) -> crate::errors::Result<ConfigFile> {
+    let dir = tempfile::TempDir::new().unwrap();
+    let projects: String = depends
+      .iter()
+      .enumerate()
+      .map(|(i, deps)| {
+        format!("  - name: p{i}\n    id: {i}\n    depends: {{ {deps} }}\n    version: {{ file: f{i} }}\n")
+      })
+      .collect();
+    std::fs::write(dir.path().join(".versio.yaml"), format!("projects:\n{}", projects)).unwrap();
+    ConfigFile::from_dir(dir.path())
+  }
+
+  #[test]
+  fn test_depends() {
+    let message = |depends| current_with_depends(depends).map(|_| ()).map_err(|e| format!("{:#}", e));
+    assert_eq!(message(["", "0: {}", "0: {}, 1: { size: minor }"]), Ok(()));
+    assert_eq!(message(["", "3: {}", ""]), Err("project 1 depends on unknown project 3".into()));
+    assert_eq!(message(["0: {}", "", ""]), Err("dependency cycle between projects: 0 -> 0".into()));
+    assert_eq!(message(["2: {}", "0: {}", "1: {}"]), Err("dependency cycle between projects: 0 -> 2 -> 1 -> 0".into()));
+    assert_eq!(message(["", "2: {}", "1: {}"]), Err("dependency cycle between projects: 1 -> 2 -> 1".into()));
   }
 
   #[test]
