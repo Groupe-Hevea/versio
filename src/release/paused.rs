@@ -3,8 +3,9 @@
 
 use super::commit::CommitState;
 use super::staging::StateWrite;
-use crate::config::{CommitConfig, ProjectId};
+use crate::config::ProjectId;
 use crate::errors::Result;
+use crate::git::CommitConfig;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs::{File, OpenOptions};

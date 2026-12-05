@@ -12,12 +12,12 @@ pub use project::{Depends, Project};
 
 use crate::analyze::AnnotatedMark;
 use crate::errors::Result;
-use crate::git::{FromTagBuf, Repo, Slice};
+use crate::git::{CommitConfig, FromTagBuf, Repo, Slice};
 use crate::snapshot::tags::OldTags;
 use crate::snapshot::{CurrentFiles, CurrentState, FilesRead, PrevFiles, PrevState, StateRead};
 use crate::version::Size;
 use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use sizes::{deser_sizes, insert_angular, schema_sizes};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
@@ -218,36 +218,6 @@ fn legal_tag(prefix: &str) -> bool {
   prefix.is_empty()
     || ((prefix.starts_with('_') || prefix.chars().next().unwrap().is_alphabetic())
       && (prefix.chars().all(|c| c.is_ascii() && (c == '/' || c == '_' || c == '-' || c.is_alphanumeric()))))
-}
-
-#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone)]
-pub struct CommitConfig {
-  #[serde(default = "CommitConfig::default_message")]
-  message: String,
-  #[serde(default = "CommitConfig::default_author")]
-  author: String,
-  #[serde(default = "CommitConfig::default_email")]
-  email: String
-}
-
-impl CommitConfig {
-  pub fn message(&self) -> &str { &self.message }
-  pub fn author(&self) -> &str { &self.author }
-  pub fn email(&self) -> &str { &self.email }
-
-  pub fn default_message() -> String { "build(deploy): Versio update versions".into() }
-  pub fn default_author() -> String { "Versio".into() }
-  pub fn default_email() -> String { "noreply@versio.invalid".into() }
-}
-
-impl Default for CommitConfig {
-  fn default() -> Self {
-    Self {
-      message: CommitConfig::default_message(),
-      author: CommitConfig::default_author(),
-      email: CommitConfig::default_email()
-    }
-  }
 }
 
 fn default_prev_tag() -> String { "versio-prev".into() }

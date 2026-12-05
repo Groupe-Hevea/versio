@@ -8,9 +8,9 @@ mod cli;
 mod github_url;
 mod types;
 
-pub use types::{Auth, CommitInfoBuf, FromTag, FromTagBuf, FullPr, GithubInfo, Span};
+pub use types::{Auth, CommitConfig, CommitInfoBuf, FromTag, FromTagBuf, FullPr, GithubInfo, Span};
 
-use crate::config::{CONFIG_FILENAME, CommitConfig};
+use crate::config::CONFIG_FILENAME;
 use crate::errors::{Context as _, Result};
 use crate::vcs::{VcsLevel, VcsState};
 use cli::{Git, Identity};

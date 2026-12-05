@@ -1,9 +1,9 @@
 //! Committing, tagging and publishing a staged release.
 
 use super::staging::StateWrite;
-use crate::config::{CommitConfig, ProjectId};
+use crate::config::ProjectId;
 use crate::errors::Result;
-use crate::git::Repo;
+use crate::git::{CommitConfig, Repo};
 use crate::snapshot::tags::PrevTagMessage;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};

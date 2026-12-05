@@ -4,7 +4,8 @@ use crate::errors::Result;
 use gix::ObjectId;
 use jiff::Timestamp;
 use regex::Regex;
-use serde::Deserialize;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 use std::cmp::Ordering;
 use std::fmt;
 use std::sync::LazyLock;
@@ -233,6 +234,37 @@ pub fn extract_kind(message: &str) -> String {
       if kind.ends_with('!') { "!".into() } else { kind.to_lowercase() }
     }
     _ => "-".to_string()
+  }
+}
+
+// The message and identity of the commits of a release. (Not a doc comment, which would end up in the JSON schema.)
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone)]
+pub struct CommitConfig {
+  #[serde(default = "CommitConfig::default_message")]
+  message: String,
+  #[serde(default = "CommitConfig::default_author")]
+  author: String,
+  #[serde(default = "CommitConfig::default_email")]
+  email: String
+}
+
+impl CommitConfig {
+  pub fn message(&self) -> &str { &self.message }
+  pub fn author(&self) -> &str { &self.author }
+  pub fn email(&self) -> &str { &self.email }
+
+  pub fn default_message() -> String { "build(deploy): Versio update versions".into() }
+  pub fn default_author() -> String { "Versio".into() }
+  pub fn default_email() -> String { "noreply@versio.invalid".into() }
+}
+
+impl Default for CommitConfig {
+  fn default() -> Self {
+    Self {
+      message: CommitConfig::default_message(),
+      author: CommitConfig::default_author(),
+      email: CommitConfig::default_email()
+    }
   }
 }
 
