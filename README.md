@@ -3,6 +3,7 @@
 [![CI](https://github.com/Groupe-Hevea/versio/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Groupe-Hevea/versio/actions/workflows/ci.yml?query=branch%3Amain)
 [![Release](https://img.shields.io/github/v/release/Groupe-Hevea/versio?sort=semver)](https://github.com/Groupe-Hevea/versio/releases/latest)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/Groupe-Hevea/versio/badge)](https://scorecard.dev/viewer/?uri=github.com/Groupe-Hevea/versio)
+[![Coverage](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FGroupe-Hevea%2Fversio%2Fbadges%2Fcoverage.json)](./docs/contributing.md#testing)
 [![Fuzzing](https://github.com/Groupe-Hevea/versio/actions/workflows/fuzz.yml/badge.svg?branch=main)](https://github.com/Groupe-Hevea/versio/actions/workflows/fuzz.yml)
 [![Rust 1.100+](https://img.shields.io/badge/rust-1.100%2B-orange?logo=rust)](https://www.rust-lang.org/)
 [![Renovate](https://img.shields.io/badge/renovate-enabled-brightgreen?logo=renovatebot)](https://github.com/Groupe-Hevea/versio/issues?q=is%3Aissue+author%3Aapp%2Frenovate)
