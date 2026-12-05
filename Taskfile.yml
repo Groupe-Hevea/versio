@@ -37,7 +37,7 @@ tasks:
     desc: Run the tests and check how much of the code they cover (`task coverage -- --html` writes a report)
     cmds:
       - rustup component add llvm-tools
-      - cargo llvm-cov --locked --fail-under-lines 93 --fail-under-regions 87 {{.CLI_ARGS}}
+      - cargo llvm-cov --locked --fail-under-lines 95 --fail-under-regions 89 {{.CLI_ARGS}}
 
   deny:
     desc: Check advisories, licenses, banned or duplicate crates and sources

@@ -98,3 +98,41 @@ impl<'de, T: Deserialize<'de>> DeserializeSeed<'de> for NthElement<'_, T> {
     deserializer.deserialize_any(self)
   }
 }
+
+#[cfg(test)]
+mod test {
+  use super::NthElement;
+  use crate::scan::parts::parse_path;
+  use serde::de::DeserializeSeed;
+
+  fn nth(json: &str, path: &str) -> Result<String, String> {
+    let parts = parse_path(path);
+    NthElement::<String>::new(&parts)
+      .deserialize(&mut serde_json::Deserializer::from_str(json))
+      .map_err(|e| e.to_string())
+  }
+
+  #[test]
+  fn follows_keys_and_indexes() {
+    let json = r#"{"skip": {"deep": [1, 2]}, "a": [{"b": "x"}, {"b": "y", "c": "z"}], "after": 1}"#;
+    assert_eq!(nth(json, "a.1.b").unwrap(), "y");
+    assert_eq!(nth(json, "a.1.c").unwrap(), "z");
+    assert_eq!(nth(r#"["p", "q", "r"]"#, "2").unwrap(), "r");
+  }
+
+  #[test]
+  fn reports_what_isnt_there() {
+    assert!(nth(r#"{"a": 1}"#, "b").unwrap_err().contains("missing field `b`"));
+    assert!(nth(r#"["p"]"#, "3").unwrap_err().contains("invalid length 1"), "too short to skip to it");
+    assert!(nth(r#"["p"]"#, "1").unwrap_err().contains("invalid length 1"), "nothing at it");
+    assert!(nth(r#"[["p"]]"#, "0.1").unwrap_err().contains("invalid length 1"), "nested");
+  }
+
+  #[test]
+  fn reports_the_wrong_shape() {
+    let err = nth(r#"{"a": 1}"#, "0").unwrap_err();
+    assert!(err.contains("invalid type: map, expected a part that is Seq(0)"), "{}", err);
+    let err = nth(r#"["p"]"#, "a").unwrap_err();
+    assert!(err.contains("invalid type: sequence, expected a part that is Map(\"a\")"), "{}", err);
+  }
+}
