@@ -40,8 +40,14 @@ pub fn build_plan(repo: &Repo, current: &ConfigFile, auth: &Option<Auth>, change
 }
 
 struct PlanBuilder<'s> {
+  /// The pull request being planned, for each current project whose files it changes: only with those commits.
   on_pr_sizes: BTreeMap<ProjectId, LoggedPr>,
+  /// The pull request being planned, with all its commits, in case it changes no project.
   on_ineffective: Option<LoggedPr>,
+  /// The commit being planned, and its size: none if there is no current project.
+  on_commit: Option<(Rc<CommitMeta>, Size)>,
+  /// Whether every current project has its size and changelog yet, as they do once a pull request is planned.
+  seeded: bool,
   past: PastCoverage<'s>,
   /// What the projects covered at the commit being planned.
   prev: Option<Rc<Coverages>>,
@@ -61,6 +67,8 @@ impl<'s> PlanBuilder<'s> {
     PlanBuilder {
       on_pr_sizes: BTreeMap::new(),
       on_ineffective: None,
+      on_commit: None,
+      seeded: false,
       past: PastCoverage::new(repo),
       prev: None,
       current,
@@ -82,20 +90,26 @@ impl<'s> PlanBuilder<'s> {
       .github_info
       .as_ref()
       .map(|gh| format!("https://github.com/{}/{}/pull/{}", gh.owner_name(), gh.repo_name(), pr.number()));
-    self.on_pr_sizes =
-      self.current.projects().iter().map(|p| (p.id().clone(), LoggedPr::capture(pr, url.clone()))).collect();
+    self.on_pr_sizes = BTreeMap::new();
     self.on_ineffective = Some(LoggedPr::capture(pr, url));
+    self.on_commit = None;
     Ok(())
   }
 
   pub fn finish_pr(&mut self) -> Result<()> {
     trace!("planning PR done.");
-    let mut found = false;
+    if !self.seeded {
+      for project in self.current.projects() {
+        self.incrs.entry(project.id().clone()).or_insert((Size::Empty, Changelog::empty()));
+      }
+      self.seeded = true;
+    }
+
+    // A project has the pull request only if one of its commits applies to it.
+    let found = !self.on_pr_sizes.is_empty();
     for (proj_id, logged_pr) in std::mem::take(&mut self.on_pr_sizes) {
       let (size, changelog) = self.incrs.entry(proj_id).or_insert((Size::Empty, Changelog::empty()));
-      let pr_size = logged_pr.commits.iter().filter(|c| c.applies).map(|c| c.size).max();
-      if let Some(pr_size) = pr_size {
-        found = true;
+      if let Some(pr_size) = logged_pr.commits.iter().map(|c| c.size).max() {
         *size = max(*size, pr_size);
         changelog.add_entry(logged_pr, pr_size);
       }
@@ -119,8 +133,9 @@ impl<'s> PlanBuilder<'s> {
       .map(|gh| format!("https://github.com/{}/{}/commit/{}", gh.owner_name(), gh.repo_name(), id));
     trace!("  planning commit {} at {}.", id, url.as_deref().unwrap_or("<no url>"));
 
-    // Every project of the PR is a current project, and the size of a commit doesn't depend on the project.
-    if self.on_pr_sizes.is_empty() {
+    // The size of a commit doesn't depend on the project.
+    self.on_commit = None;
+    if self.current.projects().is_empty() {
       return Ok(());
     }
     // The placeholders of a best guess have no files and no kind: they never apply, so they get no size, and are no
@@ -132,9 +147,10 @@ impl<'s> PlanBuilder<'s> {
     }
     let meta =
       Rc::new(CommitMeta::new(id.to_string(), commit.summary().to_string(), commit.message().to_string(), url));
-    for logged_pr in self.on_pr_sizes.values_mut().chain(self.on_ineffective.as_mut()) {
-      logged_pr.commits.push(LoggedCommit::new(meta.clone(), size));
+    if let Some(ineffective) = self.on_ineffective.as_mut() {
+      ineffective.commits.push(LoggedCommit::new(meta.clone(), size));
     }
+    self.on_commit = Some((meta, size));
     Ok(())
   }
 
@@ -142,20 +158,24 @@ impl<'s> PlanBuilder<'s> {
     trace!("    planning file {}.", path);
     let prev = self.prev.as_ref().ok_or_else(|| bad!("No config: not on a commit"))?;
     for prev_project in prev.candidates(path) {
-      if let Some(logged_pr) = self.on_pr_sizes.get_mut(prev_project.id()) {
-        trace!("      vs current project {}.", prev_project.id());
-        // The commit being planned is the last one pushed.
-        let commit = logged_pr.commits.last_mut().ok_or_else(|| bad!("Not on a commit"))?;
-        if commit.applies {
-          trace!("        already covered.");
-        } else if prev_project.covers(path)? {
-          commit.applies = true;
-          trace!("        covered.");
-        } else {
-          trace!("        not covered.");
-        }
+      let id = prev_project.id();
+      if self.current.get_project(id).is_none() {
+        trace!("      project {} doesn't currently exist.", id);
+        continue;
+      }
+      trace!("      vs current project {}.", id);
+      let (meta, size) = self.on_commit.as_ref().ok_or_else(|| bad!("Not on a commit"))?;
+      // The commit being planned is the last one a project has.
+      let logged_pr = self.on_pr_sizes.get(id);
+      if logged_pr.and_then(|pr| pr.commits.last()).is_some_and(|commit| commit.is(meta)) {
+        trace!("        already covered.");
+      } else if prev_project.covers(path)? {
+        let pr = self.on_ineffective.as_ref().ok_or_else(|| bad!("Not in a PR"))?;
+        let logged_pr = self.on_pr_sizes.entry(id.clone()).or_insert_with(|| pr.without_commits());
+        logged_pr.commits.push(LoggedCommit::applying(meta.clone(), *size));
+        trace!("        covered.");
       } else {
-        trace!("      project {} doesn't currently exist.", prev_project.id());
+        trace!("        not covered.");
       }
     }
     Ok(())

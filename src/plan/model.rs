@@ -102,6 +102,11 @@ impl LoggedPr {
     }
   }
 
+  /// The same pull request, with no commits yet.
+  pub(super) fn without_commits(&self) -> LoggedPr {
+    LoggedPr { commits: Vec::new(), title: self.title.clone(), url: self.url.clone(), ..*self }
+  }
+
   pub fn number(&self) -> u32 { self.number }
   pub fn title(&self) -> &str { &self.title }
   pub fn best_guess(&self) -> bool { self.best_guess }
@@ -135,6 +140,14 @@ impl LoggedCommit {
   pub fn new(meta: Rc<CommitMeta>, size: Size) -> LoggedCommit {
     LoggedCommit { meta, size, applies: false, duplicate: false }
   }
+
+  /// A commit that applies to the project whose changelog it is in.
+  pub(super) fn applying(meta: Rc<CommitMeta>, size: Size) -> LoggedCommit {
+    LoggedCommit { meta, size, applies: true, duplicate: false }
+  }
+
+  /// Whether this is the commit that `meta` describes, for the same planning.
+  pub(super) fn is(&self, meta: &Rc<CommitMeta>) -> bool { Rc::ptr_eq(&self.meta, meta) }
 
   pub fn applies(&self) -> bool { self.applies }
   pub fn duplicate(&self) -> bool { self.duplicate }
