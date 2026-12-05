@@ -3,7 +3,6 @@
 use crate::errors::Result;
 use crate::git::Repo;
 use std::cmp::{max, min};
-use std::str::FromStr;
 use tracing::debug;
 
 #[derive(PartialEq, PartialOrd, Eq, Ord, Clone, Copy, Debug)]
@@ -76,21 +75,5 @@ pub enum VcsLevel {
 }
 
 impl VcsLevel {
-  pub fn is_none(&self) -> bool { matches!(self, Self::None) }
   pub fn is_local(&self) -> bool { matches!(self, Self::Local) }
-  pub fn is_network(&self) -> bool { matches!(self, Self::Remote | Self::Smart) }
-}
-
-impl FromStr for VcsLevel {
-  type Err = crate::errors::Error;
-
-  fn from_str(v: &str) -> Result<VcsLevel> {
-    match v {
-      "none" => Ok(VcsLevel::None),
-      "local" => Ok(VcsLevel::Local),
-      "remote" => Ok(VcsLevel::Remote),
-      "smart" => Ok(VcsLevel::Smart),
-      other => err!("Illegal vcs level \"{}\".", other)
-    }
-  }
 }

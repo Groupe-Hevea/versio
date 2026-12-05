@@ -1,13 +1,11 @@
 //! The ids of the projects.
 
 use super::project::SubExtent;
-use crate::errors::Result;
 use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
 use serde::ser::Serializer;
 use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 use std::fmt;
-use std::str::FromStr;
 
 #[derive(Hash, Debug, Eq, PartialEq, Ord, PartialOrd, Clone, Deserialize)]
 #[serde(try_from = "RawProjectId")]
@@ -24,11 +22,6 @@ impl ProjectId {
     assert!(self.majors.is_empty(), "ProjectId {} expanding.", self);
     ProjectId { id: self.id, majors: sub.majors().to_vec() }
   }
-}
-
-impl FromStr for ProjectId {
-  type Err = crate::errors::Error;
-  fn from_str(v: &str) -> Result<ProjectId> { Ok(ProjectId::from_id(v.parse()?)) }
 }
 
 impl fmt::Display for ProjectId {

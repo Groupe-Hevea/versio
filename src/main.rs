@@ -1,9 +1,6 @@
 //! Versio is a version management utility.
 
-mod cli;
-
 use tracing_subscriber::{EnvFilter, fmt, prelude::*};
-use versio::commands::early_info;
 use versio::errors::Result;
 
 #[tokio::main(flavor = "current_thread")]
@@ -29,7 +26,5 @@ async fn run() -> Result<()> {
 
   tracing_subscriber::registry().with(fmt::layer().event_format(format)).with(EnvFilter::from_default_env()).init();
 
-  let info = early_info()?;
-  std::env::set_current_dir(info.working_dir())?;
-  cli::execute(&info).await
+  versio::cli::run().await
 }

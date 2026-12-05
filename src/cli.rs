@@ -1,11 +1,11 @@
-//! The command-line options for the executable.
+//! The command-line options of the executable, and the command they run.
 
+use crate::commands::*;
+use crate::errors::Result;
+use crate::init::init;
+use crate::vcs::{VcsLevel, VcsRange};
 use clap::error::ErrorKind;
 use clap::{ArgGroup, CommandFactory, Parser, Subcommand, ValueEnum};
-use versio::commands::*;
-use versio::errors::Result;
-use versio::init::init;
-use versio::vcs::{VcsLevel, VcsRange};
 
 #[derive(Parser, Debug)]
 #[clap(author, version, about, long_about = None)]
@@ -268,7 +268,14 @@ enum PauseStage {
   Commit
 }
 
-pub async fn execute(early_info: &EarlyInfo) -> Result<()> {
+/// Runs the command of the command line from the root of the projects.
+pub async fn run() -> Result<()> {
+  let info = early_info()?;
+  std::env::set_current_dir(info.working_dir())?;
+  execute(&info).await
+}
+
+async fn execute(early_info: &EarlyInfo) -> Result<()> {
   let id_required = early_info.project_count() != 1;
   let cli = Cli::parse();
   verify_cli(&cli, id_required)?;

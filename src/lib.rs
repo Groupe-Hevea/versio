@@ -2,22 +2,23 @@
 
 #[macro_use]
 pub mod errors;
-pub mod commands;
-pub mod init;
-pub(crate) mod scan;
-pub mod vcs;
+pub mod cli;
 
 mod analyze;
+mod commands;
 mod config;
 mod git;
 mod github;
+mod init;
 mod mark;
 mod mono;
 mod output;
 mod plan;
 mod prefs;
 mod release;
+mod scan;
 mod shell;
 mod snapshot;
 mod template;
+mod vcs;
 mod version;
