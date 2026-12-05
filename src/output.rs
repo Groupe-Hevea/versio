@@ -165,12 +165,15 @@ pub fn changes(changes: &Changes) -> String {
 pub async fn plan(
   plan: &Plan, mono: &Mono, id: Option<&ProjectId>, template: Option<&str>, orig_dir: &Path
 ) -> Result<String> {
-  let mut out = match template {
-    Some(template) => template_plan(plan, mono, id, template, orig_dir).await?,
-    None => plan_incrs(plan, mono, id)?
-  };
-  plan_ineffective(&mut out, plan);
-  Ok(out)
+  match template {
+    // Only what the template makes: it may be meant for a machine to read, as the JSON one is.
+    Some(template) => template_plan(plan, mono, id, template, orig_dir).await,
+    None => {
+      let mut out = plan_incrs(plan, mono, id)?;
+      plan_ineffective(&mut out, plan);
+      Ok(out)
+    }
+  }
 }
 
 fn plan_incrs(plan: &Plan, mono: &Mono, only: Option<&ProjectId>) -> Result<String> {

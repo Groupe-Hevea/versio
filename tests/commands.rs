@@ -288,3 +288,16 @@ fn logs_leave_the_output_alone() {
   assert_eq!(String::from_utf8(logged.stdout).unwrap(), quiet);
   assert!(String::from_utf8_lossy(&logged.stderr).contains("TRACE"), "the logs are written");
 }
+
+/// A plan through a template prints only what the template makes: the JSON one stays JSON, even with a commit that
+/// applies to no project.
+#[test]
+fn plan_template_prints_only_the_template() {
+  let sb = Sandbox::local();
+  seed(&sb);
+  sb.commit("docs: unrelated readme", &[("README.md", "hello\n")]);
+  assert!(sb.versio(&["-l", "local", "plan"]).contains("Unapplied"), "a commit applies to no project");
+  let out = sb.versio(&["-l", "local", "plan", "-i", "1", "-t", "builtin:json"]);
+  let parsed: Result<serde_json::Value, _> = serde_json::from_str(&out);
+  assert!(parsed.is_ok(), "{:?}: {}", parsed.err(), out);
+}

@@ -174,8 +174,9 @@ along with their options and flags. You can always use `versio help` or
     given ID.
   - `--template` (`-t <url>`): use a changelog template (such as
     `builtin:json`), instead of a simple text output, when displaying
-    the plan. Must be used with `--id` if the repo contains more than
-    one project. See [Changelog Management](./changelog.md) for more.
+    the plan: the output is then only what the template makes, without
+    the "Unapplied" section. Must be used with `--id` if the repo
+    contains more than one project. See [Changelog Management](./changelog.md) for more.
 - `info`: Outputs a JSON document with information about projects:
   - `--id` (`-i <ID>`): include a single project with the given ID (you
     can provide this option more than once).
