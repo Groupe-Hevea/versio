@@ -195,7 +195,7 @@ pub async fn release(
   let plan = mono.build_plan().await?;
 
   if let Err((should, is)) = mono.check_branch() {
-    bail!("Branch name \"{}\"\" doesn't match \"{}\".", is, should);
+    bail!("Branch name \"{}\" doesn't match \"{}\".", is, should);
   }
 
   if plan.incrs().is_empty() {

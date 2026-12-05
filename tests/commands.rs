@@ -82,6 +82,21 @@ fn set_writes_the_version() {
 }
 
 #[test]
+fn release_refuses_another_branch() {
+  let sb = Sandbox::local();
+  let config = CONFIG.replace("  prev_tag: \"versio-prev\"\n", "  prev_tag: \"versio-prev\"\n  branch: \"release\"\n");
+  assert_ne!(config, CONFIG);
+  seed(&sb);
+  sb.commit("chore: release from the release branch", &[(".versio.yaml", &config)]);
+  feature_work(&sb);
+
+  let out = sb.run(&["-l", "local", "release"]);
+  assert!(!out.status.success());
+  let stderr = String::from_utf8_lossy(&out.stderr);
+  assert!(stderr.contains("Branch name \"main\" doesn't match \"release\".\n"), "{}", stderr);
+}
+
+#[test]
 fn release_show_all() {
   let sb = Sandbox::local();
   seed(&sb);
