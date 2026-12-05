@@ -100,8 +100,8 @@ $ versio <global options> [subcommand] <subcommand options>
 - `vcs-level` (`-l`), `vcs-level-min` (`-m`), `vcs-level-max` (`-x`):
   see the [VCS Levels](./vcs_levels.md) page for a description of these
   global options.
-- `no-current` (`-c`): when the calculated vcs level is "local",
-  commands that make no changes (`check`, `get`, `show`, `diff`,
+- `no-current` (`-c`): when the calculated vcs level is "local" or
+  higher, commands that make no changes (`check`, `get`, `show`, `diff`,
   `files`, `changes`, `plan`, `info`) will not verify that the repo is
   current. `set` and `release` commit what they change, so they ignore
   it, with a warning.

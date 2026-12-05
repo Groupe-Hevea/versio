@@ -2,7 +2,8 @@
 //!
 //! Reading the repository (history, trees, tags, configuration, status) and fetching go through gitoxide. What it
 //! can't do yet goes through the `git` command: committing and tagging (so the user's signing setup applies),
-//! fast-forwarding the working tree, and pushing, which happens once, atomically, at the end of a release.
+//! fast-forwarding the working tree (only for a command that writes), and pushing, which happens once, atomically,
+//! at the end of a release.
 
 mod cli;
 mod github_url;
@@ -62,7 +63,8 @@ enum GitVcsLevel {
 impl Repo {
   // The methods of `Repo` do the best they can at the current VCS level. For example, `commits_to_head` returns
   // nothing at None, and the commits from the given spec to HEAD at Local. At Remote and Smart, it first fetches the
-  // current branch (fast-forwarding the working tree to it), then returns the commits from the spec to its head.
+  // current branch, then returns the commits from the spec to its remote head; a command that writes also
+  // fast-forwards the branch and working tree to it.
   //
   // Methods that take or return git OIDs fail at None: OIDs only make sense in a repository. Methods that only deal
   // with names, such as `commits_to_head` or `tags_matching`, work at any VCS level.
@@ -269,8 +271,8 @@ impl Repo {
     }
   }
 
-  /// The commit that `spec` points at. At the remote levels, branches are fetched first, and the current branch
-  /// is fast-forwarded to its remote counterpart.
+  /// The commit that `spec` points at. At the remote levels, branches are fetched first (into their remote-tracking
+  /// branches), and for a command that writes, the current branch is fast-forwarded to its remote counterpart.
   pub fn get_oid(&self, spec: &str) -> Result<ObjectId> {
     match &self.vcs {
       GitVcsLevel::None => bail!("Can't get OID at `none`."),
@@ -279,6 +281,10 @@ impl Repo {
           self.verify_current().context("Can't complete get.")?;
         }
         peel_to_commit_id(repo, spec)
+      }
+      // A command that only reads leaves the current branch where it is: its HEAD is the remote's head of the branch.
+      GitVcsLevel::Remote { branch_name: Some(branch_name), .. } if spec == "HEAD" && !self.writes => {
+        self.get_oid(branch_name)
       }
       GitVcsLevel::Remote { repo, .. } if spec == "HEAD" => {
         if !self.ignore_current {
@@ -290,7 +296,7 @@ impl Repo {
         if let Some(oid) = self.fetches.borrow().get(spec) {
           return Ok(*oid);
         }
-        self.verify_current().context("Can't start fetch.")?;
+        self.verify_fetch().context("Can't start fetch.")?;
 
         let tracking = format!("refs/remotes/{}/{}", remote_name, spec);
         let outcome = fetch(repo, remote_name, &[&format!("+refs/heads/{}:{}", spec, tracking)])?;
@@ -299,7 +305,8 @@ impl Repo {
         }
         let oid = peel_to_commit_id(repo, &tracking)?;
 
-        if branch_name.as_deref() == Some(spec) {
+        // Only a command that writes moves the current branch: one that reads reads the remote's.
+        if self.writes && branch_name.as_deref() == Some(spec) {
           info!("Fast-forwarding \"{}\" to {}.", spec, oid);
           Git::new(root).merge_ff_only(&oid.to_string())?;
         }
@@ -323,7 +330,7 @@ impl Repo {
       }
     }
     // One branch is fetched as well by `get_oid`; it also checks first that the working tree is current.
-    if wanted.len() < 2 || self.verify_current().is_err() {
+    if wanted.len() < 2 || self.verify_fetch().is_err() {
       return;
     }
 
@@ -454,6 +461,12 @@ impl Repo {
       None => clean.insert(check_clean(self.repo()?).map_err(|e| format!("{:#}", e)))
     };
     clean.clone().map_err(|e| bad!("{}", e))
+  }
+
+  /// Before a fetch: a command that writes fast-forwards the current branch, which needs a clean working tree; one
+  /// that reads needs it as at the local level, unless told to ignore it.
+  fn verify_fetch(&self) -> Result<()> {
+    if self.writes || !self.ignore_current { self.verify_current() } else { Ok(()) }
   }
 
   /// The commits to hide from a walk starting at `from`: `from` itself, or its parents if it's included.

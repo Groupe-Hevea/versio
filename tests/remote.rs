@@ -81,3 +81,25 @@ fn release_takes_the_remote_tags() {
   assert_eq!(at(&sb, Sandbox::git), at(&sb, Sandbox::remote_git), "the local versio-prev is the remote's");
   assert_eq!(sb.tags(), sb.remote_tags());
 }
+
+/// Reading at the remote levels reads the remote branch, but leaves the local branch and working tree where they are.
+#[test]
+fn reads_leave_the_branch_alone() {
+  let sb = remote_with_branches(&[]);
+  // Behind the remote by the last two commits.
+  sb.git(&["reset", "-q", "--hard", "HEAD~2"]);
+  let head = sb.git(&["rev-parse", "HEAD"]);
+
+  for args in READS {
+    sb.versio(args);
+    assert_eq!(sb.git(&["rev-parse", "HEAD"]), head, "{:?} moved the branch", args);
+    assert_eq!(sb.git(&["status", "--porcelain"]), "", "{:?} changed the working tree", args);
+  }
+  let plan = sb.versio(&["-l", "remote", "plan"]);
+  assert!(plan.contains("fix: beta stops crashing"), "the plan reads the remote branch: {}", plan);
+
+  // Nothing moves, so a read can ignore local changes, as at the local level.
+  sb.write("README.md", "local change\n");
+  assert!(!sb.run(&["-l", "remote", "plan"]).status.success(), "the working tree must be current");
+  sb.versio(&["-c", "-l", "remote", "plan"]);
+}

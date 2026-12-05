@@ -17,11 +17,15 @@ There are four such levels, ordered from minimal to maximal:
 
 - **Remote**: The command interacts fully with the VCS system, including
   a guarantee that the local repository is fully synced with the remote
-  both before and after the command executes. A command that only reads
-  (all but `set` and `release`) reads the tags of the remote without
-  changing the local ones: it fetches them apart, under
-  `refs/versio/tags/<remote>/`, and reads them in place of the local
-  tags of the same names.
+  both before and after the command executes. Only `set` and `release`
+  change the local repository to match the remote, fast-forwarding the
+  current branch and taking the remote's tags. A command that only reads
+  (all the others) leaves the local branch, working tree and tags as they
+  are: it reads the commits of the remote branch from its
+  remote-tracking branch (the versions of the projects still come from
+  the working tree), and the tags of the remote from a separate fetch,
+  under `refs/versio/tags/<remote>/`, in place of the local tags of the
+  same names.
 
 - **Smart**: As "Remote", but also applies intelligence that requires
   interaction with other VCS-related entities e.g. the GitHub API. For
@@ -55,15 +59,16 @@ local release --resume` to commit and tag only the local repo.
 
 ### Vs Current
 
-The `--no-current` flag only works on some commands, and only when the
-final VCS level is calculated as "local" (see "Calculation" below).
-Normally all commands at the "local" level will verify that the repo is
-current: i.e., it does not contain local modifications or untracked
-files. Some commands don't make any changes though, so it may be safe to
-run them without this check, depending on your workflow.
+The `--no-current` flag only works on the commands that make no changes
+(all but `set` and `release`), and only when the final VCS level is
+calculated as "local" or higher (see "Calculation" below). Normally all
+commands at those levels will verify that the repo is current: i.e., it
+does not contain local modifications or untracked files. Some commands
+don't make any changes though, so it may be safe to run them without
+this check, depending on your workflow.
 
-At a VCS level of "remote" or higher, the check is always done (the
-`--no-current` flag is ignored) because only a current repo can be
+`set` and `release` always do the check (they warn that they ignore
+`--no-current`), because only a current repo can be committed, and
 reconciled with remote changes. At the level of "none", the VCS isn't
 consulted in any case, so the flag is effectively ignored.
 
