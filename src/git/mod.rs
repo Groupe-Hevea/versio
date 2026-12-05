@@ -170,13 +170,13 @@ impl Repo {
     }
   }
 
-  /// Fails if an operation (merge, rebase...) is in progress, or if the working tree has any change, untracked
-  /// files included.
+  /// Fails if an operation (merge, rebase...) is in progress, or if the working tree has any change. Untracked files
+  /// only count for a command that commits: it would commit them, and remove them if the release fails.
   fn verify_current(&self) -> Result<()> {
     let mut clean = self.clean.borrow_mut();
     let clean = match clean.as_ref() {
       Some(clean) => clean,
-      None => clean.insert(check_clean(self.repo()?).map_err(|e| format!("{:#}", e)))
+      None => clean.insert(check_clean(self.repo()?, self.writes).map_err(|e| format!("{:#}", e)))
     };
     clean.clone().map_err(|e| bad!("{}", e))
   }
@@ -246,13 +246,24 @@ fn peel_to_commit_id(repo: &gix::Repository, spec: &str) -> Result<ObjectId> {
   Ok(id.object()?.peel_to_commit().with_context(|| format!("{} isn't a commit", spec))?.id)
 }
 
-fn check_clean(repo: &gix::Repository) -> Result<()> {
+fn check_clean(repo: &gix::Repository, untracked: bool) -> Result<()> {
+  use gix::status::{Item, UntrackedFiles, index_worktree};
+
   if let Some(state) = repo.state() {
     bail!("Repository is in the middle of an operation: {:?}.", state);
   }
-  let status = repo.status(gix::progress::Discard)?.untracked_files(gix::status::UntrackedFiles::Files);
+  let untracked_files = if untracked { UntrackedFiles::Files } else { UntrackedFiles::None };
+  let status = repo.status(gix::progress::Discard)?.untracked_files(untracked_files);
   if let Some(item) = status.into_iter(None)?.next() {
-    bail!("Repository is not current: {} has changed.", item?.location());
+    let item = item?;
+    if matches!(item, Item::IndexWorktree(index_worktree::Item::DirectoryContents { .. })) {
+      bail!(
+        "Repository is not current: {} is untracked, and versio would commit it. Commit it, remove it, or have git \
+         ignore it.",
+        item.location()
+      );
+    }
+    bail!("Repository is not current: {} has changed.", item.location());
   }
   Ok(())
 }

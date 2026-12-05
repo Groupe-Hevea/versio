@@ -73,13 +73,17 @@ The `--no-current` flag only works on the commands that make no changes
 (all but `set` and `release`), and only when the final VCS level is
 calculated as "local" or higher (see "Calculation" below). Normally all
 commands at those levels will verify that the repo is current: i.e., it
-does not contain local modifications or untracked files. Some commands
-don't make any changes though, so it may be safe to run them without
-this check, depending on your workflow.
+does not contain local modifications. Some commands don't make any
+changes though, so it may be safe to run them without this check,
+depending on your workflow.
 
 `set` and `release` always do the check (they warn that they ignore
 `--no-current`), because only a current repo can be committed, and
-reconciled with remote changes. At the level of "none", the VCS isn't
+reconciled with remote changes. They also refuse untracked files, which
+they would commit (and remove, if the release fails): commit them,
+remove them, or have git ignore them. The commands that make no changes
+don't mind untracked files, which change nothing they read. At the
+level of "none", the VCS isn't
 consulted in any case, so the flag is effectively ignored.
 
 ## Calculation
