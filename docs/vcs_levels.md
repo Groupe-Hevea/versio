@@ -111,10 +111,11 @@ The `init` and `schema` commands do not interact with VCS, and so ignore
 all VCS levels.
 
 Most Versio commands try to find the `root` of a repository to run in:
-this is either the base directory of the local VCS (if any is detected),
-or it's the nearest (inclusive) ancestor from the current working
-directory that contains a `.versio.yaml` config file. If neither such
-directory can be found, then the current directory is used.
+at the "Local" level and above, this is the working tree of the
+repository; at the "None" level, it's the nearest (inclusive) ancestor
+of the current working directory that contains a `.versio.yaml` config
+file. If there is none, the commands that read the projects fail ("Not
+found in path: .versio.yaml").
 
 ## Detection
 
@@ -123,14 +124,18 @@ detected range like this:
 
 - The minimum of the range is always "None". The maximum of the range is
   at least "None".
-- If the working directory is a local working directory, and if the
-  directory is checked out of a branch, then the maximum is at least
-  "Local".
+- If the working directory is in a git repository (its working tree or
+  any directory under it), and if `HEAD` is a branch or is detached,
+  then the maximum is at least "Local".
 - Additionally, if the current branch has a configured remote, or if the
-  repository itself has exactly one remote, then the maximum is at least
-  "Remote".
-- Additionally, if the remote URL starts with "https://github.com/" or
-  "git@github.com:", then the maximum is "Smart".
+  repository itself has exactly one remote (with a detached `HEAD`,
+  only the latter), then the maximum is at least "Remote".
+- Additionally, if the fetch URL of that remote is a GitHub repository,
+  then the maximum is "Smart". Its host must be `github.com` (in any
+  case) and its path `<owner>/<repository>`, with or without `.git`
+  or a trailing `/`, whatever the form of the URL:
+  `https://github.com/acme/ci.git`, `https://bot@github.com/acme/ci`,
+  `ssh://git@github.com/acme/ci.git` or `git@github.com:acme/ci.git`.
 
 ## Options
 

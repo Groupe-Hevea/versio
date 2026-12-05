@@ -772,8 +772,8 @@ Versio where in the file the version number is. You can use `xml:`,
 ### Assumed default
 [Assumed default]: #assumed-default
 
-If no `.versio.yaml` file is found, the default configuration is
-assumed, which looks something like this:
+In a git repository whose working tree has no `.versio.yaml` file, the
+default configuration is assumed, which looks something like this:
 
 ```
 options:
