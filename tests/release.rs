@@ -248,6 +248,23 @@ fn concurrent_move_of_the_prev_tag_rejects_the_push() {
   assert_eq!(local(), before, "the failed release leaves the repository as it was");
 }
 
+/// At the remote level, set commits the new version and pushes it, with the tag of the project.
+#[test]
+fn remote_set_commits_and_pushes() {
+  let sb = Sandbox::with_remote();
+  seed(&sb);
+  sb.git(&["push", "-q", "origin", "main", "--tags"]);
+
+  sb.versio(&["-l", "remote", "set", "-i", "2", "-v", "0.4.0"]);
+
+  assert_eq!(sb.git(&["status", "--porcelain"]), "", "the change is committed");
+  assert_eq!(sb.remote_git(&["rev-parse", "main"]), sb.git(&["rev-parse", "HEAD"]), "and pushed");
+  let package = sb.remote_git(&["show", "main:actions/beta/package.json"]);
+  assert!(package.contains("\"version\": \"0.4.0\""), "{}", package);
+  assert_eq!(sb.remote_tags(), sb.tags(), "tags pushed");
+  assert!(sb.remote_tags().contains("beta/v0.4.0 -> chore(versio): generate release\n"), "{}", sb.remote_tags());
+}
+
 /// A release whose push is rejected leaves the repository as it found it, so that it can simply run again.
 #[test]
 fn rejected_push_can_run_again() {
