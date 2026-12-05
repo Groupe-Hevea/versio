@@ -20,7 +20,7 @@ pub struct FromTag<'a> {
 impl<'a> FromTag<'a> {
   pub fn new(tag: &'a str, else_none: bool) -> FromTag<'a> { FromTag { tag, else_none } }
   pub fn tag(&self) -> &'a str { self.tag }
-  pub fn else_none(&self) -> bool { self.else_none }
+  pub(super) fn else_none(&self) -> bool { self.else_none }
 }
 
 impl<'a> From<&'a str> for FromTag<'a> {
@@ -199,7 +199,7 @@ pub struct Span {
 }
 
 impl Span {
-  pub fn new(number: u32, end: ObjectId, since: Timestamp, begin: Option<ObjectId>) -> Span {
+  fn new(number: u32, end: ObjectId, since: Timestamp, begin: Option<ObjectId>) -> Span {
     Span { number, end, since, begin }
   }
 
@@ -210,10 +210,10 @@ impl Span {
 }
 
 /// The epoch, for spans with no known start.
-pub fn epoch() -> Timestamp { Timestamp::UNIX_EPOCH }
+pub(super) fn epoch() -> Timestamp { Timestamp::UNIX_EPOCH }
 
 /// Converts a git timestamp to an instant.
-pub fn git_time(time: gix::date::Time) -> Result<Timestamp> {
+pub(super) fn git_time(time: gix::date::Time) -> Result<Timestamp> {
   Timestamp::from_second(time.seconds).map_err(|e| bad!("Invalid commit time {}: {}", time.seconds, e))
 }
 
@@ -226,7 +226,7 @@ static BREAKING: LazyLock<Regex> = LazyLock::new(|| {
 ///
 /// The type can be one of the special characters "-" (no type found) or "!" ("BREAKING CHANGE:" or
 /// "BREAKING-CHANGE:" starting footer, or "!" after type/scope)
-pub fn extract_kind(message: &str) -> String {
+pub(super) fn extract_kind(message: &str) -> String {
   if BREAKING.is_match(message) {
     return "!".into();
   }
@@ -261,9 +261,9 @@ impl CommitConfig {
   pub fn author(&self) -> &str { &self.author }
   pub fn email(&self) -> &str { &self.email }
 
-  pub fn default_message() -> String { "build(deploy): Versio update versions".into() }
-  pub fn default_author() -> String { "Versio".into() }
-  pub fn default_email() -> String { "noreply@versio.invalid".into() }
+  fn default_message() -> String { "build(deploy): Versio update versions".into() }
+  fn default_author() -> String { "Versio".into() }
+  fn default_email() -> String { "noreply@versio.invalid".into() }
 }
 
 impl Default for CommitConfig {

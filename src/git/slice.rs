@@ -51,7 +51,7 @@ impl<'r> Slice<'r> {
     Ok(decoded.entries.iter().map(|e| e.filename.to_str_lossy().into_owned()).filter(|n| regex.is_match(n)).collect())
   }
 
-  pub fn date(&self) -> Result<Option<Timestamp>> {
+  pub(super) fn date(&self) -> Result<Option<Timestamp>> {
     let repo = self.repo.repo()?;
     match self.repo.commit_id(self.refspec.tag()) {
       Ok(oid) => Ok(Some(git_time(repo.find_commit(oid)?.time()?)?)),

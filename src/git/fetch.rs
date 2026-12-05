@@ -11,7 +11,7 @@ use std::sync::atomic::AtomicBool;
 use tracing::{info, trace};
 
 impl Repo {
-  pub fn get_oid_head(&self) -> Result<ObjectId> {
+  pub(super) fn get_oid_head(&self) -> Result<ObjectId> {
     match self.branch_name()? {
       Some(branch_name) => self.get_oid(branch_name),
       None => self.get_oid("HEAD")
@@ -21,7 +21,7 @@ impl Repo {
   /// The commit that `spec` points at. At the remote levels, branches are fetched first (into their remote-tracking
   /// branches), and for a command that writes, the current branch is brought up to its remote counterpart (see
   /// `catch_up`).
-  pub fn get_oid(&self, spec: &str) -> Result<ObjectId> {
+  pub(super) fn get_oid(&self, spec: &str) -> Result<ObjectId> {
     match &self.vcs {
       GitVcsLevel::None => bail!("Can't get OID at `none`."),
       GitVcsLevel::Local { repo, .. } => {

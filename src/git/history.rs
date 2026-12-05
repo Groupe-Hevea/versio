@@ -11,9 +11,7 @@ impl Repo {
   /// Return all commits as in `git rev-list from..to_oid`, along with the earliest time in that range.
   ///
   /// `from` may be any legal target of `rev-parse`.
-  pub fn commits_between_buf(
-    &self, from: FromTag, to_oid: ObjectId
-  ) -> Result<Option<(Vec<CommitInfoBuf>, Timestamp)>> {
+  fn commits_between_buf(&self, from: FromTag, to_oid: ObjectId) -> Result<Option<(Vec<CommitInfoBuf>, Timestamp)>> {
     let mut earliest: Option<Timestamp> = None;
     let mut datas = Vec::new();
     for commit in self.commits_between(from, to_oid, false)? {
@@ -94,9 +92,9 @@ impl<'a> CommitInfo<'a> {
   }
 
   pub fn id(&self) -> String { self.id.to_string() }
-  pub fn message(&self) -> &str { &self.message }
+  fn message(&self) -> &str { &self.message }
   pub fn kind(&self) -> String { extract_kind(self.message()) }
-  pub fn time(&self) -> Timestamp { self.time }
+  fn time(&self) -> Timestamp { self.time }
 
   /// The files this commit changed compared to its parent: none for root and merge commits.
   pub fn files(&self) -> Result<impl Iterator<Item = String> + 'a + use<'a>> {
@@ -117,7 +115,7 @@ impl<'a> CommitInfo<'a> {
     Ok(files.into_iter())
   }
 
-  pub fn buffer(self) -> Result<CommitInfoBuf> {
+  fn buffer(self) -> Result<CommitInfoBuf> {
     let files = self.files()?.collect();
     Ok(CommitInfoBuf::new(self.id(), self.kind(), self.summary, self.message, files, self.time))
   }
