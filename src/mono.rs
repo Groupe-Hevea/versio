@@ -9,6 +9,7 @@ use crate::plan::build::build_plan;
 use crate::plan::decide::{Decided, decide};
 use crate::plan::last_commits::find_last_commits;
 use crate::plan::model::{Changelog, Plan};
+use crate::plan::past_coverage::PastCoverage;
 use crate::prefs::{UserPrefs, read_env_prefs};
 use crate::release::staging::{CommitArgs, StateWrite};
 use crate::snapshot::tags::find_old_tags;
@@ -17,6 +18,7 @@ use crate::template::{construct_changelog_html, read_template};
 use crate::vcs::{VcsLevel, VcsState};
 use crate::version::Size;
 use path_slash::PathBufExt as _;
+use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use tracing::trace;
@@ -25,7 +27,9 @@ pub struct Mono {
   current: Snapshot<'static>,
   next: StateWrite,
   repo: Repo,
-  user_prefs: UserPrefs
+  user_prefs: UserPrefs,
+  /// What the projects covered at the commits that the plan walked, which finding the last commits walks again.
+  past: RefCell<PastCoverage>
 }
 
 impl Mono {
@@ -45,7 +49,7 @@ impl Mono {
     let next = StateWrite::default();
     let user_prefs = read_env_prefs()?;
 
-    Ok(Mono { current, next, repo, user_prefs })
+    Ok(Mono { current, next, repo, user_prefs, past: RefCell::default() })
   }
 
   pub fn check_branch(&self) -> std::result::Result<(), (String, String)> {
@@ -63,8 +67,8 @@ impl Mono {
 
   /// Commits (or pauses before) what was written. Only then is the last commit of each project looked for: it can take
   /// long on a long history, and the commands that don't commit don't need it.
-  pub fn commit(self, advance_prev: bool, pause: bool) -> Result<bool> {
-    let last_commits = find_last_commits(self.current.config(), &self.repo)?;
+  pub fn commit(mut self, advance_prev: bool, pause: bool) -> Result<bool> {
+    let last_commits = find_last_commits(self.current.config(), &self.repo, self.past.get_mut())?;
     self.next.commit(
       &self.repo,
       CommitArgs::new(
@@ -186,7 +190,7 @@ impl Mono {
 
   pub async fn build_plan(&self) -> Result<Plan> {
     let changes = self.changes().await?;
-    build_plan(&self.repo, self.current.config(), self.user_prefs.auth(), &changes)
+    build_plan(&self.repo, self.current.config(), self.user_prefs.auth(), &changes, &mut self.past.borrow_mut())
   }
 
   pub async fn changes(&self) -> Result<Changes> {
@@ -236,7 +240,7 @@ fn pr_keyed_files(repo: &Repo, pr: &FullPr) -> Result<Vec<(String, String)>> {
     }
     let files = cmt.files()?;
     let kind = cmt.kind();
-    keyed.extend(files.map(|f| (kind.clone(), f)));
+    keyed.extend(files.iter().map(|f| (kind.clone(), f.clone())));
   }
   Ok(keyed)
 }

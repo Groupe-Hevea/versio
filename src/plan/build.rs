@@ -13,8 +13,10 @@ use std::rc::Rc;
 use tracing::trace;
 
 /// Plans the release of the projects of `current` for the `changes` since the previous release.
-pub fn build_plan(repo: &Repo, current: &ConfigFile, auth: &Option<Auth>, changes: &Changes) -> Result<Plan> {
-  let mut plan = PlanBuilder::create(repo, current, auth);
+pub fn build_plan(
+  repo: &Repo, current: &ConfigFile, auth: &Option<Auth>, changes: &Changes, past: &mut PastCoverage
+) -> Result<Plan> {
+  let mut plan = PlanBuilder::create(repo, current, auth, past);
 
   // Consider the grouped, unsquashed commits to determine project sizing and changelogs.
   for pr in changes.groups() {
@@ -48,7 +50,8 @@ struct PlanBuilder<'s> {
   on_commit: Option<(Rc<CommitMeta>, Size)>,
   /// Whether every current project has its size and changelog yet, as they do once a pull request is planned.
   seeded: bool,
-  past: PastCoverage<'s>,
+  repo: &'s Repo,
+  past: &'s mut PastCoverage,
   /// What the projects covered at the commit being planned.
   prev: Option<Rc<Coverages>>,
   current: &'s ConfigFile,
@@ -62,14 +65,17 @@ struct PlanBuilder<'s> {
 }
 
 impl<'s> PlanBuilder<'s> {
-  fn create(repo: &'s Repo, current: &'s ConfigFile, auth: &Option<Auth>) -> PlanBuilder<'s> {
+  fn create(
+    repo: &'s Repo, current: &'s ConfigFile, auth: &Option<Auth>, past: &'s mut PastCoverage
+  ) -> PlanBuilder<'s> {
     let github_info = repo.github_info(auth).ok();
     PlanBuilder {
       on_pr_sizes: BTreeMap::new(),
       on_ineffective: None,
       on_commit: None,
       seeded: false,
-      past: PastCoverage::new(repo),
+      repo,
+      past,
       prev: None,
       current,
       incrs: BTreeMap::new(),
@@ -125,7 +131,7 @@ impl<'s> PlanBuilder<'s> {
 
   pub fn start_commit(&mut self, commit: &CommitInfoBuf) -> Result<()> {
     let id = commit.id();
-    self.prev = Some(self.past.at(id)?);
+    self.prev = Some(self.past.at(self.repo, id)?);
 
     let url = self
       .github_info

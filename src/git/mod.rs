@@ -25,10 +25,12 @@ use crate::errors::{Context as _, Result};
 use crate::vcs::{VcsLevel, VcsState};
 use gix::bstr::ByteSlice as _;
 use gix::remote::Direction;
+use history::WalkKey;
 use publish::Pending;
 use std::cell::RefCell;
 use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use tracing::trace;
 
 pub struct Repo {
@@ -49,7 +51,11 @@ pub struct Repo {
   /// At the remote levels: remote refs already fetched, with where they pointed.
   fetches: RefCell<HashMap<String, ObjectId>>,
   /// What a release changed locally, to push in one go.
-  pending: RefCell<Pending>
+  pending: RefCell<Pending>,
+  /// The walks of the history that went to their end, by where they start and the commits they hide.
+  walks: RefCell<HashMap<WalkKey, Rc<[ObjectId]>>>,
+  /// The files that each commit met so far changed.
+  changed: RefCell<HashMap<ObjectId, Rc<[String]>>>
 }
 
 enum GitVcsLevel {
@@ -59,14 +65,14 @@ enum GitVcsLevel {
 }
 
 impl Repo {
-  // The methods of `Repo` do the best they can at the current VCS level. For example, `commits_to_head` returns
+  // The methods of `Repo` do the best they can at the current VCS level. For example, `commit_ids_to_head` returns
   // nothing at None, and the commits from the given spec to HEAD at Local. At Remote and Smart, it first fetches the
   // current branch, then returns the commits from the spec to its remote head; a command that writes also
   // fast-forwards the branch and working tree to it, or works up to the local HEAD if the branch is ahead (see
   // `catch_up`).
   //
   // Methods that take or return git OIDs fail at None: OIDs only make sense in a repository. Methods that only deal
-  // with names, such as `commits_to_head` or `tags_matching`, work at any VCS level.
+  // with names, such as `commit_ids_to_head` or `tags_matching`, work at any VCS level.
 
   pub fn commit_config(&self) -> &CommitConfig { &self.commit_config }
 
@@ -118,7 +124,9 @@ impl Repo {
       fetched_tags: RefCell::new(false),
       remote_tags: RefCell::new(BTreeSet::new()),
       fetches: RefCell::new(HashMap::new()),
-      pending: RefCell::new(Pending::default())
+      pending: RefCell::new(Pending::default()),
+      walks: RefCell::new(HashMap::new()),
+      changed: RefCell::new(HashMap::new())
     })
   }
 

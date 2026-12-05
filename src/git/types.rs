@@ -8,6 +8,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::cmp::Ordering;
 use std::fmt;
+use std::rc::Rc;
 use std::sync::LazyLock;
 
 /// A git commit-ish (hash, branch, tag, ...) to walk "from" (a.k.a. "hide"), which may be allowed to not exist.
@@ -90,7 +91,7 @@ pub struct CommitInfoBuf {
   summary: String,
   message: String,
   kind: String,
-  files: Vec<String>,
+  files: Rc<[String]>,
   time: Timestamp
 }
 
@@ -113,14 +114,14 @@ impl Ord for CommitInfoBuf {
 
 impl CommitInfoBuf {
   pub fn new(
-    id: String, kind: String, summary: String, message: String, files: Vec<String>, time: Timestamp
+    id: String, kind: String, summary: String, message: String, files: Rc<[String]>, time: Timestamp
   ) -> CommitInfoBuf {
     CommitInfoBuf { id, summary, message, kind, files, time }
   }
 
   /// A placeholder for a commit we know only by its id.
   pub fn guess(id: String) -> CommitInfoBuf {
-    CommitInfoBuf::new(id, "-".into(), "-".into(), "".into(), Vec::new(), Timestamp::now())
+    CommitInfoBuf::new(id, "-".into(), "-".into(), "".into(), Rc::from([]), Timestamp::now())
   }
 
   pub fn id(&self) -> &str { &self.id }
