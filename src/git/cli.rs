@@ -143,7 +143,7 @@ impl<'a> Git<'a> {
   /// release is rejected rather than overwritten.
   pub fn push_atomic(&self, remote: &str, refspecs: &[String], leases: &[(String, String)]) -> Result<()> {
     let mut cmd = self.command();
-    if super::env_credentials().is_some() {
+    if super::fetch::env_credentials().is_some() {
       cmd.args(["-c", &format!("credential.helper={}", ENV_CREDENTIAL_HELPER)]);
     }
 
