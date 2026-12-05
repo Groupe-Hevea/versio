@@ -185,7 +185,9 @@ A crash is saved in `fuzz/artifacts/<target>/`. Shrink it with
 code it breaks, then fix it. A run adds what it finds to
 `fuzz/corpus/<target>/`: shrink the corpus with `cargo +nightly fuzz cmin`
 before committing it, and keep it small. The `fuzz` workflow runs every
-target each week, and uploads its crashes.
+target each week, and uploads its crashes. The targets also build on
+stable, without the sanitizers: `task lint` runs clippy on them, so a
+pull request that breaks them fails at once.
 
 ## Continuous integration
 

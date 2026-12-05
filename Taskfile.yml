@@ -22,6 +22,9 @@ tasks:
       - cargo +nightly fmt --check --manifest-path fuzz/Cargo.toml
       # All features: the `fuzzing` one adds the entry points of the fuzz targets.
       - cargo clippy --all-targets --all-features --locked -- -D warnings
+      # The fuzz targets build on stable too (`task fuzz` adds the sanitizers, which need nightly): a pull request that
+      # breaks them fails here rather than in the weekly fuzzing.
+      - cargo clippy --manifest-path fuzz/Cargo.toml --all-targets --locked -- -D warnings
 
   test:
     desc: Run unit and end-to-end tests
