@@ -1,0 +1,10 @@
+---
+source: tests/smart.rs
+expression: "sort_blocks(&sb.versio_with(&[\"-l\", \"smart\", \"plan\"], &env), 2)"
+---
+workflows : minor
+  Depends on: alpha (1)
+alpha : minor
+  PR 12 : minor
+    * commit b2a1187 (minor) : feat: alpha learns a trick
+beta : empty

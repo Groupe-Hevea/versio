@@ -70,6 +70,53 @@ fn sort_blocks(out: &str, indent: usize) -> String {
 }
 
 #[test]
+fn missing_branch_with_a_stale_tracking_branch() {
+  let sb = Sandbox::with_github_remote();
+  seed(&sb);
+
+  let prs: HashMap<_, _> = [
+    pull_request(
+      &sb,
+      12,
+      "Alpha trick",
+      "alpha-trick",
+      &[(
+        "feat: alpha learns a trick",
+        &[(
+          "actions/alpha/action.sh",
+          "echo alpha trick
+"
+        )]
+      )],
+      Landing::Squash("fix: alpha trick (#12)")
+    ),
+    pull_request(
+      &sb,
+      13,
+      "Beta fix",
+      "beta-fix",
+      &[("feat: beta stops crashing", &[("actions/beta/index.js", "console.log('beta fixed');\n")])],
+      Landing::Squash("fix: beta (#13)")
+    )
+  ]
+  .into_iter()
+  .flatten()
+  .collect();
+  // The branch of #13 is gone from the remote, but a stale remote-tracking branch is left, here at the head of #12.
+  // Fetching the missing branch doesn't fail, so today the stale branch stands for the head of #13.
+  sb.git(&["push", "-q", "origin", "main", "alpha-trick", "--tags"]);
+  let stale = sb.git(&["rev-parse", "alpha-trick"]);
+  sb.git(&["update-ref", "refs/remotes/origin/beta-fix", stale.trim()]);
+
+  let api = FakeApi::start(sb.remote.clone().unwrap(), prs);
+  let env = [("GITHUB_GRAPHQL_URL", api.url.as_str()), ("GITHUB_TOKEN", "fake")];
+
+  insta::assert_snapshot!("missing_branch_plan", sort_blocks(&sb.versio_with(&["-l", "smart", "plan"], &env), 2));
+  let changes = sb.versio_with(&["-l", "smart", "changes"], &env);
+  insta::assert_snapshot!("missing_branch_changes", sort_blocks(&sort_blocks(&changes, 6), 2));
+}
+
+#[test]
 fn several_pull_requests() {
   let sb = Sandbox::with_github_remote();
   seed(&sb);
