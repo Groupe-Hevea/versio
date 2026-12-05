@@ -20,7 +20,8 @@ maintained. Compared with upstream 0.8.5, it:
 
 - reads repositories with [gitoxide](https://github.com/GitoxideLabs/gitoxide)
   and leaves commits, tags and pushes to the `git` command, so your git
-  configuration (identity, signing, credentials) applies;
+  configuration (signing, credentials) applies; the release commit and
+  tag are made by the identity of the `commit` config, not git's;
 - publishes a release in a single atomic push: the branch only moves
   forward, tags are never forced, and the prev tag only moves if nobody
   else moved it;

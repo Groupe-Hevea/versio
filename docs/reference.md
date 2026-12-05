@@ -456,11 +456,13 @@ relative to the base of the repo; other paths are relative to that root
   - `message`: (optional) The text message included with the commit. If
     not specified, this will be `"build(deploy): Versio update
     versions"`.
-  - `author`: (optional) The listed author of the commit. If not
-    specified, this will be the name of this application, `"Versio"`.
-  - `email`: (optional) The email of the commitor. If not specified,
-    this will be `"noreply@versio.invalid"`, an address that belongs
-    to nobody.
+  - `author`: (optional) The name of the author and committer of the
+    commit, and of the tagger of the annotated prev tag; git's
+    `user.name` isn't used. If not specified, this will be the name of
+    this application, `"Versio"`.
+  - `email`: (optional) Their email; git's `user.email` isn't used.
+    If not specified, this will be `"noreply@versio.invalid"`, an
+    address that belongs to nobody.
 
 - `sizes`
 

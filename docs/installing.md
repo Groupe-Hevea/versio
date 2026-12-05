@@ -7,7 +7,9 @@ Versio is a single static binary.
 - `git` in the `PATH`, for releases and at the `remote` and `smart` VCS
   levels: Versio reads repositories by itself, but commits, tags and
   pushes with the `git` command, so that your git configuration
-  (identity, signing, credentials) applies.
+  (signing, credentials) applies. The identity of the release commit and
+  tag comes from the `commit` config (see [the reference](./reference.md)),
+  not from `user.name` and `user.email`.
 - `bash`, if your configuration uses hooks or `get`/`set` commands.
 
 ## Versio itself

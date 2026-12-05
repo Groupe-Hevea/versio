@@ -15,9 +15,21 @@ configuration.
 ## Signing your work
 
 Versio creates its release commit and tags with the `git` command, so
-signing works exactly as it does for `git commit` and `git tag`: no
-Versio-specific setting is involved, and any signing method git supports
-works, GPG, SSH or X.509 alike.
+signing works as it does for `git commit` and `git tag`: any signing
+method git supports works, GPG, SSH or X.509 alike.
+
+The identity is the exception: Versio sets the author and committer of
+the commit, and the tagger of the annotated tag, from the `commit`
+config (`author` and `email`, `Versio <noreply@versio.invalid>` by
+default), never from `user.name` and `user.email`. To sign:
+
+- set `commit.author` and `commit.email` in `.versio.yaml` to the
+  identity of the key: GitHub shows a signed commit as verified only if
+  its email is a verified email of the key's owner;
+- set `user.signingKey`: without it, git picks the key from the
+  committer, the identity of the `commit` config, which may have none.
+
+Then the git settings:
 
 - `commit.gpgSign`: set to `true` to sign the release commit.
 - `tag.gpgSign` (or `tag.forceSignAnnotated`): set to `true` to sign
