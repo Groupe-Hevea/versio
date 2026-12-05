@@ -70,6 +70,7 @@ impl CommitState {
     }
     self.write.tag_head_or_last.clear();
     self.write.proj_writes.clear();
+    self.write.proj_commands.clear();
 
     for (tag, oid) in &self.write.tag_commit {
       repo.update_tag(tag, oid)?;
@@ -85,5 +86,46 @@ impl CommitState {
     repo.publish()?;
 
     Ok(committed)
+  }
+}
+
+#[cfg(test)]
+mod test {
+  use super::CommitState;
+  use crate::config::ProjectId;
+  use crate::git::{CommitConfig, Repo};
+  use crate::release::staging::StateWrite;
+  use crate::vcs::{VcsLevel, VcsState};
+
+  /// Resuming does all that the state holds: nothing of it is left behind.
+  #[test]
+  fn resume_empties_the_state() {
+    let dir = tempfile::TempDir::new().unwrap();
+    std::fs::write(dir.path().join(".versio.yaml"), "projects: []\n").unwrap();
+    let repo = Repo::open(dir.path(), VcsState::new(VcsLevel::None, false), CommitConfig::default()).unwrap();
+
+    let id = ProjectId::from_id(1);
+    let mut write = StateWrite::new();
+    write.send_cmd("true".into(), "1.0.1".into(), None, &id).unwrap();
+    write.tag_head_or_last("1.0.1", "v1.0.1", &id).unwrap();
+    // As `StateWrite::commit` does, once it ran them.
+    write.commands.clear();
+    let mut state = CommitState::new(
+      write,
+      true,
+      Vec::new(),
+      "versio-prev".into(),
+      Default::default(),
+      Default::default(),
+      true,
+      CommitConfig::default()
+    );
+
+    state.resume(&repo).unwrap();
+    let write = &state.write;
+    assert!(write.proj_writes.is_empty(), "proj_writes");
+    assert!(write.proj_commands.is_empty(), "proj_commands");
+    assert!(write.tag_head_or_last.is_empty(), "tag_head_or_last");
+    assert!(write.new_tags.is_empty(), "new_tags");
   }
 }
