@@ -1,0 +1,11 @@
+---
+source: tests/smart.rs
+expression: "sb.versio_with(&[\"-l\", \"smart\", \"plan\"], &env)"
+---
+workflows : minor
+  Depends on: alpha (1)
+alpha : minor
+  PR 7 : minor
+    * commit f890398 (minor) : feat: alpha new trick
+    * commit 8193645 (patch) : fix: alpha small fix
+beta : empty

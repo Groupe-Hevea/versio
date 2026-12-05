@@ -103,6 +103,9 @@ fn client(github_info: &GithubInfo) -> Result<Octocrab> {
   Ok(octo.build()?)
 }
 
+/// The GraphQL endpoint: `GITHUB_GRAPHQL_URL` when set, as GitHub Actions does (also for GitHub Enterprise Server).
+fn graphql_url() -> String { std::env::var("GITHUB_GRAPHQL_URL").unwrap_or_else(|_| "/graphql".to_string()) }
+
 const HISTORY_QUERY: &str = r#"query associatedPRs($since:GitTimestamp!, $sha:String!, $repo:String!, $owner:String!, $after:String){
   repository(name:$repo, owner:$owner){
     commit:object(expression: $sha){
@@ -155,7 +158,7 @@ async fn commits_from_v4_api(octo: &Octocrab, github_info: &GithubInfo, span: &S
       "after": after
     });
     let full_query = serde_json::json!({"query": HISTORY_QUERY, "variables": variables});
-    let response: ChangesResponse = octo.post("/graphql", Some(&full_query)).await?;
+    let response: ChangesResponse = octo.post(graphql_url(), Some(&full_query)).await?;
     let history = response.into_history()?;
     nodes.extend(history.nodes);
     match history.page_info {

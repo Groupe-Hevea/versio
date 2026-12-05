@@ -2,6 +2,8 @@
 
 #![allow(dead_code)]
 
+pub mod github_api;
+
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
@@ -10,8 +12,9 @@ use tempfile::TempDir;
 /// A fixed date keeps the commits created by the fixtures reproducible.
 const FIXED_DATE: &str = "2026-01-01T00:00:00Z";
 
-/// Drops the options and the host, then runs the remote command locally.
+/// Drops the options and the host, then runs the remote command locally, from `{root}`.
 const FAKE_SSH: &str = r#"#!/bin/sh
+cd "{root}" || exit 1
 while [ $# -gt 0 ]; do
   case "$1" in
     -o|-p|-i|-l) shift 2 ;;
@@ -67,12 +70,25 @@ impl Sandbox {
     let bin = sb.home.join("bin");
     fs::create_dir_all(&bin).unwrap();
     let ssh = bin.join("ssh");
-    fs::write(&ssh, FAKE_SSH).unwrap();
+    fs::write(&ssh, FAKE_SSH.replace("{root}", "/")).unwrap();
     fs::set_permissions(&ssh, fs::Permissions::from_mode(0o755)).unwrap();
     sb.bin = Some(bin);
     let url = format!("git@github.com:{}", sb.remote.as_ref().unwrap().display());
     sb.git(&["remote", "set-url", "origin", &url]);
     sb
+  }
+
+  /// Like `with_ssh_remote`, but origin looks like a GitHub repository: `git@github.com:acme/ci.git`.
+  pub fn with_github_remote() -> Sandbox {
+    let sb = Sandbox::with_ssh_remote();
+    let root = sb.home.join("github");
+    let remote = root.join("acme/ci.git");
+    fs::create_dir_all(remote.parent().unwrap()).unwrap();
+    fs::rename(sb.remote.as_ref().unwrap(), &remote).unwrap();
+    let ssh = sb.bin.as_ref().unwrap().join("ssh");
+    fs::write(&ssh, FAKE_SSH.replace("{root}", root.to_str().unwrap())).unwrap();
+    sb.git(&["remote", "set-url", "origin", "git@github.com:acme/ci.git"]);
+    Sandbox { remote: Some(remote), ..sb }
   }
 
   fn base_cmd(&self, program: &str, dir: &Path) -> Command {
@@ -126,13 +142,19 @@ impl Sandbox {
     self.git(&["commit", "-q", "-m", message]);
   }
 
-  pub fn run(&self, args: &[&str]) -> Output {
-    self.base_cmd(env!("CARGO_BIN_EXE_versio"), &self.work).env("RUST_LOG", "off").args(args).output().expect("versio")
+  pub fn run(&self, args: &[&str]) -> Output { self.run_with(args, &[]) }
+
+  pub fn run_with(&self, args: &[&str], env: &[(&str, &str)]) -> Output {
+    let mut cmd = self.base_cmd(env!("CARGO_BIN_EXE_versio"), &self.work);
+    cmd.env("RUST_LOG", "off").envs(env.iter().copied()).args(args).output().expect("versio")
   }
 
   /// Runs versio, asserts success and returns its stdout.
-  pub fn versio(&self, args: &[&str]) -> String {
-    let out = self.run(args);
+  pub fn versio(&self, args: &[&str]) -> String { self.versio_with(args, &[]) }
+
+  /// Like `versio`, with extra environment variables.
+  pub fn versio_with(&self, args: &[&str], env: &[(&str, &str)]) -> String {
+    let out = self.run_with(args, env);
     assert!(
       out.status.success(),
       "versio {:?} failed\nstdout: {}\nstderr: {}",

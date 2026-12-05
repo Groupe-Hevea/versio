@@ -1,0 +1,100 @@
+//! A fake GitHub GraphQL API: answers the commit history query from a local bare repository.
+
+use std::collections::HashMap;
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::TcpListener;
+use std::path::PathBuf;
+use std::process::Command;
+
+/// A pull request, as the API reports it for the commits it's associated with.
+#[derive(Clone)]
+pub struct Pr {
+  pub number: u32,
+  pub title: String,
+  pub head_ref: String,
+  pub base_oid: String
+}
+
+pub struct FakeApi {
+  pub url: String
+}
+
+impl FakeApi {
+  /// Serves `repo` until the test process ends; `prs` maps a commit id to its associated pull request.
+  pub fn start(repo: PathBuf, prs: HashMap<String, Pr>) -> FakeApi {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}/graphql", listener.local_addr().unwrap());
+    std::thread::spawn(move || {
+      for stream in listener.incoming() {
+        let mut stream = stream.unwrap();
+        let body = read_body(&mut stream);
+        let response = answer(&repo, &prs, &body).to_string();
+        let reply = format!(
+          "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+          response.len(),
+          response
+        );
+        stream.write_all(reply.as_bytes()).unwrap();
+      }
+    });
+    FakeApi { url }
+  }
+}
+
+fn read_body(stream: &mut std::net::TcpStream) -> serde_json::Value {
+  let mut reader = BufReader::new(stream);
+  let mut length = 0;
+  loop {
+    let mut line = String::new();
+    reader.read_line(&mut line).unwrap();
+    let line = line.trim_end();
+    if line.is_empty() {
+      break;
+    }
+    if let Some((name, value)) = line.split_once(':')
+      && name.eq_ignore_ascii_case("content-length")
+    {
+      length = value.trim().parse().unwrap();
+    }
+  }
+  let mut body = vec![0; length];
+  reader.read_exact(&mut body).unwrap();
+  serde_json::from_slice(&body).unwrap()
+}
+
+/// Commits per page: small, so that versio has to follow several pages.
+const PAGE: usize = 2;
+
+/// The history from the requested commit, a page at a time; the cursor is the offset of the next page.
+fn answer(repo: &PathBuf, prs: &HashMap<String, Pr>, body: &serde_json::Value) -> serde_json::Value {
+  let sha = body["variables"]["sha"].as_str().unwrap();
+  let out = Command::new("git").current_dir(repo).args(["log", "--format=%H %P", sha]).output().unwrap();
+  let after: usize = body["variables"]["after"].as_str().map_or(0, |c| c.parse().unwrap());
+  let all: Vec<_> = String::from_utf8(out.stdout)
+    .unwrap()
+    .lines()
+    .map(|line| {
+      let mut ids = line.split(' ');
+      let oid = ids.next().unwrap();
+      let parents: Vec<_> = ids.map(|p| serde_json::json!({"node": {"oid": p}})).collect();
+      let associated: Vec<_> = prs
+        .get(oid)
+        .map(|pr| {
+          serde_json::json!({"node": {
+            "number": pr.number, "title": pr.title, "state": "MERGED", "headRefName": pr.head_ref,
+            "baseRefOid": pr.base_oid, "closedAt": "2026-01-02T00:00:00Z"
+          }})
+        })
+        .into_iter()
+        .collect();
+      serde_json::json!({"oid": oid, "associatedPullRequests": {"edges": associated}, "parents": {"edges": parents}})
+    })
+    .collect();
+  let next = after + PAGE;
+  let nodes: Vec<_> = all.iter().skip(after).take(PAGE).collect();
+  let has_next = next < all.len();
+  serde_json::json!({"data": {"repository": {"commit": {"history": {
+    "pageInfo": {"hasNextPage": has_next, "endCursor": has_next.then(|| next.to_string())},
+    "nodes": nodes
+  }}}}})
+}
