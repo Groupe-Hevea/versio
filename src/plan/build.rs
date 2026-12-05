@@ -1,7 +1,7 @@
 //! Building the plan from the pull requests and commits since the previous release.
 
 use super::model::{Changelog, ChangelogEntry, LoggedCommit, LoggedPr, Plan, PlanInfo};
-use crate::config::{ConfigFile, Depends, ProjectId};
+use crate::config::{ConfigFile, Coverage, Depends, Project, ProjectId};
 use crate::errors::Result;
 use crate::git::{Auth, CommitInfoBuf, FromTagBuf, FullPr, GithubInfo, Repo};
 use crate::github::Changes;
@@ -40,8 +40,8 @@ struct PlanBuilder<'s> {
   on_ineffective: Option<LoggedPr>,
   on_commit: Option<CommitInfoBuf>,
   repo: &'s Repo,
-  /// The config at the commit being planned.
-  prev: Option<ConfigFile>,
+  /// What the projects covered at the commit being planned.
+  prev: Option<Vec<Coverage>>,
   current: &'s ConfigFile,
   incrs: BTreeMap<ProjectId, (Size, Changelog)>,
   // proj ID, incr size, changelog
@@ -112,7 +112,8 @@ impl<'s> PlanBuilder<'s> {
     let kind = commit.kind().to_string();
     let summary = commit.summary().to_string();
     let msg = commit.message().to_string();
-    self.prev = Some(ConfigFile::from_slice(self.repo.slice(FromTagBuf::new(id.clone(), false)))?);
+    let prev = ConfigFile::from_slice(self.repo.slice(FromTagBuf::new(id.clone(), false)))?;
+    self.prev = Some(prev.projects().iter().map(Project::coverage).collect());
 
     let url = self
       .github_info
@@ -140,10 +141,10 @@ impl<'s> PlanBuilder<'s> {
     let commit_id = commit.id();
 
     let prev = self.prev.as_ref().ok_or_else(|| bad!("No config: not on a commit"))?;
-    for prev_project in prev.projects() {
+    for prev_project in prev {
       if let Some(logged_pr) = self.on_pr_sizes.get_mut(prev_project.id()) {
         trace!("      vs current project {}.", prev_project.id());
-        if prev_project.does_cover(path)? {
+        if prev_project.covers(path)? {
           let LoggedCommit { applies, .. } = logged_pr.commits.iter_mut().find(|c| c.oid == commit_id).unwrap();
           *applies = true;
           trace!("        covered.");

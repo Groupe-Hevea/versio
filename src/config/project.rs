@@ -1,5 +1,6 @@
 //! A project of the config, and its expansion into one project per major version directory.
 
+use super::coverage::{Coverage, match_opts};
 use super::hooks::HookSet;
 use super::id::ProjectId;
 use super::location::Location;
@@ -8,7 +9,7 @@ use crate::release::staging::StateWrite;
 use crate::snapshot::Files;
 use crate::snapshot::tags::OldTags;
 use crate::version::{RelativeSize, Size, Version};
-use glob::{MatchOptions, Pattern, glob_with};
+use glob::glob_with;
 use path_slash::PathBufExt as _;
 use regex::{Regex, escape};
 use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
@@ -19,7 +20,6 @@ use std::collections::{BTreeMap, HashMap};
 use std::fmt;
 use std::iter::once;
 use std::path::PathBuf;
-use tracing::trace;
 
 #[derive(Deserialize, JsonSchema, Debug)]
 pub struct Project {
@@ -95,32 +95,10 @@ impl Project {
       .unwrap_or_else(|| parent_sizes.get("*").copied().map(Ok).unwrap_or_else(|| err!("Unknown kind \"{}\".", kind)))
   }
 
-  pub fn does_cover(&self, path: &str) -> Result<bool> {
-    let excludes = self.excludes.iter().try_fold::<_, _, Result<_>>(false, |val, cov| {
-      Ok(
-        val || {
-          let rooted = self.rooted_pattern(cov);
-          let result = Pattern::new(&rooted)?.matches_with(path, match_opts());
-          trace!("exclude {} match {} vs {}: {}", self.id(), rooted, path, result);
-          result
-        }
-      )
-    })?;
-
-    if excludes {
-      return Ok(false);
-    }
-
-    self.includes.iter().try_fold(false, |val, cov| {
-      Ok(
-        val || {
-          let rooted = self.rooted_pattern(cov);
-          let result = Pattern::new(&rooted)?.matches_with(path, match_opts());
-          trace!("include {} match {} vs {}: {}", self.id(), rooted, path, result);
-          result
-        }
-      )
-    })
+  /// The files the project covers, from its patterns under its root.
+  pub fn coverage(&self) -> Coverage {
+    let rooted = |patterns: &[String]| patterns.iter().map(|p| self.rooted_pattern(p)).collect();
+    Coverage::new(self.id.clone(), rooted(&self.includes), rooted(&self.excludes))
   }
 
   pub fn check(&self, files: &Files, tags: &OldTags) -> Result<()> {
@@ -471,5 +449,3 @@ fn schema_labels(_gen: &mut SchemaGenerator) -> Schema {
     "items": { "type": "string" }
   })
 }
-
-fn match_opts() -> MatchOptions { MatchOptions { require_literal_separator: true, ..Default::default() } }

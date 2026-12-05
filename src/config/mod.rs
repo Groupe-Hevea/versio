@@ -1,11 +1,13 @@
 //! The configuration of the projects: reading, validating and expanding `.versio.yaml`.
 
+mod coverage;
 mod hooks;
 mod id;
 mod location;
 mod project;
 mod sizes;
 
+pub use coverage::Coverage;
 pub use hooks::HookSet;
 pub use id::ProjectId;
 pub use project::{Depends, Project};
@@ -466,8 +468,8 @@ sizes:
       subs: None
     };
 
-    assert!(proj.does_cover("base/somefile.txt").unwrap());
-    assert!(!proj.does_cover("outerfile.txt").unwrap());
+    assert!(proj.coverage().covers("base/somefile.txt").unwrap());
+    assert!(!proj.coverage().covers("outerfile.txt").unwrap());
   }
 
   #[test]
@@ -495,7 +497,7 @@ sizes:
       subs: None
     };
 
-    assert!(!proj.does_cover("base/internal/infile.txt").unwrap());
+    assert!(!proj.coverage().covers("base/internal/infile.txt").unwrap());
   }
 
   #[test]
