@@ -11,6 +11,7 @@ use crate::shell::bash;
 use crate::state::{CurrentFiles, CurrentState, FilesRead, OldTags, PickPath, PrevFiles, PrevState, StateRead,
                    StateWrite};
 use crate::template::{construct_changelog_html, extract_old_content, read_template};
+use crate::version::Version;
 use glob::{MatchOptions, Pattern, glob_with};
 use liquid::ParserBuilder;
 use path_slash::PathBufExt as _;
@@ -377,10 +378,9 @@ impl Project {
     Ok(AnnotatedMark::new(self.id.clone(), self.name.clone(), self.get_value(state)?))
   }
 
-  pub fn verify_restrictions(&self, vers: &str) -> Result<()> {
-    let major = Size::parts(vers)?[0];
+  pub fn verify_restrictions(&self, vers: &Version) -> Result<()> {
     if let Some(tag_majors) = self.tag_majors()
-      && !tag_majors.contains(&major)
+      && !tag_majors.contains(&vers.major())
     {
       bail!("Illegal version {} for restricted project \"{}\" with majors {:?}.", vers, self.id, tag_majors);
     }
@@ -1142,10 +1142,10 @@ pub enum FloatingTag {
 
 impl FloatingTag {
   fn truncate(self, vers: &str) -> Result<String> {
-    let [major, minor, _] = Size::parts(vers)?;
+    let vers = Version::parse(vers)?;
     Ok(match self {
-      FloatingTag::Major => major.to_string(),
-      FloatingTag::Minor => format!("{}.{}", major, minor)
+      FloatingTag::Major => vers.major().to_string(),
+      FloatingTag::Minor => format!("{}.{}", vers.major(), vers.minor())
     })
   }
 }
@@ -1328,40 +1328,6 @@ impl Size {
       "fail" => Ok(Size::Fail),
       other => err!("Unknown size: {}", other)
     }
-  }
-
-  pub fn parts(v: &str) -> Result<[u32; 3]> {
-    let parts: Vec<_> = v
-      .split('.')
-      .map(|p| p.parse())
-      .collect::<std::result::Result<_, _>>()
-      .with_context(|| format!("Couldn't split {} into parts", v))?;
-    if parts.len() != 3 {
-      return err!("Not a 3-part version: {}", v);
-    }
-    Ok([parts[0], parts[1], parts[2]])
-  }
-
-  pub fn less_than(v1: &str, v2: &str) -> Result<bool> {
-    let p1 = Size::parts(v1)?;
-    let p2 = Size::parts(v2)?;
-
-    Ok(p1[0] < p2[0] || (p1[0] == p2[0] && (p1[1] < p2[1] || (p1[1] == p2[1] && p1[2] < p2[2]))))
-  }
-
-  pub fn apply(self, v: &str) -> Result<String> {
-    let parts = Size::parts(v)?;
-
-    let newv = match self {
-      Size::Major => format!("{}.{}.{}", parts[0] + 1, 0, 0),
-      Size::Minor => format!("{}.{}.{}", parts[0], parts[1] + 1, 0),
-      Size::Patch => format!("{}.{}.{}", parts[0], parts[1], parts[2] + 1),
-      Size::None => format!("{}.{}.{}", parts[0], parts[1], parts[2]),
-      Size::Empty => format!("{}.{}.{}", parts[0], parts[1], parts[2]),
-      Size::Fail => bail!("Unparseable conventional commit encountered.")
-    };
-
-    Ok(newv)
   }
 }
 

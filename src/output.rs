@@ -9,6 +9,7 @@ use crate::mono::ChangelogEntry;
 use crate::mono::{Mono, Plan};
 use crate::state::StateRead;
 use crate::template::{construct_changelog_html, read_template};
+use crate::version::Version;
 use serde_json::json;
 use std::path::{Path, PathBuf};
 
@@ -351,12 +352,13 @@ impl PlanOutput {
         if size.is_failure() {
           println!("  ! Non-parseable conventional commits: {}", failed_hashes(plan));
         } else if size != &Size::Empty {
-          let target = size.apply(&prev_vers)?;
-          if Size::less_than(&curt_vers, &target)? {
+          let target = Version::parse(&prev_vers)?.bump(*size)?;
+          let curt = Version::parse(&curt_vers)?;
+          if curt < target {
             if curt_proj.verify_restrictions(&target).is_err() {
               println!("  ! Illegal size change for restricted project {}.", curt_proj.id());
             }
-          } else if curt_proj.verify_restrictions(&curt_vers).is_err() {
+          } else if curt_proj.verify_restrictions(&curt).is_err() {
             println!("  ! Illegal size change for restricted project {}.", curt_proj.id());
           }
         }

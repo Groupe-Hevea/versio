@@ -17,3 +17,4 @@ mod output;
 mod shell;
 mod state;
 mod template;
+mod version;

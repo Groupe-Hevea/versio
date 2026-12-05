@@ -8,6 +8,7 @@ use crate::output::{Output, ProjLine};
 use crate::state::{CommitState, StateRead};
 use crate::template::read_template;
 use crate::vcs::{VcsLevel, VcsRange, VcsState};
+use crate::version::Version;
 use schemars::schema_for;
 use std::fs::{File, remove_file};
 use std::io::BufReader;
@@ -282,25 +283,26 @@ pub async fn release(
       if size.is_failure() {
         bail!("Couldn't parse conventional commit(s): {}", failed_hashes(&plan));
       }
-      let target = size.apply(&prev_vers)?;
+      let target = Version::parse(&prev_vers)?.bump(*size)?;
+      let curt = Version::parse(&curt_vers)?;
 
-      if Size::less_than(&curt_vers, &target)? {
+      if curt < target {
         proj.verify_restrictions(&target)?;
-        mono.set_by_id(id, &target)?;
-        output.write_changed(name.clone(), prev_vers.clone(), curt_vers.clone(), target.clone());
-        target
+        mono.set_by_id(id, target.as_str())?;
+        output.write_changed(name.clone(), prev_vers.clone(), curt_vers.clone(), target.to_string());
+        target.into_string()
       } else {
-        proj.verify_restrictions(&curt_vers)?;
+        proj.verify_restrictions(&curt)?;
         if locktags {
           output.write_no_change(all, true, name.clone(), Some(prev_vers.clone()), curt_vers.clone());
         } else {
           mono.forward_by_id(id, &curt_vers)?;
-          output.write_forward(all, name.clone(), prev_vers.clone(), curt_vers.clone(), target.clone());
+          output.write_forward(all, name.clone(), prev_vers.clone(), curt_vers.clone(), target.into_string());
         }
         curt_vers
       }
     } else {
-      proj.verify_restrictions(&curt_vers)?;
+      proj.verify_restrictions(&Version::parse(&curt_vers)?)?;
       if locktags {
         output.write_no_change(all, true, name.clone(), prev_vers.clone(), curt_vers.clone());
       } else {

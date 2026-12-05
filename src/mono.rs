@@ -7,6 +7,7 @@ use crate::git::{Auth, CommitInfoBuf, FromTag, FromTagBuf, FullPr, GithubInfo, R
 use crate::github::{Changes, changes, line_commits_head};
 use crate::state::{CommitArgs, CurrentState, OldTags, PrevFiles, PrevTagMessage, StateRead, StateWrite};
 use crate::vcs::VcsState;
+use crate::version::Version;
 use serde::Deserialize;
 use std::cmp::{Ordering, max};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
@@ -651,10 +652,10 @@ fn find_old_tags<'s, I: Iterator<Item = &'s Project>>(projects: I, prev_tag: &st
     by_proj_oid.retain(|proj_id, (stem, by_id)| {
       let Some(tags) = by_id.remove(&commit_oid) else { return true };
       let mut versions = tags_to_versions(stem, &tags);
-      versions.sort_unstable_by(version_sort);
+      versions.sort_unstable_by(|a, b| b.cmp(a));
       match versions.into_iter().next() {
         Some(version) => {
-          current.insert(proj_id.clone(), version);
+          current.insert(proj_id.clone(), version.into_string());
           false
         }
         // Only tags that look like versions without being one (`v1.2`): keep looking further back.
@@ -722,50 +723,14 @@ fn version_stem(proj: &Project) -> String {
   }
 }
 
-fn tags_to_versions(stem: &str, tags: &[String]) -> Vec<String> {
-  tags
-    .iter()
-    .filter_map(|tag| tag.strip_prefix(stem))
-    .filter(|v| Size::parts(v).is_ok())
-    .map(|v| v.to_string())
-    .collect()
-}
-
-#[allow(clippy::ptr_arg)]
-fn version_sort(a: &String, b: &String) -> Ordering {
-  let p1 = Size::parts(a);
-  let p2 = Size::parts(b);
-
-  if let Ok(p1) = p1 {
-    if let Ok(p2) = p2 {
-      if p1[0] < p2[0] {
-        Ordering::Greater
-      } else if p1[0] > p2[0] {
-        Ordering::Less
-      } else if p1[1] < p2[1] {
-        Ordering::Greater
-      } else if p1[1] > p2[1] {
-        Ordering::Less
-      } else if p1[2] < p2[2] {
-        Ordering::Greater
-      } else if p1[2] > p2[2] {
-        Ordering::Less
-      } else {
-        Ordering::Equal
-      }
-    } else {
-      Ordering::Greater
-    }
-  } else if p2.is_ok() {
-    Ordering::Less
-  } else {
-    Ordering::Equal
-  }
+fn tags_to_versions(stem: &str, tags: &[String]) -> Vec<Version> {
+  tags.iter().filter_map(|tag| tag.strip_prefix(stem)).filter_map(|v| Version::parse(v).ok()).collect()
 }
 
 #[cfg(test)]
 mod test {
   use super::tags_to_versions;
+  use crate::version::Version;
 
   #[test]
   fn versions_from_tags() {
@@ -773,7 +738,10 @@ mod test {
       .iter()
       .map(|t| t.to_string())
       .collect();
-    assert_eq!(tags_to_versions("alpha--v", &tags), vec!["1.2.3", "1.10.0"]);
-    assert_eq!(tags_to_versions("v", &["v0.1.0".to_string(), "x0.1.0".to_string()]), vec!["0.1.0"]);
+    let versions = |stem, tags: &[String]| -> Vec<String> {
+      tags_to_versions(stem, tags).into_iter().map(Version::into_string).collect()
+    };
+    assert_eq!(versions("alpha--v", &tags), vec!["1.2.3", "1.10.0"]);
+    assert_eq!(versions("v", &["v0.1.0".to_string(), "x0.1.0".to_string()]), vec!["0.1.0"]);
   }
 }
