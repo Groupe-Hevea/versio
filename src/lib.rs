@@ -1,5 +1,7 @@
 //! Versio is a version management utility.
 
+#![forbid(unsafe_code)]
+
 #[macro_use]
 pub mod errors;
 pub mod cli;

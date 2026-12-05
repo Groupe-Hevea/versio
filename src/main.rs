@@ -1,5 +1,7 @@
 //! Versio is a version management utility.
 
+#![forbid(unsafe_code)]
+
 use tracing_subscriber::{EnvFilter, fmt, prelude::*};
 use versio::errors::Result;
 
