@@ -318,7 +318,7 @@ fn with_opts(user_pref_vcs: Option<VcsRange>, levels: Levels, ignore_current: bo
 }
 
 /// Opens the monorepo for a command that commits what it changes (`set` and `release`): those ignore
-/// `--no-current`, as a commit needs a clean working tree.
+/// `--no-current`, as a commit needs a clean working tree, and warn that they do.
 fn for_writing(user_pref_vcs: Option<VcsRange>, levels: Levels) -> Result<Mono> {
   with_opts(user_pref_vcs, levels, false)
 }

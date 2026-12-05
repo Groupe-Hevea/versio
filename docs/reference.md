@@ -102,7 +102,8 @@ $ versio <global options> [subcommand] <subcommand options>
 - `no-current` (`-c`): when the calculated vcs level is "local",
   commands that make no changes (`check`, `get`, `show`, `diff`,
   `files`, `changes`, `plan`, `info`) will not verify that the repo is
-  current.
+  current. `set` and `release` commit what they change, so they ignore
+  it, with a warning.
 
 ### Subcommands
 [Subcommands]: #subcommands

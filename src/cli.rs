@@ -256,6 +256,15 @@ enum Commands {
 }
 
 impl Commands {
+  /// The name of a command that commits what it changes.
+  fn commits(&self) -> Option<&'static str> {
+    match self {
+      Self::Set { .. } => Some("set"),
+      Self::Release { .. } => Some("release"),
+      _ => None
+    }
+  }
+
   fn requires_sanity(&self) -> bool {
     match self {
       Self::Release { abort, resume, .. } => !*abort && !*resume,
@@ -287,6 +296,9 @@ async fn execute(early_info: &EarlyInfo) -> Result<()> {
 
   let pref_vcs = parse_vcs(&cli);
   let no_current = cli.no_current;
+  if no_current && let Some(name) = cli.command.commits() {
+    eprintln!("Warning: `{}` ignores --no-current: it commits, so it needs a clean working tree.", name);
+  }
 
   match &cli.command {
     Commands::Check {} => check(pref_vcs, no_current)?,

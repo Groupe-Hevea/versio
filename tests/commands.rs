@@ -217,3 +217,21 @@ fn unknown_project_id() {
     assert!(stderr.contains("Error: No such project 99.\n"), "{:?}: {}", args, stderr);
   }
 }
+
+/// `set` and `release` commit what they change, so they need a clean working tree whatever `--no-current` says: they
+/// warn that they ignore it.
+#[test]
+fn no_current_is_ignored_by_writing_commands() {
+  let sb = monorepo();
+  let warning = "ignores --no-current";
+  for args in
+    [&["-c", "-l", "local", "set", "-i", "2", "-v", "0.4.0"][..], &["-c", "-l", "local", "release", "--dry-run"]]
+  {
+    let out = sb.run(args);
+    assert!(out.status.success(), "{:?}: {}", args, String::from_utf8_lossy(&out.stderr));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains(warning), "{:?}: {}", args, stderr);
+  }
+  let out = sb.run(&["-c", "-l", "local", "show"]);
+  assert!(!String::from_utf8_lossy(&out.stderr).contains(warning), "a reading command takes it");
+}
