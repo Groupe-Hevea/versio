@@ -70,7 +70,7 @@ impl<'s> PlanBuilder<'s> {
       ineffective: Vec::new(),
       github_info,
       chain_writes: Vec::new(),
-      info: PlanInfo::new()
+      info: PlanInfo::default()
     }
   }
 

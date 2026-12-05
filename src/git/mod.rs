@@ -193,14 +193,14 @@ impl Repo {
   }
 
   /// Return all commits as in `git rev-list from..HEAD`.
-  pub fn commits_to_head<'r>(
-    &'r self, from: FromTag, incl_from: bool
-  ) -> Result<Box<dyn Iterator<Item = Result<CommitInfo<'r>>> + 'r>> {
-    if let GitVcsLevel::None = self.vcs {
-      return Ok(Box::new(std::iter::empty()));
-    }
-    let head = self.get_oid_head()?;
-    Ok(Box::new(self.commits_between(from, head, incl_from)?))
+  pub fn commits_to_head(
+    &self, from: FromTag, incl_from: bool
+  ) -> Result<impl Iterator<Item = Result<CommitInfo<'_>>> + '_ + use<'_>> {
+    let commits = match self.vcs {
+      GitVcsLevel::None => None,
+      _ => Some(self.commits_between(from, self.get_oid_head()?, incl_from)?)
+    };
+    Ok(commits.into_iter().flatten())
   }
 
   pub fn get_oid_head(&self) -> Result<ObjectId> {
@@ -604,28 +604,25 @@ fn fetch(repo: &gix::Repository, remote_name: &str, refspecs: &[&str]) -> Result
     .find_remote(remote_name)?
     .with_refspecs(refspecs.iter().copied(), Direction::Fetch)?
     .with_fetch_tags(gix::remote::fetch::Tags::None);
-  let connection = remote.connect(Direction::Fetch)?;
+  let mut connection = remote.connect(Direction::Fetch)?;
+  if let Some((username, password)) = env_credentials() {
+    connection = connection.with_credentials(move |action| match action {
+      gix::credentials::helper::Action::Get(ctx) => Ok(Some(gix::credentials::protocol::Outcome {
+        credentials: gix::sec::identity::Credentials::UsernamePassword {
+          username: username.clone(),
+          password: password.clone(),
+          oauth_refresh_token: None
+        },
+        next: ctx.into()
+      })),
+      _ => Ok(None)
+    });
+  }
 
   let interrupt = AtomicBool::new(false);
-  let outcome = match env_credentials() {
-    Some((username, password)) => connection
-      .with_credentials(move |action| match action {
-        gix::credentials::helper::Action::Get(ctx) => Ok(Some(gix::credentials::protocol::Outcome {
-          credentials: gix::sec::identity::Credentials::UsernamePassword {
-            username: username.clone(),
-            password: password.clone(),
-            oauth_refresh_token: None
-          },
-          next: ctx.into()
-        })),
-        _ => Ok(None)
-      })
-      .prepare_fetch(gix::progress::Discard, Default::default())?
-      .receive(gix::progress::Discard, &interrupt)?,
-    None => connection
-      .prepare_fetch(gix::progress::Discard, Default::default())?
-      .receive(gix::progress::Discard, &interrupt)?
-  };
+  let outcome = connection
+    .prepare_fetch(gix::progress::Discard, Default::default())?
+    .receive(gix::progress::Discard, &interrupt)?;
   trace!("Fetched: {:?}", outcome.status);
   Ok(())
 }

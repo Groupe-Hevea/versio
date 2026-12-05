@@ -26,7 +26,7 @@ pub async fn write_changelog(
       construct_changelog_html(cl, ProjLine::from_version(proj, new_vers.to_string()), new_vers, old_content, tmpl)?,
       proj.id(),
       true
-    )?;
+    );
     Ok(Some(log_path))
   } else {
     Ok(None)
@@ -135,31 +135,29 @@ pub fn construct_changelog_html(
 }
 
 pub async fn read_template(tmpl_url: &str, base_path: Option<&Path>, forward_slash: bool) -> Result<String> {
-  let parts: Vec<_> = tmpl_url.splitn(2, ':').collect();
-  if parts.len() > 1 {
-    match parts[0] {
-      "builtin" => match parts[1] {
-        "html" => Ok(include_str!("tmpl/changelog.liquid").to_string()),
-        "json" => Ok(include_str!("tmpl/json.liquid").to_string()),
-        _ => bail!("Unknown builtin template: {}", parts[1])
-      },
-      "file" => {
-        let path = if forward_slash { PathBuf::from_slash(parts[1]) } else { PathBuf::from(parts[1]) };
-        match base_path {
-          Some(base_path) => Ok(std::fs::read_to_string(base_path.join(path))?),
-          None => Ok(std::fs::read_to_string(path)?)
-        }
-      }
-      "http" | "https" => {
-        let resp = reqwest::get(tmpl_url).await?;
-        if !resp.status().is_success() {
-          bail!("Unsuccessful request to {}: {}", tmpl_url, resp.status().as_u16());
-        }
-        Ok(resp.text().await?)
-      }
-      _ => bail!("Unrecognized template protocol: {}", parts[0])
-    }
-  } else {
+  let Some((protocol, rest)) = tmpl_url.split_once(':') else {
     bail!("Template URL has no protocol: {}", tmpl_url);
+  };
+  match protocol {
+    "builtin" => match rest {
+      "html" => Ok(include_str!("tmpl/changelog.liquid").to_string()),
+      "json" => Ok(include_str!("tmpl/json.liquid").to_string()),
+      _ => bail!("Unknown builtin template: {}", rest)
+    },
+    "file" => {
+      let path = if forward_slash { PathBuf::from_slash(rest) } else { PathBuf::from(rest) };
+      match base_path {
+        Some(base_path) => Ok(std::fs::read_to_string(base_path.join(path))?),
+        None => Ok(std::fs::read_to_string(path)?)
+      }
+    }
+    "http" | "https" => {
+      let resp = reqwest::get(tmpl_url).await?;
+      if !resp.status().is_success() {
+        bail!("Unsuccessful request to {}: {}", tmpl_url, resp.status().as_u16());
+      }
+      Ok(resp.text().await?)
+    }
+    _ => bail!("Unrecognized template protocol: {}", protocol)
   }
 }

@@ -21,7 +21,7 @@ pub fn early_info() -> Result<EarlyInfo> {
   let file = ConfigFile::from_dir(&root)?;
   let project_count = file.projects().len();
   let orig_dir = std::env::current_dir()?;
-  assert_ok!(orig_dir.is_absolute(), "Couldn't find current working directory.");
+  anyhow::ensure!(orig_dir.is_absolute(), "Couldn't find current working directory.");
 
   Ok(EarlyInfo::new(project_count, root, orig_dir))
 }
@@ -183,7 +183,7 @@ pub fn info(
 
 pub fn schema() -> Result<()> {
   let schema = schema_for!(ConfigFile);
-  println!("{}", serde_json::to_string_pretty(&schema).unwrap());
+  println!("{}", serde_json::to_string_pretty(&schema)?);
   Ok(())
 }
 

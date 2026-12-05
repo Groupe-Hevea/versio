@@ -123,36 +123,19 @@ impl PartialOrd for Size {
 }
 
 impl Ord for Size {
-  fn cmp(&self, other: &Size) -> Ordering {
+  fn cmp(&self, other: &Size) -> Ordering { self.rank().cmp(&other.rank()) }
+}
+
+impl Size {
+  /// The place of the size in the order: a failure outranks everything, an empty change nothing.
+  fn rank(&self) -> u8 {
     match self {
-      Size::Fail => match other {
-        Size::Fail => Ordering::Equal,
-        _ => Ordering::Greater
-      },
-      Size::Major => match other {
-        Size::Fail => Ordering::Less,
-        Size::Major => Ordering::Equal,
-        _ => Ordering::Greater
-      },
-      Size::Minor => match other {
-        Size::Major | Size::Fail => Ordering::Less,
-        Size::Minor => Ordering::Equal,
-        _ => Ordering::Greater
-      },
-      Size::Patch => match other {
-        Size::None | Size::Empty => Ordering::Greater,
-        Size::Patch => Ordering::Equal,
-        _ => Ordering::Less
-      },
-      Size::None => match other {
-        Size::Empty => Ordering::Greater,
-        Size::None => Ordering::Equal,
-        _ => Ordering::Less
-      },
-      Size::Empty => match other {
-        Size::Empty => Ordering::Equal,
-        _ => Ordering::Less
-      }
+      Size::Empty => 0,
+      Size::None => 1,
+      Size::Patch => 2,
+      Size::Minor => 3,
+      Size::Major => 4,
+      Size::Fail => 5
     }
   }
 }

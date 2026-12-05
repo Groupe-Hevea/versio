@@ -11,11 +11,7 @@ const USER_PREFS_FILE: &str = "prefs.toml";
 pub fn read_env_prefs() -> Result<UserPrefs> {
   read_user_prefs().map(|mut prefs| {
     if let Ok(token) = std::env::var("GITHUB_TOKEN") {
-      if let Some(auth) = prefs.auth_mut() {
-        auth.set_github_token(Some(token))
-      } else {
-        prefs.auth = Some(Auth::new(Some(token)));
-      }
+      prefs.auth.get_or_insert_with(|| Auth::new(None)).set_github_token(Some(token));
     }
     prefs
   })
@@ -42,5 +38,4 @@ pub struct UserPrefs {
 
 impl UserPrefs {
   pub fn auth(&self) -> &Option<Auth> { &self.auth }
-  fn auth_mut(&mut self) -> &mut Option<Auth> { &mut self.auth }
 }

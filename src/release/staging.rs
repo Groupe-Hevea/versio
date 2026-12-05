@@ -13,6 +13,7 @@ use std::path::{Path, PathBuf};
 use tracing::{trace, warn};
 
 /// What a release changes, staged until it commits.
+#[derive(Default)]
 pub struct StateWrite {
   pub(super) writes: Vec<FileWrite>,
   pub(super) proj_writes: BTreeSet<ProjectId>,
@@ -24,45 +25,23 @@ pub struct StateWrite {
   pub(super) new_tags: BTreeMap<ProjectId, String>
 }
 
-impl Default for StateWrite {
-  fn default() -> StateWrite { StateWrite::new() }
-}
-
 impl StateWrite {
-  pub fn new() -> StateWrite {
-    StateWrite {
-      writes: Vec::new(),
-      proj_writes: BTreeSet::new(),
-      commands: Vec::new(),
-      proj_commands: BTreeSet::new(),
-      tag_head: Vec::new(),
-      tag_commit: HashMap::new(),
-      tag_head_or_last: Vec::new(),
-      new_tags: BTreeMap::new()
-    }
-  }
-
-  pub fn write_file<C: ToString>(
-    &mut self, file: PathBuf, content: C, proj_id: &ProjectId, changelog: bool
-  ) -> Result<()> {
+  pub fn write_file<C: ToString>(&mut self, file: PathBuf, content: C, proj_id: &ProjectId, changelog: bool) {
     self.writes.push(FileWrite::Write { path: file, val: content.to_string(), changelog });
     self.proj_writes.insert(proj_id.clone());
-    Ok(())
   }
 
-  pub fn update_mark<C: ToString>(&mut self, pick: PickPath, content: C, proj_id: &ProjectId) -> Result<()> {
+  pub fn update_mark<C: ToString>(&mut self, pick: PickPath, content: C, proj_id: &ProjectId) {
     self.writes.push(FileWrite::Update { pick, val: content.to_string() });
     self.proj_writes.insert(proj_id.clone());
-    Ok(())
   }
 
-  pub fn send_cmd(&mut self, cmd: String, val: String, root: Option<String>, proj_id: &ProjectId) -> Result<()> {
+  pub fn send_cmd(&mut self, cmd: String, val: String, root: Option<String>, proj_id: &ProjectId) {
     self.commands.push(SetCommand::new(cmd, val, root));
     self.proj_commands.insert(proj_id.clone());
-    Ok(())
   }
 
-  pub fn tag_head_or_last<T: ToString>(&mut self, vers: &str, tag: T, proj: &ProjectId) -> Result<()> {
+  pub fn tag_head_or_last<T: ToString>(&mut self, vers: &str, tag: T, proj: &ProjectId) {
     let tag = tag.to_string();
     trace!("head_or_last on {} tagged with {}.", proj, tag);
     self.tag_head_or_last.push((tag, proj.clone()));
@@ -70,9 +49,8 @@ impl StateWrite {
   }
 
   /// Records the version of a project in the annotation of the previous release tag.
-  pub fn record_version(&mut self, vers: &str, proj: &ProjectId) -> Result<()> {
+  pub fn record_version(&mut self, vers: &str, proj: &ProjectId) {
     self.new_tags.insert(proj.clone(), vers.to_string());
-    Ok(())
   }
 
   pub fn write_changelogs(&mut self) -> Result<()> {

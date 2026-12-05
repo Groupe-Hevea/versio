@@ -53,7 +53,7 @@ impl From<&str> for Setter {
 }
 
 impl Setter {
-  pub fn exec(&self, write: &mut StateWrite, root: Option<&str>, vers: &str, id: &ProjectId) -> Result<()> {
+  pub fn exec(&self, write: &mut StateWrite, root: Option<&str>, vers: &str, id: &ProjectId) {
     write.send_cmd(self.cmd.clone(), vers.to_string(), root.map(str::to_string), id)
   }
 }
@@ -78,7 +78,10 @@ impl Location {
     match self {
       Location::File(l) => l.write_value(write, root, vers, id),
       Location::Tag(_) => Ok(()),
-      Location::Cmd(_, setter) => setter.exec(write, root, vers, id)
+      Location::Cmd(_, setter) => {
+        setter.exec(write, root, vers, id);
+        Ok(())
+      }
     }
   }
 
@@ -271,7 +274,8 @@ impl FileLocation {
   pub fn write_value(&self, write: &mut StateWrite, root: Option<&str>, vers: &str, id: &ProjectId) -> Result<()> {
     let file = rooted(root, &self.file);
     let val = self.format_vers(vers)?;
-    write.update_mark(PickPath::new(file, self.picker.clone(), self.optional), val, id)
+    write.update_mark(PickPath::new(file, self.picker.clone(), self.optional), val, id);
+    Ok(())
   }
 
   fn format_vers(&self, vers: &str) -> Result<String> {

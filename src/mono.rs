@@ -41,28 +41,20 @@ impl Mono {
     let old_tags = find_old_tags(projects, file.prev_tag(), &repo)?;
     let last_commits = find_last_commits(&file, &repo)?;
     let current = Snapshot::current(root, file, old_tags);
-    let next = StateWrite::new();
+    let next = StateWrite::default();
     let user_prefs = read_env_prefs()?;
 
     Ok(Mono { current, next, last_commits, repo, user_prefs })
   }
 
   pub fn check_branch(&self) -> std::result::Result<(), (String, String)> {
-    match self.repo.branch_name() {
-      Ok(branch_name) => {
-        if let Some(branch_name) = branch_name {
-          if let Some(cfg_name) = self.current.config().branch() {
-            if branch_name != cfg_name { Err((cfg_name.clone(), branch_name.clone())) } else { Ok(()) }
-          } else {
-            Ok(())
-          }
-        } else if let Some(cfg_name) = self.current.config().branch() {
-          Err((cfg_name.clone(), "((No branch))".to_string()))
-        } else {
-          Ok(())
-        }
-      }
-      _ => Ok(())
+    let (Ok(branch_name), Some(cfg_name)) = (self.repo.branch_name(), self.current.config().branch()) else {
+      return Ok(());
+    };
+    match branch_name {
+      Some(branch_name) if branch_name == cfg_name => Ok(()),
+      Some(branch_name) => Err((cfg_name.clone(), branch_name.clone())),
+      None => Err((cfg_name.clone(), "((No branch))".to_string()))
     }
   }
 
@@ -137,7 +129,10 @@ impl Mono {
   }
 
   pub fn lock_by_id(&mut self, id: &ProjectId, val: &str) -> Result<()> {
-    self.do_project_write(id, move |p, n| p.lock_tag(n, val))
+    self.do_project_write(id, move |p, n| {
+      p.lock_tag(n, val);
+      Ok(())
+    })
   }
 
   pub async fn write_changelog(

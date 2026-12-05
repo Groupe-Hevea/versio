@@ -105,9 +105,9 @@ mod test {
     let repo = Repo::open(dir.path(), VcsState::new(VcsLevel::None, false), CommitConfig::default()).unwrap();
 
     let id = ProjectId::from_id(1);
-    let mut write = StateWrite::new();
-    write.send_cmd("true".into(), "1.0.1".into(), None, &id).unwrap();
-    write.tag_head_or_last("1.0.1", "v1.0.1", &id).unwrap();
+    let mut write = StateWrite::default();
+    write.send_cmd("true".into(), "1.0.1".into(), None, &id);
+    write.tag_head_or_last("1.0.1", "v1.0.1", &id);
     // As `StateWrite::commit` does, once it ran them.
     write.commands.clear();
     let mut state = CommitState::new(

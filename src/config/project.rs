@@ -151,10 +151,10 @@ impl Project {
 
   pub fn forward_tag(&self, write: &mut StateWrite, vers: &str) -> Result<()> {
     if let Some(full_tag) = self.full_version(vers) {
-      write.tag_head_or_last(vers, full_tag, &self.id)?;
+      write.tag_head_or_last(vers, full_tag, &self.id);
       for floating in &self.floating_tags {
         if let Some(tag) = self.full_version(&floating.truncate(vers)?) {
-          write.tag_head_or_last(vers, tag, &self.id)?;
+          write.tag_head_or_last(vers, tag, &self.id);
         }
       }
     }
@@ -162,11 +162,10 @@ impl Project {
   }
 
   /// Records the version as `forward_tag` does, but leaves the tags where they are.
-  pub fn lock_tag(&self, write: &mut StateWrite, vers: &str) -> Result<()> {
+  pub fn lock_tag(&self, write: &mut StateWrite, vers: &str) {
     if self.tag_prefix.is_some() {
-      write.record_version(vers, &self.id)?;
+      write.record_version(vers, &self.id);
     }
-    Ok(())
   }
 
   pub fn full_version(&self, vers: &str) -> Option<String> {

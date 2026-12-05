@@ -16,13 +16,3 @@ macro_rules! bad {
 macro_rules! bail {
   ($($arg:tt)*) => (anyhow::bail!($($arg)*))
 }
-
-#[macro_export]
-macro_rules! assert_ok {
-  ($t:expr_2021, $($er:tt)*) => {
-    match ($t).then(|| ()).ok_or_else(|| $crate::bad!($($er)*)) {
-      Ok(v) => v,
-      Err(e) => return $crate::err!(e)
-    }
-  }
-}

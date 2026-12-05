@@ -7,16 +7,12 @@ use std::collections::{BTreeMap, BTreeSet};
 
 /// Additional information about a plan that doesn't contribute to plan's execution, but may still be of
 /// interested to the user.
+#[derive(Default)]
 pub struct PlanInfo {
   failed_commits: BTreeSet<CommitInfoBuf>
 }
 
-impl Default for PlanInfo {
-  fn default() -> PlanInfo { PlanInfo::new() }
-}
-
 impl PlanInfo {
-  pub fn new() -> PlanInfo { PlanInfo { failed_commits: BTreeSet::new() } }
   pub fn failed_commits(&self) -> &BTreeSet<CommitInfoBuf> { &self.failed_commits }
   pub fn add_failed_commit(&mut self, failure: CommitInfoBuf) { self.failed_commits.insert(failure); }
 }
