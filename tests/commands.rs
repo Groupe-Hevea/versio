@@ -49,6 +49,18 @@ fn long_history_is_planned_whole() {
   assert_eq!(changes("beta"), (0 .. 1500).rev().filter(|n| n % 3 == 1).collect::<Vec<_>>());
 }
 
+/// Out of a repository, versio looks for the config from the current directory up.
+#[test]
+fn config_is_found_in_a_parent_directory_out_of_a_repository() {
+  let sb = Sandbox::plain();
+  sb.write(".versio.yaml", "projects:\n  - name: p\n    id: 1\n    version: { file: VERSION }\n");
+  sb.write("VERSION", "1.2.3\n");
+  sb.write("a/b/notes.txt", "");
+  let out = sb.run_in("a/b", &["show"], &[]);
+  assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+  assert_eq!(String::from_utf8_lossy(&out.stdout), "p : 1.2.3\n");
+}
+
 /// A reader that goes away, as `head` does once it has its lines, ends the output quietly: no panic.
 #[test]
 fn closed_output_ends_quietly() {

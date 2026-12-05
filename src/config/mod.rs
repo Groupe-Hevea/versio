@@ -31,10 +31,12 @@ pub const CONFIG_FILENAME: &str = ".versio.yaml";
 /// The closest directory from `path` up that holds a config.
 pub fn find_root(path: &Path) -> Result<PathBuf> {
   if path.join(CONFIG_FILENAME).exists() {
-    Ok(path.to_path_buf())
-  } else {
-    path.parent().ok_or_else(|| bad!("Not found in path: {}", CONFIG_FILENAME)).and_then(find_root)
+    return Ok(path.to_path_buf());
   }
+  // The parents of a relative path such as "." are only its own components: walk those of the absolute one.
+  let path = path.canonicalize()?;
+  let root = path.ancestors().skip(1).find(|dir| dir.join(CONFIG_FILENAME).exists());
+  root.map(Path::to_path_buf).ok_or_else(|| bad!("Not found in path: {}", CONFIG_FILENAME))
 }
 
 /// The path of `rel` under `root` (the top if `None`), both slash-separated as the config writes them.

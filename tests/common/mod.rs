@@ -49,6 +49,16 @@ impl Sandbox {
     sb
   }
 
+  /// A directory out of any repository.
+  pub fn plain() -> Sandbox {
+    let tmp = TempDir::new().expect("tempdir");
+    let home = tmp.path().join("home");
+    let work = tmp.path().join("work");
+    fs::create_dir_all(&home).unwrap();
+    fs::create_dir_all(&work).unwrap();
+    Sandbox { _tmp: tmp, home, work, remote: None, bin: None }
+  }
+
   /// A repository cloned from a bare "origin" living next to it.
   pub fn with_remote() -> Sandbox {
     let tmp = TempDir::new().expect("tempdir");
