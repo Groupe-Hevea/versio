@@ -10,12 +10,10 @@ pub use self::xml::XmlScanner;
 pub use self::yaml::YamlScanner;
 use crate::errors::Result;
 use crate::mark::{Mark, MarkedData, NamedData};
-use crate::scan::parts::Part;
 use regex::Regex;
 
+/// Finds a value in the content of a file.
 pub trait Scanner {
-  fn build(parts: Vec<Part>) -> Self;
-
   fn find(&self, data: &str) -> Result<Mark>;
 
   fn find_version(&self, data: &str) -> Result<Mark> {
@@ -37,9 +35,4 @@ pub fn find_reg_data(data: &str, pattern: &str) -> Result<Mark> {
   let value = item.as_str().to_string();
   let index = item.start();
   Ok(Mark::new(value, index))
-}
-
-pub fn scan_reg_data(data: NamedData, pattern: &str) -> Result<MarkedData> {
-  let mark = find_reg_data(data.data(), pattern)?;
-  Ok(data.mark(mark))
 }

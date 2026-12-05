@@ -320,8 +320,8 @@ projects:
   use super::project::FloatingTag;
   use super::{ConfigFile, Project, ProjectId};
   use crate::mark::Picker;
+  use crate::scan::JsonScanner;
   use crate::scan::parts::Part;
-  use crate::scan::{JsonScanner, Scanner as _};
   use crate::version::Size;
 
   #[test]

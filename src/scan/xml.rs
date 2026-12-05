@@ -14,6 +14,8 @@ pub struct XmlScanner {
 }
 
 impl XmlScanner {
+  pub fn build(parts: Vec<Part>) -> XmlScanner { XmlScanner { target: parts } }
+
   pub fn new(target: &str) -> XmlScanner { XmlScanner { target: target.into_part_vec() } }
 
   #[cfg(test)]
@@ -21,7 +23,6 @@ impl XmlScanner {
 }
 
 impl Scanner for XmlScanner {
-  fn build(parts: Vec<Part>) -> XmlScanner { XmlScanner { target: parts } }
   fn find(&self, data: &str) -> Result<Mark> { scan_xml(data, self.target.clone()) }
 }
 

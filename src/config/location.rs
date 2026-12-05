@@ -6,7 +6,7 @@ use crate::errors::Result;
 use crate::mark::{FilePicker, LinePicker, Picker};
 use crate::release::staging::{PickPath, StateWrite};
 use crate::scan::parts::{Part, deserialize_parts};
-use crate::scan::{JsonScanner, Scanner as _, TomlScanner, XmlScanner, YamlScanner};
+use crate::scan::{JsonScanner, TomlScanner, XmlScanner, YamlScanner};
 use crate::shell::bash;
 use crate::snapshot::Files;
 use crate::snapshot::tags::OldTags;

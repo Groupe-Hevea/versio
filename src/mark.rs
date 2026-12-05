@@ -1,9 +1,12 @@
 //! Management of reading and writing marks to files.
 
 use crate::errors::Result;
-use crate::scan::{JsonScanner, Scanner, TomlScanner, XmlScanner, YamlScanner, find_reg_data, scan_reg_data};
+use crate::scan::{JsonScanner, Scanner, TomlScanner, XmlScanner, YamlScanner, find_reg_data};
 use regex::Regex;
 use std::path::{Path, PathBuf};
+use std::sync::LazyLock;
+
+static VERSION: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\A\d+\.\d+\.\d+\z").unwrap());
 
 #[derive(Clone, Debug)]
 pub enum Picker {
@@ -28,27 +31,20 @@ impl Picker {
     }
   }
 
-  pub fn scan(&self, data: NamedData) -> Result<MarkedData> {
+  fn scanner(&self) -> &dyn Scanner {
     match self {
-      Picker::Json(p) => p.scan(data),
-      Picker::Yaml(p) => p.scan(data),
-      Picker::Toml(p) => p.scan(data),
-      Picker::Xml(p) => p.scan(data),
-      Picker::Line(p) => p.scan(data),
-      Picker::File(p) => p.scan(data)
+      Picker::Json(p) => p,
+      Picker::Yaml(p) => p,
+      Picker::Toml(p) => p,
+      Picker::Xml(p) => p,
+      Picker::Line(p) => p,
+      Picker::File(p) => p
     }
   }
 
-  pub fn find(&self, data: &str) -> Result<Mark> {
-    match self {
-      Picker::Json(p) => p.find_version(data),
-      Picker::Yaml(p) => p.find_version(data),
-      Picker::Toml(p) => p.find_version(data),
-      Picker::Xml(p) => p.find_version(data),
-      Picker::Line(p) => p.find_version(data),
-      Picker::File(p) => p.find_version(data)
-    }
-  }
+  pub fn scan(&self, data: NamedData) -> Result<MarkedData> { self.scanner().scan(data) }
+
+  pub fn find(&self, data: &str) -> Result<Mark> { self.scanner().find_version(data) }
 }
 
 #[derive(Clone, Debug)]
@@ -58,36 +54,17 @@ pub struct LinePicker {
 
 impl LinePicker {
   pub fn new(pattern: String) -> LinePicker { LinePicker { pattern } }
-  pub fn find(&self, data: &str) -> Result<Mark> { find_reg_data(data, &self.pattern) }
+}
 
-  pub fn find_version(&self, data: &str) -> Result<Mark> {
-    let mark = self.find(data)?;
-    mark.validate_version()?;
-    Ok(mark)
-  }
-
-  pub fn scan(&self, data: NamedData) -> Result<MarkedData> { scan_reg_data(data, &self.pattern) }
+impl Scanner for LinePicker {
+  fn find(&self, data: &str) -> Result<Mark> { find_reg_data(data, &self.pattern) }
 }
 
 #[derive(Clone, Debug)]
 pub struct FilePicker {}
 
-impl FilePicker {
-  pub fn find(&self, data: &str) -> Result<Mark> {
-    let value = data.trim_end().to_string();
-    Ok(Mark::new(value, 0))
-  }
-
-  pub fn find_version(&self, data: &str) -> Result<Mark> {
-    let mark = self.find(data)?;
-    mark.validate_version()?;
-    Ok(mark)
-  }
-
-  pub fn scan(&self, data: NamedData) -> Result<MarkedData> {
-    let mark = self.find(data.data())?;
-    Ok(data.mark(mark))
-  }
+impl Scanner for FilePicker {
+  fn find(&self, data: &str) -> Result<Mark> { Ok(Mark::new(data.trim_end().to_string(), 0)) }
 }
 
 pub struct NamedData {
@@ -146,8 +123,7 @@ impl Mark {
   pub fn new(value: String, byte_start: usize) -> Mark { Mark { value, byte_start } }
 
   pub fn validate_version(&self) -> Result<()> {
-    let regex = Regex::new(r"\A\d+\.\d+\.\d+\z")?;
-    if !regex.is_match(&self.value) {
+    if !VERSION.is_match(&self.value) {
       bail!("Value \"{}\" is not a version.", self.value);
     }
 

@@ -15,6 +15,8 @@ pub struct TomlScanner {
 }
 
 impl TomlScanner {
+  pub fn build(parts: Vec<Part>) -> TomlScanner { TomlScanner { target: parts } }
+
   pub fn new(target: &str) -> TomlScanner { TomlScanner { target: target.into_part_vec() } }
 
   #[cfg(test)]
@@ -22,7 +24,6 @@ impl TomlScanner {
 }
 
 impl Scanner for TomlScanner {
-  fn build(parts: Vec<Part>) -> TomlScanner { TomlScanner { target: parts } }
   fn find(&self, data: &str) -> Result<Mark> { scan_toml(data, self.target.clone()) }
 }
 

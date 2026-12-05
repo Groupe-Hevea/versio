@@ -17,6 +17,8 @@ pub struct JsonScanner {
 }
 
 impl JsonScanner {
+  pub fn build(parts: Vec<Part>) -> JsonScanner { JsonScanner { target: parts } }
+
   pub fn new(target: &str) -> JsonScanner { JsonScanner { target: target.into_part_vec() } }
 
   #[cfg(test)]
@@ -24,7 +26,6 @@ impl JsonScanner {
 }
 
 impl Scanner for JsonScanner {
-  fn build(parts: Vec<Part>) -> JsonScanner { JsonScanner { target: parts } }
   fn find(&self, data: &str) -> Result<Mark> { scan_json(data, self.target.clone()) }
 }
 

@@ -14,6 +14,8 @@ pub struct YamlScanner {
 }
 
 impl YamlScanner {
+  pub fn build(parts: Vec<Part>) -> YamlScanner { YamlScanner { target: parts } }
+
   #[cfg(test)]
   pub fn new(target: &str) -> YamlScanner { YamlScanner { target: target.into_part_vec() } }
 
@@ -22,7 +24,6 @@ impl YamlScanner {
 }
 
 impl Scanner for YamlScanner {
-  fn build(parts: Vec<Part>) -> YamlScanner { YamlScanner { target: parts } }
   fn find(&self, data: &str) -> Result<Mark> {
     let char_mark = scan_yaml(data, self.target.clone())?;
     char_mark.into_byte_mark(data)
