@@ -191,6 +191,13 @@ fn rejected_push_publishes_nothing() {
 
   let out = sb.run(&["-l", "remote", "release"]);
   assert!(!out.status.success(), "the release must fail");
+  let stderr = String::from_utf8_lossy(&out.stderr);
+  // Why, as git tells it for each ref.
+  assert!(
+    stderr.contains("refs/tags/versio-prev:refs/tags/versio-prev\t[remote rejected] (hook declined)"),
+    "{}",
+    stderr
+  );
   assert_eq!(sb.remote_git(&["rev-parse", "main"]), remote_head, "branch must not move");
   assert_eq!(sb.remote_tags(), remote_tags, "no tag must be published");
 }

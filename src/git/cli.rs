@@ -197,7 +197,17 @@ impl<'a> Git<'a> {
     args.push(remote.to_string());
     args.extend(refspecs.iter().cloned());
 
-    self.check(cmd, &args).with_context(|| format!("Push to {} rejected; nothing was published", remote))?;
+    let out = self.run(cmd, &args)?;
+    if !out.status.success() {
+      // The porcelain output tells why, ref by ref: git's own error may only give a status code.
+      let stdout = String::from_utf8_lossy(&out.stdout);
+      let mut why = String::from_utf8_lossy(&out.stderr).trim().to_string();
+      for rejected in stdout.lines().filter(|line| line.starts_with('!')) {
+        why = format!("{}\n{}", why, rejected);
+      }
+      let failed = bad!("git failed ({}): {}", out.status, why);
+      return Err(failed.context(format!("Push to {} rejected; nothing was published", remote)));
+    }
     Ok(())
   }
 }
