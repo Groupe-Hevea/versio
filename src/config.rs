@@ -11,7 +11,7 @@ use crate::shell::bash;
 use crate::state::{CurrentFiles, CurrentState, FilesRead, OldTags, PickPath, PrevFiles, PrevState, StateRead,
                    StateWrite};
 use crate::template::{construct_changelog_html, extract_old_content, read_template};
-use crate::version::Version;
+use crate::version::{RelativeSize, Size, Version};
 use glob::{MatchOptions, Pattern, glob_with};
 use liquid::ParserBuilder;
 use path_slash::PathBufExt as _;
@@ -21,7 +21,6 @@ use serde::de::{self, Deserializer, MapAccess, SeqAccess, Visitor};
 use serde::ser::Serializer;
 use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
-use std::cmp::{Ord, Ordering};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt;
 use std::iter::once;
@@ -695,46 +694,6 @@ impl Depends {
 
 fn default_relative_size() -> RelativeSize { RelativeSize::Match }
 
-#[derive(Debug, Clone, Deserialize)]
-#[serde(try_from = "String")]
-pub enum RelativeSize {
-  Match,
-  Exact(Size)
-}
-
-impl TryFrom<String> for RelativeSize {
-  type Error = String;
-
-  fn try_from(v: String) -> std::result::Result<RelativeSize, String> {
-    match v.as_str() {
-      "match" => Ok(RelativeSize::Match),
-      "major" => Ok(RelativeSize::Exact(Size::Major)),
-      "minor" => Ok(RelativeSize::Exact(Size::Minor)),
-      "patch" => Ok(RelativeSize::Exact(Size::Patch)),
-      "none" => Ok(RelativeSize::Exact(Size::None)),
-      _ => Err(format!("unknown relative size \"{}\", expected one of match, major, minor, patch, none", v))
-    }
-  }
-}
-
-impl JsonSchema for RelativeSize {
-  fn schema_name() -> Cow<'static, str> { "RelativeSize".into() }
-  fn json_schema(_gen: &mut SchemaGenerator) -> Schema { json_schema!({ "type": "string" }) }
-}
-
-impl RelativeSize {
-  pub fn convert(&self, size: Size) -> Size {
-    if size == Size::Empty {
-      Size::Empty
-    } else {
-      match self {
-        Self::Match => size,
-        Self::Exact(s) => *s
-      }
-    }
-  }
-}
-
 /// Serialized for the default value in the JSON schema.
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(transparent)]
@@ -1173,90 +1132,6 @@ struct Subs {
 impl Subs {
   fn dirs(&self) -> &str { self.dirs.as_deref().unwrap_or("v<>") }
   fn tops(&self) -> &[u32] { self.tops.as_deref().unwrap_or(&[0, 1]) }
-}
-
-/// The "size" of the commit is a measure of "how much" to increment a project's version number based on the
-/// significance of its changes. There are currently six sizes from smallest to largest:
-///
-/// - **Empty**: The project was untouched, so the version will not change.
-/// - **None**: Non-altering / cosmetic changes were made. The new version of the project is operationally
-///   identical to the old version, or close enough to make no difference. The version number will not change.
-/// - **Patch**: Bugs were fixed and/or slightly-more-than-cosmetic changes were made; the new version of the
-///   project is fully backwards-compatible with the old, and probably operationally similar. The "patch" part
-///   of the version number will increment.
-/// - **Minor**: New features were added and/or other significant changes were made; the new version of the
-///   project is backwards-compatible with the old, but possibly expanded or operationally dissimilar. The
-///   "minor" part of the version number will be incremented, and the "patch" part will be reset.
-/// - **Major**: Breaking changes were made: anything from pruning APIs to a full restructuring of the code; the
-///   new version of the project is incompatible with the the old version, and can't be expected to act as a
-///   drop-in replacement. The "major" part of the version number will be incremented, and other parts reset.
-/// - **Fail**: A change occured to the project that could not be understood. No changes will be made to any
-///   version numbers; in fact, the entire process is prematurely halted.
-#[derive(Copy, Clone, Debug, PartialEq, Eq, JsonSchema, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Size {
-  Fail,
-  Major,
-  Minor,
-  Patch,
-  None,
-  Empty
-}
-
-impl Size {
-  pub fn is_failure(&self) -> bool { matches!(self, Size::Fail) }
-}
-
-impl fmt::Display for Size {
-  fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
-    match self {
-      Size::Major => write!(f, "major"),
-      Size::Minor => write!(f, "minor"),
-      Size::Patch => write!(f, "patch"),
-      Size::None => write!(f, "none"),
-      Size::Fail => write!(f, "fail"),
-      Size::Empty => write!(f, "empty")
-    }
-  }
-}
-
-impl PartialOrd for Size {
-  fn partial_cmp(&self, other: &Size) -> Option<Ordering> { Some(self.cmp(other)) }
-}
-
-impl Ord for Size {
-  fn cmp(&self, other: &Size) -> Ordering {
-    match self {
-      Size::Fail => match other {
-        Size::Fail => Ordering::Equal,
-        _ => Ordering::Greater
-      },
-      Size::Major => match other {
-        Size::Fail => Ordering::Less,
-        Size::Major => Ordering::Equal,
-        _ => Ordering::Greater
-      },
-      Size::Minor => match other {
-        Size::Major | Size::Fail => Ordering::Less,
-        Size::Minor => Ordering::Equal,
-        _ => Ordering::Greater
-      },
-      Size::Patch => match other {
-        Size::None | Size::Empty => Ordering::Greater,
-        Size::Patch => Ordering::Equal,
-        _ => Ordering::Less
-      },
-      Size::None => match other {
-        Size::Empty => Ordering::Greater,
-        Size::None => Ordering::Equal,
-        _ => Ordering::Less
-      },
-      Size::Empty => match other {
-        Size::Empty => Ordering::Equal,
-        _ => Ordering::Less
-      }
-    }
-  }
 }
 
 fn default_includes() -> Vec<String> { vec!["**/*".into()] }

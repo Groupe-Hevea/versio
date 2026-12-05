@@ -1,13 +1,13 @@
 //! A monorepo can read and alter the current state of all projects.
 
 use crate::analyze::{Analysis, analyze};
-use crate::config::{Config, ConfigFile, Depends, FsConfig, Project, ProjectId, Size};
+use crate::config::{Config, ConfigFile, Depends, FsConfig, Project, ProjectId};
 use crate::errors::Result;
 use crate::git::{Auth, CommitInfoBuf, FromTag, FromTagBuf, FullPr, GithubInfo, Repo};
 use crate::github::{Changes, changes, line_commits_head};
 use crate::state::{CommitArgs, CurrentState, OldTags, PrevFiles, PrevTagMessage, StateRead, StateWrite};
 use crate::vcs::VcsState;
-use crate::version::Version;
+use crate::version::{Size, Version};
 use serde::Deserialize;
 use std::cmp::{Ordering, max};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};

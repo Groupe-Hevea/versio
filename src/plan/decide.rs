@@ -1,8 +1,7 @@
 //! The new version of a project, from the size of its changes and its previous and current versions.
 
-use crate::config::Size;
 use crate::errors::Result;
-use crate::version::Version;
+use crate::version::{Size, Version};
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Decision<'a> {
@@ -37,7 +36,7 @@ pub fn decide<'a>(size: Size, prev: Option<&'a str>, curt: &str) -> Result<Decis
 #[cfg(test)]
 mod test {
   use super::{Decision, decide};
-  use crate::config::Size;
+  use crate::version::Size;
   use crate::version::Version;
 
   fn v(s: &str) -> Version { Version::parse(s).unwrap() }
