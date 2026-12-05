@@ -1,0 +1,294 @@
+//! Where the version of a project is: a file, tags, or commands that get and set it.
+
+use super::id::ProjectId;
+use crate::errors::Result;
+use crate::mark::{FilePicker, LinePicker, Picker, ScanningPicker};
+use crate::scan::parts::{Part, deserialize_parts};
+use crate::shell::bash;
+use crate::state::{PickPath, StateRead, StateWrite};
+use liquid::ParserBuilder;
+use path_slash::PathBufExt as _;
+use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
+use serde::Deserialize;
+use std::borrow::Cow;
+use std::path::PathBuf;
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(try_from = "RawLocation")]
+pub(super) enum Location {
+  File(FileLocation),
+  Tag(TagLocation),
+  Cmd(Getter, Setter)
+}
+
+#[derive(Clone, Debug)]
+pub(super) struct Getter {
+  cmd: String
+}
+
+impl From<&str> for Getter {
+  fn from(v: &str) -> Getter { Getter { cmd: v.into() } }
+}
+
+impl Getter {
+  pub fn exec(&self, root: Option<&String>) -> Result<String> {
+    let output = bash(&self.cmd, root.map(String::as_str), &[]).output()?;
+    if !output.status.success() {
+      bail!("Unable to run getter {}.", &self.cmd);
+    } else {
+      Ok(String::from_utf8(output.stdout)?.trim().to_string())
+    }
+  }
+}
+
+#[derive(Clone, Debug)]
+pub(super) struct Setter {
+  cmd: String
+}
+
+impl From<&str> for Setter {
+  fn from(v: &str) -> Setter { Setter { cmd: v.into() } }
+}
+
+impl Setter {
+  pub fn exec(&self, write: &mut StateWrite, root: Option<&String>, vers: &str, id: &ProjectId) -> Result<()> {
+    write.send_cmd(self.cmd.clone(), vers.to_string(), root.cloned(), id)
+  }
+}
+
+impl Location {
+  /// The version tags of the given majors, as in an expanded subproject.
+  pub(super) fn major_tags(majors: Vec<u32>) -> Location {
+    Location::Tag(TagLocation { tags: TagSpec::MajorTag(MajorTagSpec { majors }) })
+  }
+
+  pub fn is_tags(&self) -> bool { matches!(self, Location::Tag(_)) }
+
+  pub fn tag_majors(&self) -> Option<&[u32]> {
+    match self {
+      Location::File(_) => None,
+      Location::Cmd(..) => None,
+      Location::Tag(tagl) => tagl.majors()
+    }
+  }
+
+  pub fn write_value(&self, write: &mut StateWrite, root: Option<&String>, vers: &str, id: &ProjectId) -> Result<()> {
+    match self {
+      Location::File(l) => l.write_value(write, root, vers, id),
+      Location::Tag(_) => Ok(()),
+      Location::Cmd(_, setter) => setter.exec(write, root, vers, id)
+    }
+  }
+
+  pub fn read_value<S: StateRead>(&self, read: &S, root: Option<&String>, proj: &ProjectId) -> Result<String> {
+    match self {
+      Location::File(l) => l.read_value(read, root),
+      Location::Tag(l) => Ok(l.read_value(read, proj)),
+      Location::Cmd(getter, _) => getter.exec(root)
+    }
+  }
+
+  pub fn is_optional(&self) -> bool { matches!(self, Location::File(FileLocation { optional: true, .. })) }
+
+  #[cfg(test)]
+  pub fn picker(&self) -> &Picker {
+    match self {
+      Location::File(l) => &l.picker,
+      _ => panic!("Not a file location")
+    }
+  }
+}
+
+// A version location as written in the config: `Location::try_from` checks which keys go together. (Not a doc
+// comment, which would end up in the JSON schema.)
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct RawLocation {
+  file: Option<String>,
+  tags: Option<TagSpec>,
+  json: Option<Parts>,
+  yaml: Option<Parts>,
+  toml: Option<Parts>,
+  xml: Option<Parts>,
+  pattern: Option<String>,
+  format: Option<String>,
+  optional: Option<bool>,
+  get: Option<String>,
+  set: Option<String>
+}
+
+/// The parts of a file to scan for the version, such as `package.version` or `[package, version]`.
+#[derive(Deserialize)]
+#[serde(transparent)]
+struct Parts(#[serde(deserialize_with = "deserialize_parts")] Vec<Part>);
+
+impl JsonSchema for Parts {
+  fn schema_name() -> Cow<'static, str> { "PartSpec".into() }
+
+  fn json_schema(_gen: &mut SchemaGenerator) -> Schema {
+    json_schema!({
+      "type": ["string", "array"],
+      "items": { "type": "string" }
+    })
+  }
+}
+
+impl TryFrom<RawLocation> for Location {
+  type Error = &'static str;
+
+  fn try_from(raw: RawLocation) -> std::result::Result<Location, &'static str> {
+    let RawLocation { file, tags, json, yaml, toml, xml, pattern, format, optional, get, set } = raw;
+    let optional = optional.unwrap_or(false);
+
+    if optional && file.is_none() {
+      return Err("only 'file' locations can be optional");
+    }
+
+    if let Some(file) = file {
+      if tags.is_some() {
+        return Err("cant have both 'file' and 'tags' for location");
+      }
+      if get.is_some() || set.is_some() {
+        return Err("cant have both 'file' and 'get'/'set' for location");
+      }
+      let scans = [
+        json.map(|Parts(p)| Picker::Json(ScanningPicker::new(p))),
+        yaml.map(|Parts(p)| Picker::Yaml(ScanningPicker::new(p))),
+        toml.map(|Parts(p)| Picker::Toml(ScanningPicker::new(p))),
+        xml.map(|Parts(p)| Picker::Xml(ScanningPicker::new(p)))
+      ];
+      let mut scans = scans.into_iter().flatten();
+      let scan = scans.next();
+      if scans.next().is_some() {
+        return Err("can't have more than one of 'json', 'yaml', 'toml' and 'xml' for location");
+      }
+      let picker = match (pattern, scan) {
+        (Some(_), Some(_)) => return Err("can't have both 'pattern' and parts field"),
+        (Some(pattern), None) => Picker::Line(LinePicker::new(pattern)),
+        (None, Some(scan)) => scan,
+        (None, None) => Picker::File(FilePicker {})
+      };
+      Ok(Location::File(FileLocation { file, format, optional, picker }))
+    } else if let Some(tags) = tags {
+      if format.is_some() {
+        Err("cant have 'format' in 'tags' location")
+      } else if get.is_some() || set.is_some() {
+        Err("cant have both 'tags' and 'get'/'set' for location")
+      } else {
+        Ok(Location::Tag(TagLocation { tags }))
+      }
+    } else {
+      match (get, set) {
+        (Some(get), Some(set)) => Ok(Location::Cmd(get.trim().into(), set.trim().into())),
+        (Some(_), None) => Err("must have 'set' with 'get' for location"),
+        (None, Some(_)) => Err("must have 'get' with 'set' for location"),
+        (None, None) => Err("must have 'file', 'tags', or 'get'/'set' for location")
+      }
+    }
+  }
+}
+
+impl JsonSchema for Location {
+  fn schema_name() -> Cow<'static, str> { "Location".into() }
+
+  fn json_schema(generator: &mut SchemaGenerator) -> Schema { open_keys(RawLocation::json_schema(generator)) }
+}
+
+/// As before, the schema of a section leaves its keys open, even when unknown ones are refused.
+pub(super) fn open_keys(mut schema: Schema) -> Schema {
+  schema.remove("additionalProperties");
+  schema
+}
+
+#[derive(Clone, Debug)]
+pub(super) struct TagLocation {
+  tags: TagSpec
+}
+
+impl TagLocation {
+  pub fn majors(&self) -> Option<&[u32]> { self.tags.majors() }
+
+  fn read_value<S: StateRead>(&self, read: &S, proj: &ProjectId) -> String {
+    read.latest_tag(proj).cloned().unwrap_or_else(|| self.tags.default_value())
+  }
+}
+
+#[derive(Clone, Deserialize, JsonSchema, Debug)]
+#[serde(untagged)]
+enum TagSpec {
+  DefaultTag(DefaultTagSpec),
+  MajorTag(MajorTagSpec)
+}
+
+impl TagSpec {
+  pub fn majors(&self) -> Option<&[u32]> {
+    match self {
+      TagSpec::DefaultTag(_) => None,
+      TagSpec::MajorTag(mtag) => Some(mtag.majors())
+    }
+  }
+
+  pub fn default_value(&self) -> String {
+    match self {
+      TagSpec::DefaultTag(spec) => spec.default.clone(),
+      TagSpec::MajorTag(MajorTagSpec { majors }) => {
+        let small = majors.iter().min().copied().unwrap_or(0);
+        format!("{}.0.0", small)
+      }
+    }
+  }
+}
+
+#[derive(Clone, Deserialize, JsonSchema, Debug)]
+struct DefaultTagSpec {
+  default: String
+}
+
+#[derive(Clone, Deserialize, JsonSchema, Debug)]
+struct MajorTagSpec {
+  majors: Vec<u32>
+}
+
+impl MajorTagSpec {
+  pub fn majors(&self) -> &[u32] { &self.majors }
+}
+
+#[derive(Clone, Debug)]
+pub(super) struct FileLocation {
+  pub(super) file: String,
+  pub(super) picker: Picker,
+  pub(super) format: Option<String>,
+  /// When set, a missing file or value is skipped with a warning instead of failing the release.
+  pub(super) optional: bool
+}
+
+impl FileLocation {
+  pub fn write_value(&self, write: &mut StateWrite, root: Option<&String>, vers: &str, id: &ProjectId) -> Result<()> {
+    let file = self.rooted(root);
+    let val = self.format_vers(vers)?;
+    write.update_mark(PickPath::new(file, self.picker.clone(), self.optional), val, id)
+  }
+
+  fn format_vers(&self, vers: &str) -> Result<String> {
+    if let Some(format) = &self.format {
+      let tmpl = ParserBuilder::with_stdlib().build()?.parse(format)?;
+      let globals = liquid::object!({ "v": vers });
+      Ok(tmpl.render(&globals)?)
+    } else {
+      Ok(vers.to_string())
+    }
+  }
+
+  pub fn read_value<S: StateRead>(&self, read: &S, root: Option<&String>) -> Result<String> {
+    let file = self.rooted(root);
+    let data: String = read.read_file(&file)?;
+    self.picker.find(&data).map(|m| m.into_value())
+  }
+
+  pub fn rooted(&self, root: Option<&String>) -> PathBuf {
+    match root {
+      Some(root) => PathBuf::from_slash(root).join(PathBuf::from_slash(&self.file)),
+      None => PathBuf::from_slash(&self.file)
+    }
+  }
+}

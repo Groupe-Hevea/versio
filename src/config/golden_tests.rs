@@ -1,6 +1,7 @@
 //! Golden tests for the parsing of `.versio.yaml`: a config using every feature, and the errors of invalid ones.
 
-use super::{ConfigFile, Size};
+use super::ConfigFile;
+use crate::version::Size;
 use std::collections::BTreeMap;
 
 const FULL: &str = r#"
