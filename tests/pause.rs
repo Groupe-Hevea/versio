@@ -38,6 +38,29 @@ fn pause_then_resume() {
   assert_eq!(snapshot_files(&sb), snapshot_files(&direct));
 }
 
+/// Resuming puts each tag on HEAD when its project changed, on the project's latest commit when it didn't, and on HEAD
+/// when that commit is unknown; then it records the versions in the previous release tag.
+#[test]
+fn resume_applies_the_tags() {
+  let sb = Sandbox::local();
+  sb.commit("feat: first", &[("a.txt", "1")]);
+  let first = sb.git(&["rev-parse", "HEAD"]).trim().to_string();
+  sb.commit("feat: second", &[("a.txt", "2")]);
+  let head = sb.git(&["rev-parse", "HEAD"]).trim().to_string();
+  let paused = r#"{"write":{"writes":[],"proj_writes":[0],"commands":[],"proj_commands":[3],"tag_head":[],"tag_commit":{},"tag_head_or_last":[["a-v1.0.0",0],["b-v2.0.0",1],["c-v3.0.0",2],["d-v4.0.0",3]],"new_tags":{"0":"1.0.0","1":"2.0.0"}},"did_write":false,"prev_tag":"versio-prev","last_commits":{"1":"FIRST","3":"FIRST"},"old_tags":{"2":"0.9.0"},"advance_prev":true,"commit_config":{"message":"chore(versio): generate release","author":"Versio","email":"noreply@versio.invalid"}}"#;
+  sb.write(".versio-paused", &paused.replace("FIRST", &first));
+
+  insta::assert_snapshot!("applied_resume_output", sb.versio(&["-l", "local", "release", "--resume"]));
+  let at = |tag: &str| sb.git(&["rev-parse", &format!("{tag}^{{commit}}")]).trim().to_string();
+  assert_eq!(at("a-v1.0.0"), head, "a project that wrote is tagged on HEAD");
+  assert_eq!(at("b-v2.0.0"), first, "a project that didn't is tagged on its latest commit");
+  assert_eq!(at("c-v3.0.0"), head, "with no latest commit, on HEAD");
+  assert_eq!(at("d-v4.0.0"), head, "a project that ran a setter is tagged on HEAD");
+  assert_eq!(at("versio-prev"), head);
+  insta::assert_snapshot!("applied_prev_message", sb.git(&["tag", "-l", "--format=%(contents)", "versio-prev"]));
+  assert_eq!(sb.git(&["rev-parse", "HEAD"]).trim(), head, "nothing to commit");
+}
+
 /// A paused file with tags to move to HEAD or to a commit is refused, and left in place for `--abort`.
 #[test]
 fn resume_refuses_tag_moves() {
