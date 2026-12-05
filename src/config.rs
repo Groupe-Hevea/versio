@@ -920,8 +920,9 @@ impl Location {
   }
 }
 
-/// A version location as written in the config: `Location::try_from` checks which keys go together.
-#[derive(Deserialize)]
+// A version location as written in the config: `Location::try_from` checks which keys go together. (Not a doc
+// comment, which would end up in the JSON schema.)
+#[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct RawLocation {
   file: Option<String>,
@@ -941,6 +942,17 @@ struct RawLocation {
 #[derive(Deserialize)]
 #[serde(transparent)]
 struct Parts(#[serde(deserialize_with = "deserialize_parts")] Vec<Part>);
+
+impl JsonSchema for Parts {
+  fn schema_name() -> Cow<'static, str> { "PartSpec".into() }
+
+  fn json_schema(_gen: &mut SchemaGenerator) -> Schema {
+    json_schema!({
+      "type": ["string", "array"],
+      "items": { "type": "string" }
+    })
+  }
+}
 
 impl TryFrom<RawLocation> for Location {
   type Error = &'static str;
@@ -1000,34 +1012,13 @@ impl TryFrom<RawLocation> for Location {
 impl JsonSchema for Location {
   fn schema_name() -> Cow<'static, str> { "Location".into() }
 
-  fn json_schema(generator: &mut SchemaGenerator) -> Schema {
-    struct PartSpec;
-    impl JsonSchema for PartSpec {
-      fn schema_name() -> Cow<'static, str> { "PartSpec".into() }
-      fn json_schema(_gen: &mut SchemaGenerator) -> Schema {
-        json_schema!({
-          "type": ["string", "array"],
-          "items": { "type": "string" }
-        })
-      }
-    }
+  fn json_schema(generator: &mut SchemaGenerator) -> Schema { open_keys(RawLocation::json_schema(generator)) }
+}
 
-    #[derive(JsonSchema)]
-    #[allow(dead_code)]
-    struct InnerLoc {
-      file: Option<String>,
-      tags: Option<TagSpec>,
-      json: Option<PartSpec>,
-      yaml: Option<PartSpec>,
-      toml: Option<PartSpec>,
-      xml: Option<PartSpec>,
-      pattern: Option<String>,
-      format: Option<String>,
-      optional: Option<bool>
-    }
-
-    <InnerLoc>::json_schema(generator)
-  }
+/// As before, the schema of a section leaves its keys open, even when unknown ones are refused.
+fn open_keys(mut schema: Schema) -> Schema {
+  schema.remove("additionalProperties");
+  schema
 }
 
 /// A version tag that follows the latest release of its major (`v1`) or minor (`v1.2`) version.
@@ -1363,12 +1354,7 @@ fn deser_sizes<'de, D: Deserializer<'de>>(desr: D) -> std::result::Result<HashMa
   RawSizes::deserialize(desr)?.into_sizes().map_err(de::Error::custom)
 }
 
-fn schema_sizes(generator: &mut SchemaGenerator) -> Schema {
-  let mut schema = RawSizes::json_schema(generator);
-  // As before, the schema leaves the keys open, even though unknown ones are refused.
-  schema.remove("additionalProperties");
-  schema
-}
+fn schema_sizes(generator: &mut SchemaGenerator) -> Schema { open_keys(RawSizes::json_schema(generator)) }
 
 fn insert_angular(result: &mut HashMap<String, Size>) {
   insert_if_missing(result, "!", Size::Major);

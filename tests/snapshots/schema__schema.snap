@@ -184,6 +184,12 @@ expression: "sb.versio(&[\"schema\"])"
             "null"
           ]
         },
+        "get": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "json": {
           "anyOf": [
             {
@@ -201,6 +207,12 @@ expression: "sb.versio(&[\"schema\"])"
           ]
         },
         "pattern": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "set": {
           "type": [
             "string",
             "null"
