@@ -49,6 +49,7 @@ impl fmt::Display for FromTagBuf {
   fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result { self.as_from_tag().fmt(f) }
 }
 
+#[derive(Clone)]
 pub struct GithubInfo {
   owner_name: String,
   repo_name: String,
@@ -185,6 +186,7 @@ impl FullPr {
   pub fn contains(&self, commit_oid: &str) -> bool { self.commits.iter().any(|c| c.id() == commit_oid) }
 }
 
+#[derive(Clone)]
 pub struct Span {
   number: u32,
   end: ObjectId,

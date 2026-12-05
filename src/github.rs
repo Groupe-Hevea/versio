@@ -5,7 +5,11 @@ use crate::git::{Auth, CommitInfoBuf, FromTag, FromTagBuf, FullPr, GithubInfo, R
 use octocrab::Octocrab;
 use serde::Deserialize;
 use std::collections::{HashMap, HashSet, VecDeque};
+use tokio::task::JoinSet;
 use tracing::warn;
+
+/// The most GraphQL requests in flight at once.
+const MAX_IN_FLIGHT: usize = 6;
 
 /// Find all changes in a repo more cleverly than `git rev-parse begin..end` using the GitHub v4 GraphQL API.
 ///
@@ -39,52 +43,78 @@ pub async fn changes(auth: &Option<Auth>, repo: &Repo, baseref: FromTagBuf, head
   };
   let octo = client(&github_info)?;
 
-  while let Some(span) = queue.pop_front() {
-    let commit_list = commits_from_v4_api(&octo, &github_info, &span).await?;
-    let commit_list: Vec<_> = commit_list
-      .into_iter()
-      .filter_map(|commit| {
-        if all_commits.contains(commit.oid()) {
-          return None;
-        }
+  // A breadth-first search, one level at a time. The commits of a span only depend on the span, so a whole level is
+  // fetched at once; the answers are then read in the order of the queue, and the spans they add wait for the next
+  // level, exactly as if the spans were fetched one by one.
+  while !queue.is_empty() {
+    let level: Vec<Span> = queue.drain(..).collect();
+    let answers = commits_of_level(&octo, &github_info, &level).await;
+    for (span, answer) in level.iter().zip(answers) {
+      let commit_list = answer?;
+      let commit_list: Vec<_> = commit_list
+        .into_iter()
+        .filter_map(|commit| {
+          if all_commits.contains(commit.oid()) {
+            return None;
+          }
 
-        let mut retain = true;
-        let (oid, prs) = commit.extract();
-        for pr in prs.merged_or_open() {
-          let number = pr.number();
-          if !all_prs.contains_key(&number) {
-            let full_pr = match pr.lookup(repo, discover_order) {
-              Ok(pr) => pr,
-              Err(e) => return Some(Err(e))
-            };
-            discover_order += 1;
-            if let Some(span) = full_pr.span() {
-              queue.push_back(span);
+          let mut retain = true;
+          let (oid, prs) = commit.extract();
+          for pr in prs.merged_or_open() {
+            let number = pr.number();
+            if !all_prs.contains_key(&number) {
+              let full_pr = match pr.lookup(repo, discover_order) {
+                Ok(pr) => pr,
+                Err(e) => return Some(Err(e))
+              };
+              discover_order += 1;
+              if let Some(span) = full_pr.span() {
+                queue.push_back(span);
+              }
+              all_prs.insert(number, full_pr);
             }
-            all_prs.insert(number, full_pr);
+            let full_pr = all_prs.get_mut(&number).unwrap();
+
+            if full_pr.best_guess() {
+              full_pr.add_commit(CommitInfoBuf::guess(oid.clone()));
+            } else if !full_pr.contains(&oid) {
+              retain = false;
+            }
           }
-          let full_pr = all_prs.get_mut(&number).unwrap();
 
-          if full_pr.best_guess() {
-            full_pr.add_commit(CommitInfoBuf::guess(oid.clone()));
-          } else if !full_pr.contains(&oid) {
-            retain = false;
+          if retain {
+            Some(Ok(oid))
+          } else {
+            all_prs.get_mut(&span.number()).unwrap().add_exclude(&oid);
+            None
           }
-        }
+        })
+        .collect::<Result<_>>()?;
 
-        if retain {
-          Some(Ok(oid))
-        } else {
-          all_prs.get_mut(&span.number()).unwrap().add_exclude(&oid);
-          None
-        }
-      })
-      .collect::<Result<_>>()?;
-
-    all_commits.extend(commit_list);
+      all_commits.extend(commit_list);
+    }
   }
 
   Ok(Changes { commits: all_commits, groups: all_prs })
+}
+
+/// The commits of each span of `level`, in its order, with at most `MAX_IN_FLIGHT` spans fetched at once.
+async fn commits_of_level(octo: &Octocrab, github_info: &GithubInfo, level: &[Span]) -> Vec<Result<Vec<ApiCommit>>> {
+  let mut answers: Vec<Option<Result<Vec<ApiCommit>>>> = level.iter().map(|_| None).collect();
+  let mut spans = level.iter().cloned().enumerate();
+  let mut in_flight = JoinSet::new();
+  loop {
+    while in_flight.len() < MAX_IN_FLIGHT
+      && let Some((index, span)) = spans.next()
+    {
+      let (octo, github_info) = (octo.clone(), github_info.clone());
+      in_flight.spawn(async move { (index, commits_from_v4_api(&octo, &github_info, &span).await) });
+    }
+    let Some(joined) = in_flight.join_next().await else { break };
+    let (index, answer) = joined.unwrap_or_else(|e| std::panic::resume_unwind(e.into_panic()));
+    answers[index] = Some(answer);
+  }
+  answers.into_iter().map(|answer| answer.expect("every span was fetched")).collect()
 }
 
 pub fn line_commits_head(repo: &Repo, base: FromTag) -> Result<Vec<CommitInfoBuf>> {
