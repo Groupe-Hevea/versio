@@ -2,7 +2,6 @@
 //! between two runs, possibly of different versio builds: its shape is frozen here, apart from the types of a release.
 
 use super::commit::CommitState;
-use super::staging::StateWrite;
 use crate::config::ProjectId;
 use crate::errors::Result;
 use crate::git::CommitConfig;
@@ -50,6 +49,8 @@ struct PausedWrite {
   proj_writes: BTreeSet<ProjectId>,
   commands: Vec<serde_json::Value>,
   proj_commands: BTreeSet<ProjectId>,
+  /// Tags to move to HEAD, and to given commits: this versio never stages any, so it writes them empty and refuses a
+  /// file that has some.
   tag_head: Vec<String>,
   tag_commit: HashMap<String, String>,
   tag_head_or_last: Vec<(String, ProjectId)>,
@@ -58,17 +59,26 @@ struct PausedWrite {
 
 impl From<CommitState> for Paused {
   fn from(state: CommitState) -> Paused {
-    let CommitState { write, did_write, written, prev_tag, last_commits, old_tags, advance_prev, commit_config } =
-      state;
-    debug_assert!(write.writes.is_empty() && write.commands.is_empty(), "paused before writing");
-    let StateWrite { proj_writes, proj_commands, tag_head, tag_commit, tag_head_or_last, new_tags, .. } = write;
+    let CommitState {
+      proj_writes,
+      proj_commands,
+      tag_head_or_last,
+      new_tags,
+      did_write,
+      written,
+      prev_tag,
+      last_commits,
+      old_tags,
+      advance_prev,
+      commit_config
+    } = state;
     let write = PausedWrite {
       writes: Vec::new(),
       proj_writes,
       commands: Vec::new(),
       proj_commands,
-      tag_head,
-      tag_commit,
+      tag_head: Vec::new(),
+      tag_commit: HashMap::new(),
       tag_head_or_last,
       new_tags
     };
@@ -90,17 +100,19 @@ impl TryFrom<Paused> for CommitState {
         PAUSED_FILE
       );
     }
-    let write = StateWrite {
-      writes: Vec::new(),
+    Ok(CommitState {
       proj_writes,
-      commands: Vec::new(),
       proj_commands,
-      tag_head,
-      tag_commit,
       tag_head_or_last,
-      new_tags
-    };
-    Ok(CommitState { write, did_write, written, prev_tag, last_commits, old_tags, advance_prev, commit_config })
+      new_tags,
+      did_write,
+      written,
+      prev_tag,
+      last_commits,
+      old_tags,
+      advance_prev,
+      commit_config
+    })
   }
 }
 
@@ -124,7 +136,7 @@ mod test {
     assert_eq!(state.written, ["Version.toml", "CHANGELOG.md", "lib/v1/package.json"].map(PathBuf::from));
     assert_eq!(state.last_commits[&ProjectId::new(3, vec![1])], "89abcdef0123456789abcdef0123456789abcdef");
     assert_eq!(state.old_tags[&ProjectId::from_id(2)], "0.3.0");
-    assert_eq!(state.write.new_tags[&ProjectId::new(3, vec![1])], "1.0.1");
+    assert_eq!(state.new_tags[&ProjectId::new(3, vec![1])], "1.0.1");
     assert_eq!(state.commit_config.message(), "chore(versio): generate release");
     assert_eq!(serde_json::to_string(&Paused::from(state)).unwrap(), PAUSED.trim_end());
   }

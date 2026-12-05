@@ -278,7 +278,7 @@ pub async fn release(
 pub fn resume(user_pref_vcs: Option<VcsRange>) -> Result<()> {
   let vcs = combine_vcs(user_pref_vcs, PREFER_SMART_NEED_LOCAL)?;
 
-  let mut commit = paused::read()?;
+  let commit = paused::read()?;
   // We must remove the pausefile before resuming, or else it will be committed.
   remove_file(PAUSED_FILE)?;
   let repo = Repo::open(".", VcsState::new(vcs.max(), false), commit.commit_config().clone())?;

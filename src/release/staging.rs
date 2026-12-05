@@ -7,22 +7,19 @@ use crate::errors::{Context as _, Result};
 use crate::git::Repo;
 use crate::mark::{NamedData, Picker};
 use crate::shell::bash;
-use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::mem::take;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use tracing::{trace, warn};
 
 /// What a release changes, staged until it commits.
 #[derive(Default)]
 pub struct StateWrite {
-  pub(super) writes: Vec<FileWrite>,
-  pub(super) proj_writes: BTreeSet<ProjectId>,
-  pub(super) commands: Vec<SetCommand>,
-  pub(super) proj_commands: BTreeSet<ProjectId>,
-  pub(super) tag_head: Vec<String>,
-  pub(super) tag_commit: HashMap<String, String>,
-  pub(super) tag_head_or_last: Vec<(String, ProjectId)>,
-  pub(super) new_tags: BTreeMap<ProjectId, String>
+  writes: Vec<FileWrite>,
+  proj_writes: BTreeSet<ProjectId>,
+  commands: Vec<SetCommand>,
+  proj_commands: BTreeSet<ProjectId>,
+  tag_head_or_last: Vec<(String, ProjectId)>,
+  new_tags: BTreeMap<ProjectId, String>
 }
 
 impl StateWrite {
@@ -63,40 +60,38 @@ impl StateWrite {
   }
 
   /// Writes, then commits and publishes unless `data.pause`; returns whether a commit was made.
-  pub fn commit(&mut self, repo: &Repo, data: CommitArgs) -> Result<bool> {
-    for write in &self.writes {
+  pub fn commit(self, repo: &Repo, data: CommitArgs) -> Result<bool> {
+    let StateWrite { writes, proj_writes, commands, proj_commands, tag_head_or_last, new_tags } = self;
+    for write in &writes {
       write.write()?;
     }
     // Setter commands change files too, even if versio doesn't know which ones.
-    let did_write = !self.writes.is_empty() || !self.commands.is_empty();
-    let written = self.writes.iter().map(|w| w.path().to_path_buf()).collect();
-    self.writes.clear();
+    let did_write = !writes.is_empty() || !commands.is_empty();
+    let written = writes.iter().map(|w| w.path().to_path_buf()).collect();
 
-    for cmd in &self.commands {
+    for cmd in &commands {
       cmd.exec()?;
     }
-    self.commands.clear();
 
-    for proj_id in &self.proj_writes {
+    for proj_id in &proj_writes {
       if let Some((root, hooks)) = data.hooks.get(proj_id) {
         hooks.execute_post_write(*root)?;
       }
     }
 
-    let me = take(self);
-    let prev_tag = data.prev_tag.to_string();
-    let last_commits = data.last_commits.clone();
-    let old_tags = data.old_tags.clone();
-    let mut commit_state = CommitState::new(
-      me,
+    let commit_state = CommitState {
+      proj_writes,
+      proj_commands,
+      tag_head_or_last,
+      new_tags,
       did_write,
       written,
-      prev_tag,
-      last_commits,
-      old_tags,
-      data.advance_prev,
-      repo.commit_config().clone()
-    );
+      prev_tag: data.prev_tag.to_string(),
+      last_commits: data.last_commits.clone(),
+      old_tags: data.old_tags.clone(),
+      advance_prev: data.advance_prev,
+      commit_config: repo.commit_config().clone()
+    };
 
     if data.pause {
       paused::write(commit_state)?;

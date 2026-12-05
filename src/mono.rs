@@ -63,7 +63,7 @@ impl Mono {
 
   pub fn write_changelogs(&mut self) -> Result<()> { self.next.write_changelogs() }
 
-  pub fn commit(&mut self, advance_prev: bool, pause: bool) -> Result<bool> {
+  pub fn commit(self, advance_prev: bool, pause: bool) -> Result<bool> {
     self.next.commit(
       &self.repo,
       CommitArgs::new(
