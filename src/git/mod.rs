@@ -843,14 +843,14 @@ fn fetch(repo: &gix::Repository, remote_name: &str, refspecs: &[&str]) -> Result
   Ok(outcome)
 }
 
-/// The user and token of `GITHUB_USER` / `GITHUB_TOKEN`, which fetches and pushes both use when both are set (and
-/// not empty).
 /// Whether the fetch of `outcome` updated `local` from a ref the remote has: a branch the remote doesn't have maps to
 /// nothing, and the ref it would have updated may be a stale one.
 fn fetched_into(outcome: &gix::remote::fetch::Outcome, local: &str) -> bool {
   outcome.ref_map.mappings.iter().any(|m| m.local.as_ref().is_some_and(|l| l == local))
 }
 
+/// The user and token of `GITHUB_USER` / `GITHUB_TOKEN`, which fetches and pushes both use when both are set (and
+/// not empty).
 fn env_credentials() -> Option<(String, String)> {
   credentials_from(std::env::var_os("GITHUB_USER"), std::env::var_os("GITHUB_TOKEN"))
 }
