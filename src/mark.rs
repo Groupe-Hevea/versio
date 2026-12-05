@@ -44,6 +44,7 @@ impl Picker {
   }
 
   /// The version in `data`, for a release to replace: a value that isn't a version is refused, as `find` refuses it.
+  /// A location with a format holds what the format wrote instead: its value is scanned with `scanner`.
   pub fn scan(&self, data: NamedData) -> Result<MarkedData> {
     let marked = self.scanner().scan(data)?;
     marked.mark.validate_version()?;

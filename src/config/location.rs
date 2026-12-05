@@ -283,7 +283,8 @@ impl FileLocation {
   pub fn write_value(&self, write: &mut StateWrite, root: Option<&str>, vers: &str, id: &ProjectId) -> Result<()> {
     let file = rooted(root, &self.file);
     let val = self.format_vers(vers)?;
-    write.update_mark(PickPath::new(file, self.picker.clone(), self.optional), val, id);
+    let pick = PickPath::new(file, self.picker.clone(), self.optional, self.format.is_some());
+    write.update_mark(pick, val, id);
     Ok(())
   }
 

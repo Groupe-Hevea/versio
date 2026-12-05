@@ -176,16 +176,24 @@ pub struct PickPath {
   file: PathBuf,
   picker: Picker,
   /// A missing file or value is skipped with a warning.
-  optional: bool
+  optional: bool,
+  /// The value is written through a format: what it replaces is whatever the format wrote, not a bare version.
+  formatted: bool
 }
 
 impl PickPath {
-  pub fn new(file: PathBuf, picker: Picker, optional: bool) -> PickPath { PickPath { file, picker, optional } }
+  pub fn new(file: PathBuf, picker: Picker, optional: bool, formatted: bool) -> PickPath {
+    PickPath { file, picker, optional, formatted }
+  }
 
   pub fn write_value(&self, val: &str) -> Result<()> {
     let mark = std::fs::read_to_string(&self.file)
       .with_context(|| format!("Can't read file {}.", self.file.to_string_lossy()))
-      .and_then(|data| self.picker.scan(NamedData::new(self.file.clone(), data)));
+      .and_then(|data| {
+        let data = NamedData::new(self.file.clone(), data);
+        // Either way, the value is only replaced where it is written as it reads (see `MarkedData::set_value`).
+        if self.formatted { self.picker.scanner().scan(data) } else { self.picker.scan(data) }
+      });
     match mark {
       Ok(mut mark) => mark.write_new_value(val),
       Err(e) if self.optional => {
