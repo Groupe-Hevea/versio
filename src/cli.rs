@@ -1,6 +1,7 @@
 //! The command-line options of the executable, and the command they run.
 
 use crate::commands::*;
+use crate::config::Ident;
 use crate::errors::Result;
 use crate::init::init;
 use crate::vcs::{VcsLevel, VcsRange};
@@ -278,7 +279,7 @@ pub async fn run() -> Result<()> {
 async fn execute(early_info: &EarlyInfo) -> Result<()> {
   let id_required = early_info.project_count() != 1;
   let cli = Cli::parse();
-  verify_cli(&cli, id_required)?;
+  verify_cli(&cli, id_required);
 
   if cli.command.requires_sanity() {
     sanity_check()?;
@@ -290,14 +291,10 @@ async fn execute(early_info: &EarlyInfo) -> Result<()> {
   match &cli.command {
     Commands::Check {} => check(pref_vcs, no_current)?,
     Commands::Get { prev, version_only, wide, name, exact, id } => {
-      let name_match = NameMatch::from(name, exact);
-      get(pref_vcs, *wide, *version_only, *prev, id.as_ref(), &name_match, no_current)?
+      get(pref_vcs, *wide, *version_only, *prev, &ident(id, name, exact), no_current)?
     }
     Commands::Show { prev, wide } => show(pref_vcs, *wide, *prev, no_current)?,
-    Commands::Set { name, exact, id, value } => {
-      let name_match = NameMatch::from(name, exact);
-      set(pref_vcs, id.as_ref(), &name_match, value)?
-    }
+    Commands::Set { name, exact, id, value } => set(pref_vcs, &ident(id, name, exact), value)?,
     Commands::Diff {} => diff(pref_vcs, no_current)?,
     Commands::Files {} => files(pref_vcs, no_current).await?,
     Commands::Changes {} => changes(pref_vcs, no_current).await?,
@@ -349,35 +346,33 @@ async fn execute(early_info: &EarlyInfo) -> Result<()> {
   Ok(())
 }
 
-fn verify_cli(cli: &Cli, id_required: bool) -> Result<()> {
+/// Exits with a usage error, as clap does for the errors it finds itself.
+fn fail(msg: &str) -> ! { Cli::command().error(ErrorKind::ValueValidation, msg).exit() }
+
+fn verify_cli(cli: &Cli, id_required: bool) {
   if cli.vcs_level.is_some() && (cli.vcs_level_min.is_some() || cli.vcs_level_max.is_some()) {
-    let mut cmd = Cli::command();
-    cmd.error(ErrorKind::ValueValidation, "Cannot use vcs-level-min or -max when vcs-level is set.").exit();
+    fail("Cannot use vcs-level-min or -max when vcs-level is set.");
   }
 
   if cli.vcs_level_max.is_some() != cli.vcs_level_min.is_some() {
-    let mut cmd = Cli::command();
-    cmd.error(ErrorKind::ValueValidation, "vcs-level-min and vcs-level-max must both be set, or neither.").exit();
+    fail("vcs-level-min and vcs-level-max must both be set, or neither.");
   }
 
   if let Commands::Get { prev, name, id, exact, .. } = &cli.command {
     let is_idented = name.is_some() || id.is_some() || exact.is_some();
     if *prev && !is_idented {
-      let mut cmd = Cli::command();
-      cmd.error(ErrorKind::ValueValidation, "Unable to use `prev` without a name or ID.").exit();
+      fail("Unable to use `prev` without a name or ID.");
     }
 
     if !is_idented && id_required {
-      let mut cmd = Cli::command();
-      cmd.error(ErrorKind::ValueValidation, "Name or ID required for multi-project config.").exit();
+      fail("Name or ID required for multi-project config.");
     }
   }
 
   if let Commands::Set { name, id, exact, .. } = &cli.command {
     let is_idented = name.is_some() || id.is_some() || exact.is_some();
     if !is_idented && id_required {
-      let mut cmd = Cli::command();
-      cmd.error(ErrorKind::ValueValidation, "Name or ID required for multi-project config.").exit();
+      fail("Name or ID required for multi-project config.");
     }
   }
 
@@ -386,30 +381,32 @@ fn verify_cli(cli: &Cli, id_required: bool) -> Result<()> {
     && id.is_none()
     && id_required
   {
-    let mut cmd = Cli::command();
-    cmd.error(ErrorKind::ValueValidation, "Choose an ID for template plan.").exit();
+    fail("Choose an ID for template plan.");
   }
 
   if let Commands::Release { dry_run, changelog_only, lock_tags, pause, resume, abort, .. } = &cli.command {
     if *dry_run && (pause.is_some() || *resume || *abort || *changelog_only) {
-      let mut cmd = Cli::command();
-      cmd
-        .error(ErrorKind::ValueValidation, "dry-run can't be used with pause, resume, abort, or changelog-only")
-        .exit();
+      fail("dry-run can't be used with pause, resume, abort, or changelog-only");
     }
 
     if *changelog_only && (pause.is_some() || *resume || *abort) {
-      let mut cmd = Cli::command();
-      cmd.error(ErrorKind::ValueValidation, "changelog-only can't be used with pause, resume, or abort").exit();
+      fail("changelog-only can't be used with pause, resume, or abort");
     }
 
     if *lock_tags && (pause.is_some() || *resume || *abort) {
-      let mut cmd = Cli::command();
-      cmd.error(ErrorKind::ValueValidation, "lock-tags can't be used with pause, resume, or abort").exit();
+      fail("lock-tags can't be used with pause, resume, or abort");
     }
   }
+}
 
-  Ok(())
+/// The project that the options name: clap lets at most one of them through.
+fn ident(id: &Option<u32>, name: &Option<String>, exact: &Option<String>) -> Ident {
+  match (id, name, exact) {
+    (Some(id), ..) => Ident::Id(*id),
+    (None, Some(name), _) => Ident::Partial(name.clone()),
+    (None, None, Some(exact)) => Ident::Exact(exact.clone()),
+    (None, None, None) => Ident::Solo
+  }
 }
 
 fn parse_vcs(cli: &Cli) -> Option<VcsRange> {

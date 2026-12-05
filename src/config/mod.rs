@@ -10,7 +10,7 @@ mod string_or;
 
 pub use coverage::Coverage;
 pub use hooks::HookSet;
-pub use id::ProjectId;
+pub use id::{Ident, ProjectId};
 pub use project::{Depends, Project};
 
 use crate::errors::Result;
@@ -114,22 +114,27 @@ impl ConfigFile {
   pub fn sizes(&self) -> &HashMap<String, Size> { &self.sizes }
   pub fn branch(&self) -> &Option<String> { self.options.branch() }
 
-  pub fn find_unique(&self, name: &str) -> Result<&ProjectId> {
-    let mut iter = self.projects.iter().filter(|p| p.name.contains(name)).map(|p| p.id());
+  /// The id of the project that `ident` names. An id is taken as given, even if no project has it.
+  pub fn resolve(&self, ident: &Ident) -> Result<ProjectId> {
+    match ident {
+      Ident::Id(id) => Ok(ProjectId::from_id(*id)),
+      Ident::Partial(name) => self.find_named(name, |p| p.name.contains(name.as_str())),
+      Ident::Exact(name) => self.find_named(name, |p| p.name == *name),
+      Ident::Solo => {
+        let [solo] = self.projects.as_slice() else { bail!("No solo project.") };
+        Ok(solo.id().clone())
+      }
+    }
+  }
+
+  /// The id of the only project whose name `matches`.
+  fn find_named(&self, name: &str, matches: impl Fn(&Project) -> bool) -> Result<ProjectId> {
+    let mut iter = self.projects.iter().filter(|p| matches(p)).map(|p| p.id());
     let id = iter.next().ok_or_else(|| bad!("No project named {}", name))?;
     if iter.next().is_some() {
       bail!("Multiple projects with name {}", name);
     }
-    Ok(id)
-  }
-
-  pub fn find_exact(&self, name: &str) -> Result<&ProjectId> {
-    let mut iter = self.projects.iter().filter(|p| p.name == name).map(|p| p.id());
-    let id = iter.next().ok_or_else(|| bad!("No project named {name}"))?;
-    if iter.next().is_some() {
-      bail!("Multiple projects with name {name}");
-    }
-    Ok(id)
+    Ok(id.clone())
   }
 
   pub fn hooks(&self) -> BTreeMap<ProjectId, (Option<&str>, &HookSet)> {

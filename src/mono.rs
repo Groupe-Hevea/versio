@@ -109,22 +109,6 @@ impl Mono {
     self.do_project_write(id, move |p, n| p.set_value(n, val))
   }
 
-  pub fn set_by_name(&mut self, name: &str, val: &str) -> Result<()> {
-    let id = self.current.config().find_unique(name)?.clone();
-    self.set_by_id(&id, val)
-  }
-
-  pub fn set_by_exact_name(&mut self, name: &str, val: &str) -> Result<()> {
-    let id = self.current.config().find_exact(name)?.clone();
-    self.set_by_id(&id, val)
-  }
-
-  pub fn set_by_only(&mut self, val: &str) -> Result<()> {
-    let [solo] = self.current.config().projects() else { bail!("No solo project.") };
-    let id = solo.id().clone();
-    self.set_by_id(&id, val)
-  }
-
   pub fn forward_by_id(&mut self, id: &ProjectId, val: &str) -> Result<()> {
     self.do_project_write(id, move |p, n| p.forward_tag(n, val))
   }

@@ -7,6 +7,17 @@ use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 use std::fmt;
 
+/// How the command line names a project.
+pub enum Ident {
+  Id(u32),
+  /// A part of its name.
+  Partial(String),
+  /// Its whole name.
+  Exact(String),
+  /// The only project of the config.
+  Solo
+}
+
 #[derive(Hash, Debug, Eq, PartialEq, Ord, PartialOrd, Clone, Deserialize)]
 #[serde(try_from = "RawProjectId")]
 pub struct ProjectId {
