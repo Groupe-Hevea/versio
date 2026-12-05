@@ -23,6 +23,13 @@ check it against the `SHA256SUMS` file published alongside:
 | macOS Apple Silicon      | `versio__aarch64-apple-darwin`         |
 | macOS Intel              | `versio__x86_64-apple-darwin`          |
 
+Each binary also carries a build provenance attestation, which proves it
+was built by this repository's release workflow:
+
+```
+gh attestation verify versio__x86_64-unknown-linux-musl --repo Groupe-Hevea/versio
+```
+
 The Linux binaries are statically linked: they don't depend on the
 system's libc, and run on any distribution.
 

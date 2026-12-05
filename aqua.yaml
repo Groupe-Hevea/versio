@@ -11,3 +11,4 @@ packages:
   - name: EmbarkStudios/cargo-deny@0.22.3
   - name: rhysd/actionlint@v1.7.12
   - name: suzuki-shunsuke/ghalint@v1.6.0
+  - name: zizmorcore/zizmor@v1.33.1

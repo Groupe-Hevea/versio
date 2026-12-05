@@ -36,6 +36,7 @@ tasks:
     cmds:
       - actionlint
       - ghalint run
+      - zizmor --pedantic .github/workflows
 
   ci:
     desc: Everything the CI checks on a pull request
@@ -55,6 +56,14 @@ tasks:
         cmd: |
           PATH="$(dirname "$(aqua which zig)"):$PATH" cargo zigbuild --release --locked --target {{.ITEM}}
           cp target/{{.ITEM}}/release/versio dist/versio__{{.ITEM}}
+
+  build:macos:
+    desc: Build the macOS release binaries (arm64 and x86_64) into dist/
+    cmds:
+      - task: build:target
+        vars: { TARGET: aarch64-apple-darwin }
+      - task: build:target
+        vars: { TARGET: x86_64-apple-darwin }
 
   build:target:
     desc: Build a release binary for TARGET into dist/, with the native toolchain

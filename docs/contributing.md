@@ -139,12 +139,30 @@ tests (`tests/release.rs`) build throwaway git repositories, run the
 `tests/snapshots` ([insta](https://insta.rs/)): review any snapshot
 change carefully before accepting it.
 
+## Continuous integration
+
+Every pull request runs `task ci` (format, clippy, workflow linters
+including [zizmor](https://docs.zizmor.sh/), tests, `cargo deny`),
+builds every published target, runs the tests on macOS and smoke-tests
+each binary, arm64 included. The `ci-ok` job sums this up: it's the
+check required to merge into `main`.
+
+`main` only takes pull requests (squash or rebase, linear history), and
+only the release workflow creates, moves or deletes tags.
+
 ## Releasing
 
-The `release` workflow (run manually from GitHub Actions) uses Versio
-itself, built from the current commit, to bump the version and write the
-changelog; it then builds the binaries and publishes them, with their
-`SHA256SUMS`, on a GitHub release.
+The `release` workflow (run manually from GitHub Actions, on `main`
+only) uses Versio itself, built from the current commit, to bump the
+version and write the changelog. It pushes with a deploy key, the only
+identity allowed to push to `main` and to write tags; the key lives in
+the `release` environment, which only serves `main`. The workflow then
+builds the binaries without any cache, attests their provenance and
+publishes them, with their `SHA256SUMS`, on an immutable GitHub
+release.
+
+If a build fails after the version was pushed, re-run the failed jobs:
+they build from the release tag.
 
 To build the release binaries locally:
 

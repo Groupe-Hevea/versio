@@ -4,8 +4,7 @@ name: release
 on:
   workflow_dispatch:
 
-permissions:
-  contents: read
+permissions: {}
 
 concurrency:
   group: release
@@ -13,10 +12,14 @@ concurrency:
 
 jobs:
   version:
-    runs-on: ubuntu-latest
+    name: bump version
+    # Releases only come from main; the release environment, which holds the push key, only serves main too.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-26.04
     timeout-minutes: 30
+    environment: release
     permissions:
-      contents: write
+      contents: read # checkout; the push goes through the deploy key
     outputs:
       tag: ${{ steps.release.outputs.tag }}
       released: ${{ steps.release.outputs.released }}
@@ -27,16 +30,24 @@ jobs:
           persist-credentials: false
       - name: Install toolchain
         run: rustup toolchain install # from rust-toolchain.toml
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      # No cache in release jobs: what ships is built from the sources only.
       - name: Build versio from this commit
         run: cargo build --release --locked
       - name: Release
         id: release
         env:
-          # versio authenticates its fetches and its push with these, without persisting the token in .git/config.
+          RELEASE_SSH_KEY: ${{ secrets.RELEASE_SSH_KEY }}
+          # Read-only: lets versio group commits by pull request in the changelog.
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GITHUB_USER: x-access-token
         run: |
+          # The deploy key only lives in this step's ssh agent; github.com's host key is pinned.
+          mkdir -p ~/.ssh
+          echo "github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl" > ~/.ssh/known_hosts
+          eval "$(ssh-agent -s)" > /dev/null
+          trap 'ssh-agent -k > /dev/null' EXIT
+          ssh-add -q - <<< "$RELEASE_SSH_KEY"
+          git remote set-url origin "git@github.com:$GITHUB_REPOSITORY.git"
+
           versio=./target/release/versio
           before=$("$versio" -l none info -i 0 -F | jq -r '.[0].full_version')
           "$versio" release
@@ -45,19 +56,20 @@ jobs:
           if [ "$tag" != "$before" ]; then echo "released=true"; else echo "released=false"; fi >> "$GITHUB_OUTPUT"
 
   build:
+    name: build ${{ matrix.os }}
     needs: version
     if: needs.version.outputs.released == 'true'
     strategy:
       matrix:
         include:
-          - os: ubuntu-latest
+          - os: ubuntu-26.04
             task: build:musl
-          - os: macos-latest
-            task: build:target TARGET=aarch64-apple-darwin && task build:target TARGET=x86_64-apple-darwin
+          - os: macos-26
+            task: build:macos
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     permissions:
-      contents: read
+      contents: read # checkout
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -68,32 +80,41 @@ jobs:
           aqua_version: v2.66.1
       - name: Install toolchain
         run: rustup toolchain install # from rust-toolchain.toml
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - name: Build
-        run: task ${{ matrix.task }}
+        env:
+          BUILD_TASK: ${{ matrix.task }}
+        run: task "$BUILD_TASK"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dist-${{ matrix.os }}
           path: dist/
 
   publish:
+    name: publish
     needs: [version, build]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions:
-      contents: write
+      contents: write # create the GitHub release
+      id-token: write # sign the provenance attestations
+      attestations: write # store the provenance attestations
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: dist-*
           path: dist
           merge-multiple: true
+      - name: Checksums
+        working-directory: dist
+        run: |
+          chmod +x versio__*
+          sha256sum versio__* > SHA256SUMS
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: dist/versio__*
       - name: Publish the GitHub release
+        working-directory: dist
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ needs.version.outputs.tag }}
-        run: |
-          cd dist
-          chmod +x versio__*
-          sha256sum versio__* > SHA256SUMS
-          gh release create "$TAG" --repo "${{ github.repository }}" --verify-tag --generate-notes ./*
+        run: gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes ./*
