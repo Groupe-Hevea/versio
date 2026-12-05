@@ -53,7 +53,8 @@ e.g. `git fetch` work from the command-line if Versio is having trouble.
 If you don't have an agent set up, or if your agent is unable to
 negotiate credentials, you can set the environment variables
 `GITHUB_USER` and `GITHUB_TOKEN` to use more traditional user/password
-authorization. `GITHUB_TOKEN` can be the github password for this user,
+authorization. Fetches and pushes use them only when both are set and
+not empty. `GITHUB_TOKEN` can be the github password for this user,
 or (suggested) an access token generated for this user and appropriately
 scoped for Versio operations.
 

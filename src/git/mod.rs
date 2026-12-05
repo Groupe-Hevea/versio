@@ -19,6 +19,7 @@ use gix::remote::Direction;
 use jiff::Timestamp;
 use std::cell::RefCell;
 use std::collections::HashMap;
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use tracing::{info, trace, warn};
@@ -660,9 +661,41 @@ fn fetch(repo: &gix::Repository, remote_name: &str, refspecs: &[&str]) -> Result
   Ok(outcome)
 }
 
+/// The user and token of `GITHUB_USER` / `GITHUB_TOKEN`, which fetches and pushes both use when both are set (and
+/// not empty).
 fn env_credentials() -> Option<(String, String)> {
-  Some((std::env::var("GITHUB_USER").ok()?, std::env::var("GITHUB_TOKEN").ok()?))
+  credentials_from(std::env::var_os("GITHUB_USER"), std::env::var_os("GITHUB_TOKEN"))
+}
+
+/// The credentials of a user and a token, when both are set, not empty and valid Unicode.
+fn credentials_from(user: Option<OsString>, token: Option<OsString>) -> Option<(String, String)> {
+  let usable = |value: Option<OsString>| value?.into_string().ok().filter(|v| !v.is_empty());
+  Some((usable(user)?, usable(token)?))
 }
 
 /// Paths in git trees always use `/`.
 fn normalize(path: &str) -> String { path.replace('\\', "/") }
+
+#[cfg(test)]
+mod test {
+  use super::credentials_from;
+  use std::ffi::OsString;
+
+  #[test]
+  fn credentials_need_a_user_and_a_token() {
+    let os = |v: &str| Some(OsString::from(v));
+    assert_eq!(credentials_from(os("u"), os("t")), Some(("u".into(), "t".into())));
+    assert_eq!(credentials_from(None, os("t")), None);
+    assert_eq!(credentials_from(os("u"), None), None);
+    assert_eq!(credentials_from(os(""), os("t")), None);
+    assert_eq!(credentials_from(os("u"), os("")), None);
+  }
+
+  #[cfg(unix)]
+  #[test]
+  fn credentials_must_be_unicode() {
+    use std::os::unix::ffi::OsStringExt;
+    let invalid = Some(OsString::from_vec(vec![0xff]));
+    assert_eq!(credentials_from(Some("u".into()), invalid), None);
+  }
+}

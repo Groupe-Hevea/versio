@@ -7,8 +7,8 @@ use std::path::Path;
 use std::process::{Command, Output};
 use tracing::trace;
 
-/// Answers git's credential requests from `GITHUB_USER` / `GITHUB_TOKEN`; the values stay in the environment, so
-/// the token never shows up in a command line.
+/// Answers git's credential requests from `GITHUB_USER` / `GITHUB_TOKEN` when fetches would use them too; the values
+/// stay in the environment, so the token never shows up in a command line.
 const ENV_CREDENTIAL_HELPER: &str =
   "!f() { test \"$1\" = get || exit 0; echo \"username=$GITHUB_USER\"; echo \"password=$GITHUB_TOKEN\"; }; f";
 
@@ -115,8 +115,7 @@ impl<'a> Git<'a> {
   /// release is rejected rather than overwritten.
   pub fn push_atomic(&self, remote: &str, refspecs: &[String], leases: &[(String, String)]) -> Result<()> {
     let mut cmd = self.command();
-    let use_env_token = std::env::var_os("GITHUB_TOKEN").is_some() && std::env::var_os("GITHUB_USER").is_some();
-    if use_env_token {
+    if super::env_credentials().is_some() {
       cmd.args(["-c", &format!("credential.helper={}", ENV_CREDENTIAL_HELPER)]);
     }
 
