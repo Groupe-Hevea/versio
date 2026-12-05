@@ -11,7 +11,6 @@ use crate::release::paused::{self, PAUSED_FILE};
 use crate::snapshot::Snapshot;
 use crate::template::read_template;
 use crate::vcs::{VcsLevel, VcsRange, VcsState};
-use crate::version::Version;
 use schemars::schema_for;
 use std::fs::remove_file;
 use std::path::{Path, PathBuf};
@@ -227,14 +226,17 @@ pub async fn release(
       .with_context(|| format!("Unable to find project {} value.", id))?
       .ok_or_else(|| bad!("No such project {}.", id))?;
     let prev_vers = prev_vers?;
-    let new_vers = match decide(*size, prev_vers.as_deref(), &curt_vers)? {
+    let decision = decide(*size, prev_vers.as_deref(), &curt_vers)?;
+    if let Some(released) = decision.released(&curt_vers)? {
+      proj.verify_restrictions(&released)?;
+    }
+    let new_vers = match decision {
       Decision::Unchanged => {
         report.push(ReleaseEvent::NoChange { locked: false, name, prev: prev_vers, curt: curt_vers.clone() });
         curt_vers
       }
       Decision::Fail => bail!("Couldn't parse conventional commit(s): {}", plan.failed_hashes()),
       Decision::Bump { prev, target } => {
-        proj.verify_restrictions(&target)?;
         mono.set_by_id(id, target.as_str())?;
         report.push(ReleaseEvent::Changed {
           name,
@@ -244,8 +246,7 @@ pub async fn release(
         });
         target.into_string()
       }
-      Decision::Forward { prev, current, target } => {
-        proj.verify_restrictions(&current)?;
+      Decision::Forward { prev, target, .. } => {
         if locktags {
           mono.lock_by_id(id, &curt_vers)?;
           report.push(ReleaseEvent::NoChange {
@@ -266,7 +267,6 @@ pub async fn release(
         curt_vers
       }
       Decision::New => {
-        proj.verify_restrictions(&Version::parse(&curt_vers)?)?;
         if locktags {
           mono.lock_by_id(id, &curt_vers)?;
           report.push(ReleaseEvent::NoChange { locked: true, name, prev: prev_vers, curt: curt_vers.clone() });

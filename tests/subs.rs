@@ -96,3 +96,24 @@ fn major_outside_the_sub_is_refused() {
   insta::assert_snapshot!("refused", String::from_utf8_lossy(&out.stderr));
   assert!(!sb.tags().contains("lib-v2.0.0"));
 }
+
+/// A project new since the previous release, versioned by the tags of major 1, though the annotation of the previous
+/// release still has it at 10.0.0 (from before it was dropped, say). The plan reports it, as the release refuses it.
+#[test]
+fn new_project_outside_its_majors() {
+  let sb = Sandbox::local();
+  sb.commit("chore: initial import", &[(".versio.yaml", "projects: []\nsizes:\n  use_angular: true\n")]);
+  sb.git(&["tag", "-a", "-m", r#"{"versions":{"1":"10.0.0"}}"#, "versio-prev"]);
+  let config =
+    "projects:\n  - name: lib\n    id: 1\n    root: lib\n    tag_prefix: lib\n    version:\n      tags:\n        \
+     majors: [1]\nsizes:\n  use_angular: true\n";
+  sb.commit("feat: lib appears", &[(".versio.yaml", config), ("lib/src.txt", "lib\n")]);
+
+  let plan = sb.versio(&["-l", "local", "plan"]);
+  assert!(plan.contains("  ! Illegal size change for restricted project 1.\n"), "{}", plan);
+
+  let out = sb.run(&["-l", "local", "release"]);
+  assert!(!out.status.success());
+  let stderr = String::from_utf8_lossy(&out.stderr);
+  assert!(stderr.contains("Illegal version 10.0.0 for restricted project \"1\" with majors [1]."), "{}", stderr);
+}

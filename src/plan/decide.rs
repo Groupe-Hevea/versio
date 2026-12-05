@@ -17,6 +17,18 @@ pub enum Decision<'a> {
   Forward { prev: &'a str, current: Version, target: Version }
 }
 
+impl Decision<'_> {
+  /// The version the project is released at, which its major restrictions must allow: none if it isn't released.
+  pub fn released(&self, curt: &str) -> Result<Option<Version>> {
+    Ok(match self {
+      Decision::Bump { target, .. } => Some(target.clone()),
+      Decision::Forward { current, .. } => Some(current.clone()),
+      Decision::New => Some(Version::parse(curt)?),
+      Decision::Unchanged | Decision::Fail => None
+    })
+  }
+}
+
 /// Decides how a project changes. Versions are only parsed when a bump needs them, so that `Unchanged`, `Fail` and
 /// `New` projects don't fail on a version that isn't `major.minor.patch`.
 pub fn decide<'a>(size: Size, prev: Option<&'a str>, curt: &str) -> Result<Decision<'a>> {

@@ -211,17 +211,11 @@ fn plan_incrs(plan: &Plan, mono: &Mono, only: Option<&ProjectId>) -> Result<Stri
       .with_context(|| format!("Unable to find project {} value.", id))?
       .ok_or_else(|| bad!("No such project {}.", id))?;
 
-    // Unlike a release, the plan doesn't check the restrictions of a new project.
-    let released = match decide(*size, prev_vers.as_deref(), &curt_vers)? {
-      Decision::Fail => {
-        writeln!(out, "  ! Non-parseable conventional commits: {}", plan.failed_hashes()).unwrap();
-        None
-      }
-      Decision::Bump { target, .. } => Some(target),
-      Decision::Forward { current, .. } => Some(current),
-      Decision::Unchanged | Decision::New => None
-    };
-    if let Some(released) = released
+    let decision = decide(*size, prev_vers.as_deref(), &curt_vers)?;
+    if decision == Decision::Fail {
+      writeln!(out, "  ! Non-parseable conventional commits: {}", plan.failed_hashes()).unwrap();
+    }
+    if let Some(released) = decision.released(&curt_vers)?
       && curt_proj.verify_restrictions(&released).is_err()
     {
       writeln!(out, "  ! Illegal size change for restricted project {}.", curt_proj.id()).unwrap();
