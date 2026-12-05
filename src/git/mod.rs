@@ -8,6 +8,7 @@
 mod cli;
 mod fetch;
 mod github_url;
+mod history;
 mod publish;
 mod slice;
 mod tags;
@@ -22,13 +23,12 @@ use crate::errors::{Context as _, Result};
 use crate::vcs::{VcsLevel, VcsState};
 use gix::bstr::ByteSlice as _;
 use gix::remote::Direction;
-use jiff::Timestamp;
 use publish::Pending;
 use std::cell::RefCell;
 use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use tracing::{trace, warn};
-use types::{epoch, extract_kind, git_time};
+use types::epoch;
 
 pub struct Repo {
   vcs: GitVcsLevel,
@@ -128,64 +128,6 @@ impl Repo {
     }
   }
 
-  /// Return all commits as in `git rev-list from..to_oid`, along with the earliest time in that range.
-  ///
-  /// `from` may be any legal target of `rev-parse`.
-  pub fn commits_between_buf(
-    &self, from: FromTag, to_oid: ObjectId
-  ) -> Result<Option<(Vec<CommitInfoBuf>, Timestamp)>> {
-    let mut earliest: Option<Timestamp> = None;
-    let mut datas = Vec::new();
-    for commit in self.commits_between(from, to_oid, false)? {
-      let commit = commit?;
-      earliest = Some(earliest.map_or(commit.time(), |e| e.min(commit.time())));
-      datas.push(commit.buffer()?);
-    }
-    Ok(earliest.map(|e| (datas, e)))
-  }
-
-  /// Return all commits as in `git rev-list from..to_oid` (or `from^..to_oid` if `incl_from`), children first.
-  ///
-  /// `from` may be any legal target of `rev-parse`.
-  pub fn commits_between(
-    &self, from: FromTag, to_oid: ObjectId, incl_from: bool
-  ) -> Result<impl Iterator<Item = Result<CommitInfo<'_>>> + '_ + use<'_>> {
-    let repo = self.repo()?;
-    Ok(self.commit_ids_between(from, to_oid, incl_from)?.map(move |id| CommitInfo::new(repo, id?)))
-  }
-
-  /// The ids of the commits of `commits_between`, without reading the commits.
-  fn commit_ids_between(
-    &self, from: FromTag, to_oid: ObjectId, incl_from: bool
-  ) -> Result<impl Iterator<Item = Result<ObjectId>> + '_ + use<'_>> {
-    let repo = self.repo()?;
-    let hidden = self.hidden_from(&from, incl_from)?;
-    let walk = repo.rev_walk([to_oid]).sorting(gix::revision::walk::Sorting::TopoOrder).with_hidden(hidden).all()?;
-    Ok(walk.map(|info| Ok(info?.id)))
-  }
-
-  /// Return all commits as in `git rev-list from..HEAD`.
-  pub fn commits_to_head(
-    &self, from: FromTag, incl_from: bool
-  ) -> Result<impl Iterator<Item = Result<CommitInfo<'_>>> + '_ + use<'_>> {
-    let commits = match self.vcs {
-      GitVcsLevel::None => None,
-      _ => Some(self.commits_between(from, self.get_oid_head()?, incl_from)?)
-    };
-    Ok(commits.into_iter().flatten())
-  }
-
-  /// The ids of the commits of `commits_to_head`, without reading the commits.
-  pub fn commit_ids_to_head(
-    &self, from: FromTag, incl_from: bool
-  ) -> Result<impl Iterator<Item = Result<ObjectId>> + '_ + use<'_>> {
-    let ids = match self.vcs {
-      GitVcsLevel::None => None,
-      _ => Some(self.commit_ids_between(from, self.get_oid_head()?, incl_from)?)
-    };
-    Ok(ids.into_iter().flatten())
-  }
-
   pub fn branch_name(&self) -> Result<&Option<String>> {
     match &self.vcs {
       GitVcsLevel::None => err!("No branch name at `none` level."),
@@ -215,66 +157,6 @@ impl Repo {
   /// that reads needs it as at the local level, unless told to ignore it.
   fn verify_fetch(&self) -> Result<()> {
     if self.writes || !self.ignore_current { self.verify_current() } else { Ok(()) }
-  }
-
-  /// The commits to hide from a walk starting at `from`: `from` itself, or its parents if it's included.
-  fn hidden_from(&self, from: &FromTag, incl_from: bool) -> Result<Vec<ObjectId>> {
-    match self.commit_id(from.tag()) {
-      Ok(oid) if incl_from => Ok(self.repo()?.find_commit(oid)?.parent_ids().map(|p| p.detach()).collect()),
-      Ok(oid) => Ok(vec![oid]),
-      Err(_) if from.else_none() => Ok(Vec::new()),
-      Err(e) => Err(e).with_context(|| format!("Can't find commits start {}", from.tag()))
-    }
-  }
-}
-
-/// A commit found while walking the history; its changed files are only computed on demand.
-pub struct CommitInfo<'a> {
-  repo: &'a gix::Repository,
-  id: ObjectId,
-  summary: String,
-  message: String,
-  time: Timestamp
-}
-
-impl<'a> CommitInfo<'a> {
-  fn new(repo: &'a gix::Repository, id: impl Into<ObjectId>) -> Result<CommitInfo<'a>> {
-    let id = id.into();
-    let commit = repo.find_commit(id)?;
-    let message_ref = commit.message()?;
-    let summary = message_ref.summary().to_str_lossy().into_owned();
-    let message = commit.message_raw()?.to_str_lossy().into_owned();
-    let time = git_time(commit.time()?)?;
-    Ok(CommitInfo { repo, id, summary, message, time })
-  }
-
-  pub fn id(&self) -> String { self.id.to_string() }
-  pub fn message(&self) -> &str { &self.message }
-  pub fn kind(&self) -> String { extract_kind(self.message()) }
-  pub fn time(&self) -> Timestamp { self.time }
-
-  /// The files this commit changed compared to its parent: none for root and merge commits.
-  pub fn files(&self) -> Result<impl Iterator<Item = String> + 'a + use<'a>> {
-    let commit = self.repo.find_commit(self.id)?;
-    let parents: Vec<_> = commit.parent_ids().collect();
-    let changes = match parents.as_slice() {
-      [parent] => {
-        let old = self.repo.find_commit(*parent)?.tree()?;
-        let new = commit.tree()?;
-        let options = gix::diff::Options::default().with_rewrites(None);
-        self.repo.diff_tree_to_tree(&old, &new, options)?
-      }
-      _ => Vec::new()
-    };
-    let mut files: Vec<String> =
-      changes.iter().filter(|c| !c.entry_mode().is_tree()).map(|c| c.location().to_str_lossy().into_owned()).collect();
-    files.dedup();
-    Ok(files.into_iter())
-  }
-
-  pub fn buffer(self) -> Result<CommitInfoBuf> {
-    let files = self.files()?.collect();
-    Ok(CommitInfoBuf::new(self.id(), self.kind(), self.summary, self.message, files, self.time))
   }
 }
 
