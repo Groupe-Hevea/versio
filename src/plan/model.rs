@@ -1,0 +1,123 @@
+//! A plan: how much each project changes, and the changelog of the changes.
+
+use crate::config::ProjectId;
+use crate::git::{CommitInfoBuf, FullPr};
+use crate::version::Size;
+use std::collections::{BTreeMap, BTreeSet};
+
+/// Additional information about a plan that doesn't contribute to plan's execution, but may still be of
+/// interested to the user.
+pub struct PlanInfo {
+  failed_commits: BTreeSet<CommitInfoBuf>
+}
+
+impl Default for PlanInfo {
+  fn default() -> PlanInfo { PlanInfo::new() }
+}
+
+impl PlanInfo {
+  pub fn new() -> PlanInfo { PlanInfo { failed_commits: BTreeSet::new() } }
+  pub fn failed_commits(&self) -> &BTreeSet<CommitInfoBuf> { &self.failed_commits }
+  pub fn add_failed_commit(&mut self, failure: CommitInfoBuf) { self.failed_commits.insert(failure); }
+}
+
+pub struct Plan {
+  pub(super) incrs: BTreeMap<ProjectId, (Size, Changelog)>, // proj ID, incr size, changelog
+  pub(super) ineffective: Vec<LoggedPr>,                    // PRs that didn't apply to any project
+  pub(super) chain_writes: Vec<(ProjectId, ProjectId)>,
+  pub(super) info: PlanInfo
+}
+
+impl Plan {
+  pub fn incrs(&self) -> &BTreeMap<ProjectId, (Size, Changelog)> { &self.incrs }
+  pub fn ineffective(&self) -> &[LoggedPr] { &self.ineffective }
+  pub fn chain_writes(&self) -> &[(ProjectId, ProjectId)] { &self.chain_writes }
+  pub fn info(&self) -> &PlanInfo { &self.info }
+
+  /// The short hashes of the commits that couldn't be sized, for the error messages.
+  pub fn failed_hashes(&self) -> String {
+    let mut commits =
+      self.info().failed_commits().iter().rev().take(5).map(|c| c.id()[.. 7].to_string()).collect::<Vec<_>>().join(",");
+    if self.info().failed_commits().len() > 5 {
+      commits.push_str(",...");
+    }
+    if commits.is_empty() {
+      // This shouldn't happen.
+      commits.push_str("<unfound>");
+    }
+
+    commits
+  }
+}
+
+pub struct Changelog {
+  pub(super) entries: Vec<ChangelogEntry>
+}
+
+pub enum ChangelogEntry {
+  Pr(LoggedPr, Size),
+  Dep(ProjectId, String)
+}
+
+impl Changelog {
+  pub fn empty() -> Changelog { Changelog { entries: Vec::new() } }
+  pub fn entries(&self) -> &[ChangelogEntry] { &self.entries }
+  pub fn add_entry(&mut self, pr: LoggedPr, size: Size) { self.entries.push(ChangelogEntry::Pr(pr, size)); }
+
+  pub fn add_dep(&mut self, id: ProjectId, name: impl ToString) {
+    self.entries.push(ChangelogEntry::Dep(id, name.to_string()));
+  }
+
+  pub fn is_empty(&self) -> bool { self.entries.is_empty() }
+}
+
+pub struct LoggedPr {
+  number: u32,
+  title: String,
+  discovery_order: usize,
+  pub(super) commits: Vec<LoggedCommit>,
+  url: Option<String>
+}
+
+impl LoggedPr {
+  pub fn capture(pr: &FullPr, url: Option<String>) -> LoggedPr {
+    LoggedPr {
+      number: pr.number(),
+      title: pr.title().to_string(),
+      discovery_order: pr.discovery_order(),
+      commits: Vec::new(),
+      url
+    }
+  }
+
+  pub fn number(&self) -> u32 { self.number }
+  pub fn title(&self) -> &str { &self.title }
+  pub fn discovery_order(&self) -> usize { self.discovery_order }
+  pub fn commits(&self) -> &[LoggedCommit] { &self.commits }
+  pub fn url(&self) -> &Option<String> { &self.url }
+}
+
+pub struct LoggedCommit {
+  pub(super) oid: String,
+  summary: String,
+  message: String,
+  pub(super) size: Size,
+  pub(super) applies: bool,
+  pub(super) duplicate: bool,
+  url: Option<String>
+}
+
+impl LoggedCommit {
+  pub fn new(oid: String, summary: String, message: String, size: Size, url: Option<String>) -> LoggedCommit {
+    LoggedCommit { oid, summary, message, size, applies: false, duplicate: false, url }
+  }
+
+  pub fn applies(&self) -> bool { self.applies }
+  pub fn duplicate(&self) -> bool { self.duplicate }
+  pub fn included(&self) -> bool { self.applies && !self.duplicate }
+  pub fn oid(&self) -> &str { &self.oid }
+  pub fn summary(&self) -> &str { &self.summary }
+  pub fn message(&self) -> &str { &self.message }
+  pub fn size(&self) -> Size { self.size }
+  pub fn url(&self) -> &Option<String> { &self.url }
+}

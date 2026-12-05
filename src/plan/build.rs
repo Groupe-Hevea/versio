@@ -1,0 +1,233 @@
+//! Building the plan from the pull requests and commits since the previous release.
+
+use super::model::{Changelog, ChangelogEntry, LoggedCommit, LoggedPr, Plan, PlanInfo};
+use crate::config::{ConfigFile, Depends, ProjectId};
+use crate::errors::Result;
+use crate::git::{Auth, CommitInfoBuf, FromTagBuf, FullPr, GithubInfo, Repo};
+use crate::github::Changes;
+use crate::version::Size;
+use std::cmp::{Ordering, max};
+use std::collections::{BTreeMap, HashSet, VecDeque};
+use tracing::trace;
+
+/// Plans the release of the projects of `current` for the `changes` since the previous release.
+pub fn build_plan(repo: &Repo, current: &ConfigFile, auth: &Option<Auth>, changes: &Changes) -> Result<Plan> {
+  let mut plan = PlanBuilder::create(repo, current, auth);
+
+  // Consider the grouped, unsquashed commits to determine project sizing and changelogs.
+  for pr in changes.groups().values() {
+    plan.start_pr(pr)?;
+    for commit in pr.included_commits() {
+      plan.start_commit(commit.clone())?;
+      for file in commit.files() {
+        plan.start_file(file)?;
+      }
+    }
+    plan.finish_pr()?;
+  }
+
+  // Some projects might depend on other projects.
+  plan.handle_deps()?;
+
+  // Sort projects by earliest closed date, mark duplicate commits.
+  plan.sort_and_dedup()?;
+
+  Ok(plan.build())
+}
+
+struct PlanBuilder<'s> {
+  on_pr_sizes: BTreeMap<ProjectId, LoggedPr>,
+  on_ineffective: Option<LoggedPr>,
+  on_commit: Option<CommitInfoBuf>,
+  repo: &'s Repo,
+  /// The config at the commit being planned.
+  prev: Option<ConfigFile>,
+  current: &'s ConfigFile,
+  incrs: BTreeMap<ProjectId, (Size, Changelog)>,
+  // proj ID, incr size, changelog
+  ineffective: Vec<LoggedPr>,
+  // PRs that didn't apply to any project
+  github_info: Option<GithubInfo>,
+  chain_writes: Vec<(ProjectId, ProjectId)>,
+  info: PlanInfo
+}
+
+impl<'s> PlanBuilder<'s> {
+  fn create(repo: &'s Repo, current: &'s ConfigFile, auth: &Option<Auth>) -> PlanBuilder<'s> {
+    let github_info = repo.github_info(auth).ok();
+    PlanBuilder {
+      on_pr_sizes: BTreeMap::new(),
+      on_ineffective: None,
+      on_commit: None,
+      repo,
+      prev: None,
+      current,
+      incrs: BTreeMap::new(),
+      ineffective: Vec::new(),
+      github_info,
+      chain_writes: Vec::new(),
+      info: PlanInfo::new()
+    }
+  }
+
+  pub fn start_pr(&mut self, pr: &FullPr) -> Result<()> {
+    trace!(
+      "planning PR {} with {}.",
+      pr.number(),
+      self.github_info.as_ref().map(|gh| gh.repo_name()).unwrap_or("<no gh>")
+    );
+    let url = self
+      .github_info
+      .as_ref()
+      .map(|gh| format!("https://github.com/{}/{}/pull/{}", gh.owner_name(), gh.repo_name(), pr.number()));
+    self.on_pr_sizes =
+      self.current.projects().iter().map(|p| (p.id().clone(), LoggedPr::capture(pr, url.clone()))).collect();
+    self.on_ineffective = Some(LoggedPr::capture(pr, url));
+    Ok(())
+  }
+
+  pub fn finish_pr(&mut self) -> Result<()> {
+    trace!("planning PR done.");
+    let mut found = false;
+    for (proj_id, logged_pr) in std::mem::take(&mut self.on_pr_sizes) {
+      let (size, changelog) = self.incrs.entry(proj_id).or_insert((Size::Empty, Changelog::empty()));
+      let pr_size = logged_pr.commits.iter().filter(|c| c.applies).map(|c| c.size).max();
+      if let Some(pr_size) = pr_size {
+        found = true;
+        *size = max(*size, pr_size);
+        changelog.add_entry(logged_pr, pr_size);
+      }
+    }
+
+    let ineffective = self.on_ineffective.take().unwrap();
+    if !found {
+      self.ineffective.push(ineffective);
+    }
+
+    Ok(())
+  }
+
+  pub fn start_commit(&mut self, commit: CommitInfoBuf) -> Result<()> {
+    let id = commit.id().to_string();
+    let kind = commit.kind().to_string();
+    let summary = commit.summary().to_string();
+    let msg = commit.message().to_string();
+    self.prev = Some(ConfigFile::from_slice(self.repo.slice(FromTagBuf::new(id.clone(), false)))?);
+
+    let url = self
+      .github_info
+      .as_ref()
+      .map(|gh| format!("https://github.com/{}/{}/commit/{}", gh.owner_name(), gh.repo_name(), id));
+    trace!("  planning commit {} at {}.", id, url.as_deref().unwrap_or("<no url>"));
+
+    for (proj_id, logged_pr) in &mut self.on_pr_sizes {
+      if let Some(cur_project) = self.current.get_project(proj_id) {
+        let size = cur_project.size(self.current.sizes(), &kind)?;
+        if size.is_failure() {
+          self.info.add_failed_commit(commit.clone());
+        }
+        logged_pr.commits.push(LoggedCommit::new(id.clone(), summary.clone(), msg.clone(), size, url.clone()));
+      }
+    }
+
+    self.on_commit = Some(commit);
+    Ok(())
+  }
+
+  pub fn start_file(&mut self, path: &str) -> Result<()> {
+    trace!("    planning file {}.", path);
+    let commit = self.on_commit.as_ref().ok_or_else(|| bad!("Not on a commit"))?;
+    let commit_id = commit.id();
+
+    let prev = self.prev.as_ref().ok_or_else(|| bad!("No config: not on a commit"))?;
+    for prev_project in prev.projects() {
+      if let Some(logged_pr) = self.on_pr_sizes.get_mut(prev_project.id()) {
+        trace!("      vs current project {}.", prev_project.id());
+        if prev_project.does_cover(path)? {
+          let LoggedCommit { applies, .. } = logged_pr.commits.iter_mut().find(|c| c.oid == commit_id).unwrap();
+          *applies = true;
+          trace!("        covered.");
+        } else {
+          trace!("        not covered.");
+        }
+      } else {
+        trace!("      project {} doesn't currently exist.", prev_project.id());
+      }
+    }
+    Ok(())
+  }
+
+  pub fn handle_deps(&mut self) -> Result<()> {
+    // Use a modified Kahn's algorithm to traverse deps in order.
+    let mut queue: VecDeque<ProjectId> = VecDeque::new();
+
+    let mut dependents: BTreeMap<ProjectId, BTreeMap<ProjectId, Depends>> = BTreeMap::new();
+    for project in self.current.projects() {
+      for (dep_id, dep) in project.depends() {
+        dependents.entry(dep_id.clone()).or_default().insert(project.id().clone(), dep.clone());
+      }
+
+      if project.depends().is_empty() {
+        queue.push_back(project.id().clone());
+      }
+    }
+
+    while let Some(id) = queue.pop_front() {
+      let size = self.incrs.get(&id).map(|s| s.0).unwrap_or(Size::Empty);
+      let depds: Option<BTreeMap<ProjectId, Depends>> = dependents.get(&id).cloned();
+      if let Some(depds) = depds {
+        for (depd_id, dep) in depds {
+          dependents.get_mut(&id).unwrap().remove(&depd_id);
+          let converted_size = dep.size().convert(size);
+          if converted_size > Size::Empty {
+            let (val, ch_log) = &mut self.incrs.entry(depd_id.clone()).or_insert((Size::Empty, Changelog::empty()));
+            *val = max(*val, converted_size);
+            let project = self.current.projects().iter().find(|p| p.id() == &id).unwrap();
+            ch_log.add_dep(id.clone(), project.name());
+          }
+
+          self.chain_writes.push((id.clone(), depd_id.clone()));
+
+          if dependents.values().all(|ds| !ds.contains_key(&depd_id)) {
+            queue.push_back(depd_id);
+          }
+        }
+      }
+    }
+
+    Ok(())
+  }
+
+  pub fn sort_and_dedup(&mut self) -> Result<()> {
+    for (.., changelog) in self.incrs.values_mut() {
+      changelog.entries.sort_by(|entry1, entry2| match entry1 {
+        ChangelogEntry::Pr(pr1, _) => match entry2 {
+          ChangelogEntry::Pr(pr2, _) => pr2.discovery_order().cmp(&pr1.discovery_order()),
+          _ => Ordering::Greater
+        },
+        ChangelogEntry::Dep(pr_id1, _) => match entry2 {
+          ChangelogEntry::Dep(pr_id2, _) => pr_id1.to_string().cmp(&pr_id2.to_string()),
+          _ => Ordering::Less
+        }
+      });
+
+      let mut seen_commits = HashSet::new();
+      for entry in &mut changelog.entries {
+        if let ChangelogEntry::Pr(pr, size) = entry {
+          for LoggedCommit { oid, duplicate, .. } in &mut pr.commits {
+            if seen_commits.contains(oid) {
+              *duplicate = true;
+            }
+            seen_commits.insert(oid.clone());
+          }
+          *size = pr.commits().iter().filter(|c| c.included()).map(|c| c.size).max().unwrap_or(Size::Empty);
+        }
+      }
+    }
+    Ok(())
+  }
+
+  pub fn build(self) -> Plan {
+    Plan { incrs: self.incrs, ineffective: self.ineffective, chain_writes: self.chain_writes, info: self.info }
+  }
+}

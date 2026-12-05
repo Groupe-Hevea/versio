@@ -2,8 +2,8 @@
 
 use crate::config::Project;
 use crate::errors::Result;
-use crate::mono::{Changelog, ChangelogEntry};
 use crate::output::ProjLine;
+use crate::plan::model::{Changelog, ChangelogEntry};
 use crate::state::StateWrite;
 use liquid::ParserBuilder;
 use path_slash::PathBufExt;
