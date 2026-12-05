@@ -1,4 +1,4 @@
-//! The way we output things to the user.
+//! What the commands show: each renderer returns the text that its command prints.
 
 use crate::analyze::Analysis;
 use crate::config::{Project, ProjectId};
@@ -6,50 +6,12 @@ use crate::errors::{Context as _, Result};
 use crate::github::Changes;
 use crate::mono::Mono;
 use crate::plan::decide::{Decision, decide};
-use crate::plan::model::{ChangelogEntry, Plan};
+use crate::plan::model::{ChangelogEntry, LoggedPr, Plan};
 use crate::snapshot::Snapshot;
 use crate::template::{construct_changelog_html, read_template};
 use serde_json::json;
+use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
-
-#[derive(Default)]
-pub struct Output {}
-
-impl Output {
-  pub fn check(&self) -> CheckOutput { CheckOutput::default() }
-  pub fn projects(&self, wide: bool, vers_only: bool) -> ProjOutput { ProjOutput::new(wide, vers_only) }
-  pub fn info(&self, show: InfoShow) -> ProjOutput { ProjOutput::info(show) }
-  pub fn diff(&self) -> DiffOutput { DiffOutput::default() }
-  pub fn files(&self) -> FilesOutput { FilesOutput::default() }
-  pub fn changes(&self) -> ChangesOutput { ChangesOutput::default() }
-  pub fn plan(&self) -> PlanOutput { PlanOutput::default() }
-  pub fn release(&self) -> ReleaseOutput { ReleaseOutput::default() }
-  pub fn resume(&self) -> ResumeOutput { ResumeOutput::default() }
-}
-
-#[derive(Default)]
-pub struct CheckOutput {}
-
-impl CheckOutput {
-  pub fn commit(&mut self) -> Result<()> {
-    println!("Check complete.");
-    Ok(())
-  }
-}
-
-#[derive(Default)]
-pub struct ResumeOutput {}
-
-impl ResumeOutput {
-  pub fn write_commit(&mut self) {
-    println!("Changes committed.");
-  }
-
-  pub fn commit(&mut self) -> Result<()> {
-    println!("Release complete.");
-    Ok(())
-  }
-}
 
 /// Which projects `info` picks, and which of their fields it shows.
 #[derive(Default)]
@@ -61,82 +23,6 @@ pub struct InfoShow {
   pub show_tag_prefix: bool,
   pub show_full_version: bool,
   pub show_version: bool
-}
-
-pub struct ProjOutput {
-  wide: bool,
-  vers_only: bool,
-  proj_lines: Vec<ProjLine>,
-  info_only: bool,
-  show: InfoShow
-}
-
-impl ProjOutput {
-  pub fn new(wide: bool, vers_only: bool) -> ProjOutput {
-    ProjOutput { show: InfoShow::default(), info_only: false, wide, vers_only, proj_lines: Vec::new() }
-  }
-
-  pub fn info(show: InfoShow) -> ProjOutput {
-    ProjOutput { info_only: true, show, wide: false, vers_only: false, proj_lines: Vec::new() }
-  }
-
-  pub fn write_projects<I: Iterator<Item = Result<ProjLine>>>(&mut self, lines: I) -> Result<()> {
-    self.proj_lines = lines.collect::<Result<_>>()?;
-    Ok(())
-  }
-
-  pub fn write_project(&mut self, line: ProjLine) -> Result<()> {
-    self.proj_lines = vec![line];
-    Ok(())
-  }
-
-  pub fn commit(&mut self) -> Result<()> {
-    let name_width = self.proj_lines.iter().map(|l| l.name.len()).max().unwrap_or(0);
-    let id_width = self.proj_lines.iter().map(|l| l.id.to_string().len()).max().unwrap_or(0);
-    if self.info_only {
-      let val = json!(
-        self
-          .proj_lines
-          .iter()
-          .map(|line| {
-            let root = line.root.as_deref().unwrap_or(".");
-            let mut val = json!({});
-            if self.show.show_name {
-              val["name"] = json!(line.name);
-            }
-            if self.show.show_root {
-              val["root"] = json!(root);
-            }
-            if self.show.show_id {
-              val["id"] = json!(line.id);
-            }
-            if self.show.show_full_version {
-              val["full_version"] = json!(line.full_version);
-            }
-            if self.show.show_tag_prefix {
-              val["tag_prefix"] = json!(line.tag_prefix);
-            }
-            if self.show.show_version {
-              val["version"] = json!(line.version);
-            }
-            val
-          })
-          .collect::<Vec<_>>()
-      );
-      println!("{}", serde_json::to_string(&val)?);
-    } else {
-      for line in &self.proj_lines {
-        if self.vers_only {
-          println!("{}", line.version);
-        } else if self.wide {
-          println!("{:>id_width$}. {:name_width$} : {}", line.id.to_string(), line.name, line.version);
-        } else {
-          println!("{:width$} : {}", line.name, line.version, width = name_width);
-        }
-      }
-    }
-    Ok(())
-  }
 }
 
 pub struct ProjLine {
@@ -164,401 +50,300 @@ impl ProjLine {
   }
 }
 
-#[derive(Default)]
-pub struct DiffOutput {
-  analysis: Option<Analysis>
-}
-
-impl DiffOutput {
-  pub fn write_analysis(&mut self, analysis: Analysis) -> Result<()> {
-    self.analysis = Some(analysis);
-    Ok(())
-  }
-
-  pub fn commit(&mut self) -> Result<()> {
-    if let Some(analysis) = &self.analysis {
-      println_analysis(analysis);
+/// The versions of the projects, as `show` and `get` print them.
+pub fn projects(lines: &[ProjLine], wide: bool, vers_only: bool) -> String {
+  let name_width = lines.iter().map(|l| l.name.len()).max().unwrap_or(0);
+  let id_width = lines.iter().map(|l| l.id.to_string().len()).max().unwrap_or(0);
+  let mut out = String::new();
+  for line in lines {
+    if vers_only {
+      writeln!(out, "{}", line.version).unwrap();
+    } else if wide {
+      writeln!(out, "{:>id_width$}. {:name_width$} : {}", line.id.to_string(), line.name, line.version).unwrap();
+    } else {
+      writeln!(out, "{:width$} : {}", line.name, line.version, width = name_width).unwrap();
     }
-    Ok(())
   }
+  out
 }
 
-fn println_analysis(analysis: &Analysis) {
+/// The JSON array of the fields `show` picks of each project.
+pub fn info(lines: &[ProjLine], show: &InfoShow) -> Result<String> {
+  let val = json!(
+    lines
+      .iter()
+      .map(|line| {
+        let root = line.root.as_deref().unwrap_or(".");
+        let mut val = json!({});
+        if show.show_name {
+          val["name"] = json!(line.name);
+        }
+        if show.show_root {
+          val["root"] = json!(root);
+        }
+        if show.show_id {
+          val["id"] = json!(line.id);
+        }
+        if show.show_full_version {
+          val["full_version"] = json!(line.full_version);
+        }
+        if show.show_tag_prefix {
+          val["tag_prefix"] = json!(line.tag_prefix);
+        }
+        if show.show_version {
+          val["version"] = json!(line.version);
+        }
+        val
+      })
+      .collect::<Vec<_>>()
+  );
+  Ok(format!("{}\n", serde_json::to_string(&val)?))
+}
+
+pub fn diff(analysis: &Analysis) -> String {
+  let mut out = String::new();
   if !analysis.older().is_empty() {
-    println!("Removed projects:");
+    writeln!(out, "Removed projects:").unwrap();
     for mark in analysis.older() {
-      println!("  {} : {}", mark.name(), mark.mark());
+      writeln!(out, "  {} : {}", mark.name(), mark.mark()).unwrap();
     }
   }
 
   if !analysis.newer().is_empty() {
-    println!("New projects:");
+    writeln!(out, "New projects:").unwrap();
     for mark in analysis.newer() {
-      println!("  {} : {}", mark.name(), mark.mark());
+      writeln!(out, "  {} : {}", mark.name(), mark.mark()).unwrap();
     }
   }
 
   if analysis.changes().iter().any(|c| c.value().is_some()) {
-    println!("Changed versions:");
+    writeln!(out, "Changed versions:").unwrap();
     for change in analysis.changes().iter().filter(|c| c.value().is_some()) {
-      print!("  {}", change.new_mark().name());
+      write!(out, "  {}", change.new_mark().name()).unwrap();
 
       if let Some((o, _)) = change.name().as_ref() {
-        print!(" (was \"{}\")", o);
+        write!(out, " (was \"{}\")", o).unwrap();
       }
       if let Some((o, n)) = change.value().as_ref() {
-        print!(" : {} -> {}", o, n);
+        writeln!(out, " : {} -> {}", o, n).unwrap();
       } else {
-        print!(" : {}", change.new_mark().mark());
+        writeln!(out, " : {}", change.new_mark().mark()).unwrap();
       }
-      println!();
     }
   }
 
   if analysis.changes().iter().any(|c| c.value().is_none()) {
-    println!("Unchanged versions:");
+    writeln!(out, "Unchanged versions:").unwrap();
     for change in analysis.changes().iter().filter(|c| c.value().is_none()) {
-      print!("  {}", change.new_mark().name());
+      write!(out, "  {}", change.new_mark().name()).unwrap();
 
       if let Some((o, _)) = change.name().as_ref() {
-        print!(" (was \"{}\")", o);
+        write!(out, " (was \"{}\")", o).unwrap();
       }
-      print!(" : {}", change.new_mark().mark());
-      println!();
+      writeln!(out, " : {}", change.new_mark().mark()).unwrap();
     }
   }
+  out
 }
 
-#[derive(Default)]
-pub struct FilesOutput {
-  files: Vec<(String, String)>
+/// The files changed by the pull requests, each with the kind of its commit.
+pub fn files(files: &[(String, String)]) -> String {
+  files.iter().map(|(key, path)| format!("{} : {}\n", key, path)).collect()
 }
 
-impl FilesOutput {
-  pub fn write_files(&mut self, files: Vec<(String, String)>) { self.files = files; }
-
-  pub fn commit(&mut self) -> Result<()> {
-    for (key, path) in &self.files {
-      println!("{} : {}", key, path);
-    }
-    Ok(())
-  }
-}
-
-#[derive(Default)]
-pub struct ChangesOutput {
-  changes: Option<Changes>
-}
-
-impl ChangesOutput {
-  pub fn write_changes(&mut self, changes: Changes) -> Result<()> {
-    self.changes = Some(changes);
-    Ok(())
-  }
-
-  pub fn commit(&mut self) {
-    if let Some(changes) = &self.changes {
-      println_changes(changes)
-    } else {
-      println!("No changes.");
-    }
-  }
-}
-
-fn println_changes(changes: &Changes) {
-  println!("\ngroups:");
+pub fn changes(changes: &Changes) -> String {
+  let mut out = String::new();
+  writeln!(out, "\ngroups:").unwrap();
   for g in changes.groups().values() {
     let head_oid = g.head_oid().as_ref().map(|o| o.to_string()).unwrap_or_else(|| "<not found>".to_string());
-    println!("  {}: {} ({} -> {})", g.number(), g.head_ref(), g.base_oid(), head_oid);
-    println!("    commits:");
+    writeln!(out, "  {}: {} ({} -> {})", g.number(), g.head_ref(), g.base_oid(), head_oid).unwrap();
+    writeln!(out, "    commits:").unwrap();
     for cmt in g.commits() {
-      println!("      {}", cmt.id());
+      writeln!(out, "      {}", cmt.id()).unwrap();
     }
-    println!("    excludes:");
+    writeln!(out, "    excludes:").unwrap();
     for cmt in g.excludes() {
-      println!("      {}", cmt);
+      writeln!(out, "      {}", cmt).unwrap();
     }
   }
 
-  println!("\ncommits:");
+  writeln!(out, "\ncommits:").unwrap();
   for oid in changes.commits() {
-    println!("  {}", oid);
+    writeln!(out, "  {}", oid).unwrap();
   }
+  out
 }
 
-#[derive(Default)]
-pub struct PlanOutput {
-  plan: Option<Plan>,
-  id: Option<ProjectId>,
-  template: Option<String>,
-  orig_dir: Option<PathBuf>
+/// The plan of each project (only `id` if given), or the changelog of the first one through `template`.
+pub async fn plan(
+  plan: &Plan, mono: &Mono, id: Option<&ProjectId>, template: Option<&str>, orig_dir: &Path
+) -> Result<String> {
+  let mut out = match template {
+    Some(template) => template_plan(plan, mono, id, template, orig_dir).await?,
+    None => plan_incrs(plan, mono, id)?
+  };
+  plan_ineffective(&mut out, plan);
+  Ok(out)
 }
 
-impl PlanOutput {
-  pub fn write_plan(
-    &mut self, plan: Plan, id: Option<ProjectId>, template: Option<&str>, orig_dir: &Path
-  ) -> Result<()> {
-    self.plan = Some(plan);
-    self.id = id;
-    self.template = template.map(|s| s.to_string());
-    self.orig_dir = Some(orig_dir.to_path_buf());
-
-    Ok(())
+fn plan_incrs(plan: &Plan, mono: &Mono, only: Option<&ProjectId>) -> Result<String> {
+  if plan.incrs().is_empty() {
+    return Ok("(No projects)\n".to_string());
   }
 
-  pub async fn commit(&mut self, mono: &Mono) -> Result<()> {
-    if let Some(plan) = &self.plan {
-      self.println_plan(plan, mono).await
+  let curt = mono.current();
+  let prev = curt.previous(mono.repo())?;
+
+  let mut out = String::new();
+  for (id, (size, changelog)) in plan.incrs() {
+    if let Some(only) = only
+      && id != only
+    {
+      continue;
+    }
+
+    let curt_proj = mono.get_project(id)?;
+    writeln!(out, "{} : {}", curt_proj.name(), size).unwrap();
+
+    let prev_vers = prev.get_value(id).with_context(|| format!("Unable to find prev {} value.", id))?;
+    let curt_vers = curt
+      .get_value(id)
+      .with_context(|| format!("Unable to find project {} value.", id))?
+      .ok_or_else(|| bad!("No such project {}.", id))?;
+
+    // Unlike a release, the plan doesn't check the restrictions of a new project.
+    let released = match decide(*size, prev_vers.as_deref(), &curt_vers)? {
+      Decision::Fail => {
+        writeln!(out, "  ! Non-parseable conventional commits: {}", plan.failed_hashes()).unwrap();
+        None
+      }
+      Decision::Bump { target, .. } => Some(target),
+      Decision::Forward { current, .. } => Some(current),
+      Decision::Unchanged | Decision::New => None
+    };
+    if let Some(released) = released
+      && curt_proj.verify_restrictions(&released).is_err()
+    {
+      writeln!(out, "  ! Illegal size change for restricted project {}.", curt_proj.id()).unwrap();
+    }
+
+    for entry in changelog.entries() {
+      match entry {
+        ChangelogEntry::Pr(pr, size) => {
+          if !pr.commits().iter().any(|c| c.included()) {
+            continue;
+          }
+          if pr.number() == 0 {
+            // "PR zero" is the top-level set of commits.
+            writeln!(out, "  Other commits : {}", size).unwrap();
+          } else {
+            writeln!(out, "  PR {} : {}", pr.number(), size).unwrap();
+          }
+          plan_commits(&mut out, pr, true);
+        }
+        ChangelogEntry::Dep(proj_id, proj_name) => {
+          writeln!(out, "  Depends on: {} ({})", proj_name, proj_id).unwrap();
+        }
+      }
+    }
+  }
+
+  Ok(out)
+}
+
+fn plan_ineffective(out: &mut String, plan: &Plan) {
+  for pr in plan.ineffective() {
+    if !pr.commits().iter().any(|c| c.included()) {
+      continue;
+    }
+    if pr.number() == 0 {
+      writeln!(out, "  Unapplied commits").unwrap();
     } else {
-      println!("No plan.");
-      Ok(())
+      writeln!(out, "  Unapplied PR {}", pr.number()).unwrap();
     }
+    plan_commits(out, pr, false);
   }
+}
 
-  async fn println_plan(&self, plan: &Plan, mono: &Mono) -> Result<()> {
-    self.println_plan_incrs(plan, mono).await?;
-    self.println_plan_ineff(plan);
-    Ok(())
+/// The included commits of a pull request; `trim` trims their messages.
+fn plan_commits(out: &mut String, pr: &LoggedPr, trim: bool) {
+  for c in pr.commits().iter().filter(|c| c.included()) {
+    let symbol = if c.duplicate() {
+      "."
+    } else if c.applies() {
+      "*"
+    } else {
+      " "
+    };
+    let message = if trim { c.message().trim() } else { c.message() };
+    writeln!(out, "    {} commit {} ({}) : {}", symbol, &c.oid()[.. 7], c.size(), message).unwrap();
   }
+}
 
-  async fn println_plan_incrs(&self, plan: &Plan, mono: &Mono) -> Result<()> {
-    if self.template.is_some() {
-      return self.println_template_plan(plan, mono).await;
-    }
+async fn template_plan(
+  plan: &Plan, mono: &Mono, only: Option<&ProjectId>, template: &str, orig_dir: &Path
+) -> Result<String> {
+  let template = read_template(template, Some(orig_dir), false).await?;
 
-    if plan.incrs().is_empty() {
-      println!("(No projects)");
-      return Ok(());
+  for (id, (_, changelog)) in plan.incrs() {
+    if let Some(only) = only
+      && id != only
+    {
+      continue;
     }
 
     let curt = mono.current();
-    let prev = curt.previous(mono.repo())?;
+    let curt_vers = curt
+      .get_value(id)
+      .with_context(|| format!("Unable to find project {} value.", id))?
+      .ok_or_else(|| bad!("No such project {}.", id))?;
 
-    for (id, (size, changelog)) in plan.incrs() {
-      if let Some(self_id) = self.id.as_ref()
-        && id != self_id
-      {
-        continue;
-      }
+    let proj = curt.config().get_project(id).ok_or_else(|| bad!("No such project ID {}", id))?;
+    let proj = ProjLine::from_version(proj, curt_vers.clone());
 
-      let curt_proj = mono.get_project(id)?;
-      println!("{} : {}", curt_proj.name(), size);
-
-      let prev_vers = prev.get_value(id).with_context(|| format!("Unable to find prev {} value.", id))?;
-      let curt_vers = curt
-        .get_value(id)
-        .with_context(|| format!("Unable to find project {} value.", id))?
-        .ok_or_else(|| bad!("No such project {}.", id))?;
-
-      // Unlike a release, the plan doesn't check the restrictions of a new project.
-      let released = match decide(*size, prev_vers.as_deref(), &curt_vers)? {
-        Decision::Fail => {
-          println!("  ! Non-parseable conventional commits: {}", plan.failed_hashes());
-          None
-        }
-        Decision::Bump { target, .. } => Some(target),
-        Decision::Forward { current, .. } => Some(current),
-        Decision::Unchanged | Decision::New => None
-      };
-      if let Some(released) = released
-        && curt_proj.verify_restrictions(&released).is_err()
-      {
-        println!("  ! Illegal size change for restricted project {}.", curt_proj.id());
-      }
-
-      for entry in changelog.entries() {
-        match entry {
-          ChangelogEntry::Pr(pr, size) => {
-            if !pr.commits().iter().any(|c| c.included()) {
-              continue;
-            }
-            if pr.number() == 0 {
-              // "PR zero" is the top-level set of commits.
-              println!("  Other commits : {}", size);
-            } else {
-              println!("  PR {} : {}", pr.number(), size);
-            }
-            for c in pr.commits().iter().filter(|c| c.included()) {
-              let symbol = if c.duplicate() {
-                "."
-              } else if c.applies() {
-                "*"
-              } else {
-                " "
-              };
-              println!("    {} commit {} ({}) : {}", symbol, &c.oid()[.. 7], c.size(), c.message().trim());
-            }
-          }
-          ChangelogEntry::Dep(proj_id, proj_name) => {
-            println!("  Depends on: {} ({})", proj_name, proj_id);
-          }
-        }
-      }
-    }
-
-    Ok(())
+    let html = construct_changelog_html(changelog, proj, &curt_vers, "".to_string(), template)?;
+    return Ok(format!("{}\n", html));
   }
 
-  fn println_plan_ineff(&self, plan: &Plan) {
-    for pr in plan.ineffective() {
-      if !pr.commits().iter().any(|c| c.included()) {
-        continue;
-      }
-      if pr.number() == 0 {
-        println!("  Unapplied commits");
-      } else {
-        println!("  Unapplied PR {}", pr.number());
-      }
-      for c in pr.commits().iter().filter(|c| c.included()) {
-        let symbol = if c.duplicate() {
-          "."
-        } else if c.applies() {
-          "*"
-        } else {
-          " "
-        };
-        println!("    {} commit {} ({}) : {}", symbol, &c.oid()[.. 7], c.size(), c.message());
-      }
-    }
-  }
-
-  async fn println_template_plan(&self, plan: &Plan, mono: &Mono) -> Result<()> {
-    let orig_dir = self.orig_dir.as_ref().ok_or_else(|| bad!("No orig dir for template format."))?;
-    let tmpl = self.template.as_ref().ok_or_else(|| bad!("No template for template format."))?;
-
-    let template = read_template(tmpl, Some(orig_dir), false).await?;
-
-    for (id, (_, changelog)) in plan.incrs() {
-      if let Some(self_id) = self.id.as_ref()
-        && id != self_id
-      {
-        continue;
-      }
-
-      let curt = mono.current();
-      let curt_vers = curt
-        .get_value(id)
-        .with_context(|| format!("Unable to find project {} value.", id))?
-        .ok_or_else(|| bad!("No such project {}.", id))?;
-
-      let proj = curt.config().get_project(id).ok_or_else(|| bad!("No such project ID {}", id))?;
-      let proj = ProjLine::from_version(proj, curt_vers.clone());
-
-      let html = construct_changelog_html(changelog, proj, &curt_vers, "".to_string(), template)?;
-      println!("{}", html);
-      break;
-    }
-
-    Ok(())
-  }
+  Ok(String::new())
 }
 
-#[derive(Default)]
-pub struct ReleaseOutput {
-  result: ReleaseResult
-}
-
-impl ReleaseOutput {
-  pub fn write_empty(&mut self) -> Result<()> {
-    self.result = ReleaseResult::Empty;
-    Ok(())
-  }
-
-  pub fn write_logged(&mut self, path: PathBuf) { self.result.append_logged(path); }
-  pub fn write_done(&mut self) { self.result.append_done(); }
-  pub fn write_commit(&mut self) { self.result.append_commit(); }
-  pub fn write_pause(&mut self) { self.result.append_pause(); }
-  pub fn write_dry(&mut self) { self.result.append_dry(); }
-  pub fn write_wrote_changelogs(&mut self) { self.result.append_wrote_channgelogs(); }
-
-  pub fn write_changed(&mut self, name: String, prev: String, curt: String, targ: String) {
-    self.result.append_changed(name, prev, curt, targ);
-  }
-
-  pub fn write_forward(&mut self, all: bool, name: String, prev: String, curt: String, targ: String) {
-    self.result.append_forward(all, name, prev, curt, targ);
-  }
-
-  pub fn write_no_change(&mut self, all: bool, locked: bool, name: String, prev: Option<String>, curt: String) {
-    self.result.append_no_change(all, locked, name, prev, curt);
-  }
-
-  pub fn write_new(&mut self, all: bool, name: String, curt: String) { self.result.append_new(all, name, curt); }
-
-  pub fn commit(&mut self) { self.result.commit(); }
-}
-
-#[derive(Default)]
-enum ReleaseResult {
-  #[default]
-  Empty,
-  Wrote(WroteReleases)
-}
-
-impl ReleaseResult {
-  fn append_logged(&mut self, path: PathBuf) { self.append(ReleaseEvent::Logged(path)); }
-  fn append_done(&mut self) { self.append(ReleaseEvent::Done); }
-  fn append_commit(&mut self) { self.append(ReleaseEvent::Commit); }
-  fn append_pause(&mut self) { self.append(ReleaseEvent::Pause); }
-  fn append_dry(&mut self) { self.append(ReleaseEvent::Dry); }
-  fn append_wrote_channgelogs(&mut self) { self.append(ReleaseEvent::WroteChangelogs); }
-
-  fn append_changed(&mut self, name: String, prev: String, curt: String, targ: String) {
-    self.append(ReleaseEvent::Changed(name, prev, curt, targ));
-  }
-
-  fn append_forward(&mut self, all: bool, name: String, prev: String, curt: String, targ: String) {
-    self.append(ReleaseEvent::Forward(all, name, prev, curt, targ));
-  }
-
-  fn append_no_change(&mut self, all: bool, locked: bool, name: String, prev: Option<String>, curt: String) {
-    self.append(ReleaseEvent::NoChange(all, locked, name, prev, curt));
-  }
-
-  fn append_new(&mut self, all: bool, name: String, curt: String) { self.append(ReleaseEvent::New(all, name, curt)); }
-
-  fn append(&mut self, ev: ReleaseEvent) {
-    match self {
-      ReleaseResult::Empty => {
-        let mut releases = WroteReleases::default();
-        releases.push(ev);
-        *self = ReleaseResult::Wrote(releases);
-      }
-      ReleaseResult::Wrote(releases) => {
-        releases.push(ev);
-      }
-    }
-  }
-
-  fn commit(&mut self) {
-    match self {
-      ReleaseResult::Empty => println!("No release: no projects."),
-      ReleaseResult::Wrote(w) => w.commit()
-    }
-  }
-}
-
-#[derive(Default)]
-struct WroteReleases {
+/// What a release did, in order.
+pub struct ReleaseReport {
+  /// Whether to show the projects that the release leaves unchanged.
+  show_all: bool,
   events: Vec<ReleaseEvent>
 }
 
-impl WroteReleases {
-  pub fn push(&mut self, path: ReleaseEvent) { self.events.push(path); }
-
-  pub fn commit(&mut self) {
-    for ev in &mut self.events {
-      ev.commit();
-    }
-  }
-}
-
-enum ReleaseEvent {
+pub enum ReleaseEvent {
+  /// A changelog was written.
   Logged(PathBuf),
-  Changed(String, String, String, String),
-  Forward(bool, String, String, String, String),
-  NoChange(bool, bool, String, Option<String>, String),
-  New(bool, String, String),
+  /// The project is bumped from `prev` to `target`, though its version was `curt`.
+  Changed {
+    name: String,
+    prev: String,
+    curt: String,
+    target: String
+  },
+  /// The project is already at or past its `target`: it keeps `curt` and is tagged.
+  Forward {
+    name: String,
+    prev: String,
+    curt: String,
+    target: String
+  },
+  /// The project isn't released, or its tags are locked.
+  NoChange {
+    locked: bool,
+    name: String,
+    prev: Option<String>,
+    curt: String
+  },
+  /// The project had no previous version.
+  New {
+    name: String,
+    curt: String
+  },
   Commit,
   Pause,
   Dry,
@@ -566,52 +351,58 @@ enum ReleaseEvent {
   Done
 }
 
-impl ReleaseEvent {
-  fn commit(&mut self) {
-    match self {
-      ReleaseEvent::Logged(p) => println!("Wrote changelog at {}.", p.to_string_lossy()),
-      ReleaseEvent::Done => println!("Release complete."),
-      ReleaseEvent::Commit => println!("Changes committed."),
-      ReleaseEvent::Pause => println!("Paused for commit: use --resume to continue."),
-      ReleaseEvent::Dry => println!("Dry run: no actual changes."),
-      ReleaseEvent::WroteChangelogs => println!("Changelogs only: only changelogs written."),
-      ReleaseEvent::Changed(name, prev, curt, targ) => {
+impl ReleaseReport {
+  pub fn new(show_all: bool) -> ReleaseReport { ReleaseReport { show_all, events: Vec::new() } }
+
+  pub fn push(&mut self, event: ReleaseEvent) { self.events.push(event); }
+
+  pub fn render(&self) -> String {
+    let mut out = String::new();
+    for event in &self.events {
+      self.render_event(&mut out, event);
+    }
+    out
+  }
+
+  fn render_event(&self, out: &mut String, event: &ReleaseEvent) {
+    let all = self.show_all;
+    match event {
+      ReleaseEvent::Logged(p) => writeln!(out, "Wrote changelog at {}.", p.to_string_lossy()).unwrap(),
+      ReleaseEvent::Done => writeln!(out, "Release complete.").unwrap(),
+      ReleaseEvent::Commit => writeln!(out, "Changes committed.").unwrap(),
+      ReleaseEvent::Pause => writeln!(out, "Paused for commit: use --resume to continue.").unwrap(),
+      ReleaseEvent::Dry => writeln!(out, "Dry run: no actual changes.").unwrap(),
+      ReleaseEvent::WroteChangelogs => writeln!(out, "Changelogs only: only changelogs written.").unwrap(),
+      ReleaseEvent::Changed { name, prev, curt, target } => {
         if prev == curt {
-          println!("  {} : {} -> {}", name, prev, targ);
+          writeln!(out, "  {} : {} -> {}", name, prev, target).unwrap();
         } else {
-          println!("  {} : {} -> {} instead of {}", name, prev, targ, curt);
+          writeln!(out, "  {} : {} -> {} instead of {}", name, prev, target, curt).unwrap();
         }
       }
-      ReleaseEvent::NoChange(all, locked, name, prev, curt) => {
-        if *all {
-          let lockmsg = if *locked { " (locked)" } else { "" };
-          if let Some(prev) = prev {
-            if prev == curt {
-              println!("  {} : untouched at {}{}", name, curt, lockmsg);
-            } else {
-              println!("  {} : untouched: {} -> {}{}", name, prev, curt, lockmsg);
-            }
-          } else {
-            println!("  {} : untouched non-existent at {}{}", name, curt, lockmsg);
-          }
-        }
-      }
-      ReleaseEvent::Forward(all, name, prev, curt, targ) => {
-        if *all {
+      ReleaseEvent::NoChange { locked, name, prev, curt } if all => {
+        let lockmsg = if *locked { " (locked)" } else { "" };
+        if let Some(prev) = prev {
           if prev == curt {
-            println!("  {} : no change to {}", name, curt);
-          } else if curt == targ {
-            println!("  {} : no change: already {} -> {}", name, prev, curt);
+            writeln!(out, "  {} : untouched at {}{}", name, curt, lockmsg).unwrap();
           } else {
-            println!("  {} : no change: {} -> {} exceeds {}", name, prev, curt, targ);
+            writeln!(out, "  {} : untouched: {} -> {}{}", name, prev, curt, lockmsg).unwrap();
           }
+        } else {
+          writeln!(out, "  {} : untouched non-existent at {}{}", name, curt, lockmsg).unwrap();
         }
       }
-      ReleaseEvent::New(all, name, curt) => {
-        if *all {
-          println!("  {} : no change: {} is new", name, curt);
+      ReleaseEvent::Forward { name, prev, curt, target } if all => {
+        if prev == curt {
+          writeln!(out, "  {} : no change to {}", name, curt).unwrap();
+        } else if curt == target {
+          writeln!(out, "  {} : no change: already {} -> {}", name, prev, curt).unwrap();
+        } else {
+          writeln!(out, "  {} : no change: {} -> {} exceeds {}", name, prev, curt, target).unwrap();
         }
       }
+      ReleaseEvent::New { name, curt } if all => writeln!(out, "  {} : no change: {} is new", name, curt).unwrap(),
+      ReleaseEvent::NoChange { .. } | ReleaseEvent::Forward { .. } | ReleaseEvent::New { .. } => ()
     }
   }
 }

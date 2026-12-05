@@ -5,7 +5,7 @@ use crate::errors::{Context as _, Result};
 use crate::git::Repo;
 use crate::mono::Mono;
 pub use crate::output::InfoShow;
-use crate::output::{Output, ProjLine};
+use crate::output::{self, ProjLine, ReleaseEvent, ReleaseReport};
 use crate::plan::decide::{Decision, decide};
 use crate::release::paused::{self, PAUSED_FILE};
 use crate::snapshot::Snapshot;
@@ -52,11 +52,9 @@ impl EarlyInfo {
 
 pub fn check(pref_vcs: Option<VcsRange>, ignore_current: bool) -> Result<()> {
   let mono = with_opts(pref_vcs, VcsLevel::None, VcsLevel::Local, VcsLevel::None, VcsLevel::Smart, ignore_current)?;
-  let output = Output::default();
-  let mut output = output.check();
-
   mono.check()?;
-  output.commit()
+  println!("Check complete.");
+  Ok(())
 }
 
 pub fn get(
@@ -73,28 +71,23 @@ pub fn get(
 }
 
 fn get_using(snap: &Snapshot, wide: bool, versonly: bool, id: Option<&u32>, name: &NameMatch) -> Result<()> {
-  let output = Output::default();
-  let mut output = output.projects(wide, versonly);
-
   let ensure = || bad!("No such project.");
 
   let cfg = snap.config();
-  if let Some(id) = id {
-    let id = ProjectId::from_id(*id);
-    output.write_project(ProjLine::from(cfg.get_project(&id).ok_or_else(ensure)?, snap)?)?;
+  let id = if let Some(id) = id {
+    &ProjectId::from_id(*id)
   } else if let NameMatch::Partial(name) = name {
-    let id = cfg.find_unique(name)?;
-    output.write_project(ProjLine::from(cfg.get_project(id).ok_or_else(ensure)?, snap)?)?;
+    cfg.find_unique(name)?
   } else if let NameMatch::Exact(name) = name {
-    let id = cfg.find_exact(name)?;
-    output.write_project(ProjLine::from(cfg.get_project(id).ok_or_else(ensure)?, snap)?)?;
+    cfg.find_exact(name)?
   } else {
     let [solo] = cfg.projects() else { bail!("No solo project.") };
-    let id = solo.id();
-    output.write_project(ProjLine::from(cfg.get_project(id).ok_or_else(ensure)?, snap)?)?;
-  }
+    solo.id()
+  };
+  let line = ProjLine::from(cfg.get_project(id).ok_or_else(ensure)?, snap)?;
 
-  output.commit()
+  print!("{}", output::projects(&[line], wide, versonly));
+  Ok(())
 }
 
 pub fn show(pref_vcs: Option<VcsRange>, wide: bool, prev: bool, ignore_current: bool) -> Result<()> {
@@ -104,10 +97,9 @@ pub fn show(pref_vcs: Option<VcsRange>, wide: bool, prev: bool, ignore_current: 
 }
 
 fn show_using(snap: &Snapshot, wide: bool) -> Result<()> {
-  let output = Output::default();
-  let mut output = output.projects(wide, false);
-  output.write_projects(snap.config().projects().iter().map(|p| ProjLine::from(p, snap)))?;
-  output.commit()
+  let lines = snap.config().projects().iter().map(|p| ProjLine::from(p, snap)).collect::<Result<Vec<_>>>()?;
+  print!("{}", output::projects(&lines, wide, false));
+  Ok(())
 }
 
 pub fn set(pref_vcs: Option<VcsRange>, id: Option<&u32>, name: &NameMatch, value: &str) -> Result<()> {
@@ -130,31 +122,19 @@ pub fn set(pref_vcs: Option<VcsRange>, id: Option<&u32>, name: &NameMatch, value
 
 pub fn diff(pref_vcs: Option<VcsRange>, ignore_current: bool) -> Result<()> {
   let mono = with_opts(pref_vcs, VcsLevel::None, VcsLevel::Local, VcsLevel::Local, VcsLevel::Smart, ignore_current)?;
-  let output = Output::default();
-  let mut output = output.diff();
-
-  let analysis = mono.diff()?;
-
-  output.write_analysis(analysis)?;
-  output.commit()
+  print!("{}", output::diff(&mono.diff()?));
+  Ok(())
 }
 
 pub async fn files(pref_vcs: Option<VcsRange>, ignore_current: bool) -> Result<()> {
   let mono = with_opts(pref_vcs, VcsLevel::None, VcsLevel::Smart, VcsLevel::Local, VcsLevel::Smart, ignore_current)?;
-  let output = Output::default();
-  let mut output = output.files();
-
-  output.write_files(mono.keyed_files().await?);
-  output.commit()
+  print!("{}", output::files(&mono.keyed_files().await?));
+  Ok(())
 }
 
 pub async fn changes(pref_vcs: Option<VcsRange>, ignore_current: bool) -> Result<()> {
   let mono = with_opts(pref_vcs, VcsLevel::None, VcsLevel::Smart, VcsLevel::Local, VcsLevel::Smart, ignore_current)?;
-  let output = Output::default();
-  let mut output = output.changes();
-
-  output.write_changes(mono.changes().await?)?;
-  output.commit();
+  print!("{}", output::changes(&mono.changes().await?));
   Ok(())
 }
 
@@ -162,14 +142,11 @@ pub async fn plan(
   early_info: &EarlyInfo, pref_vcs: Option<VcsRange>, id: Option<&u32>, template: Option<&str>, ignore_current: bool
 ) -> Result<()> {
   let mono = with_opts(pref_vcs, VcsLevel::None, VcsLevel::Smart, VcsLevel::Local, VcsLevel::Smart, ignore_current)?;
-  let output = Output::default();
-  let mut output = output.plan();
   let plan = mono.build_plan().await?;
   let id = id.map(|i| ProjectId::from_id(*i));
-  let orig_dir = early_info.orig_dir();
 
-  output.write_plan(plan, id, template, orig_dir)?;
-  output.commit(&mono).await
+  print!("{}", output::plan(&plan, &mono, id.as_ref(), template, early_info.orig_dir()).await?);
+  Ok(())
 }
 
 pub async fn template(early_info: &EarlyInfo, template: &str) -> Result<()> {
@@ -185,31 +162,23 @@ pub fn info(
 ) -> Result<()> {
   let ids = ids.iter().map(|i| ProjectId::from_id(*i)).collect::<Vec<_>>();
   let mono = with_opts(pref_vcs, VcsLevel::None, VcsLevel::Smart, VcsLevel::None, VcsLevel::Smart, ignore_current)?;
-  let output = Output::default();
-  let all = show.pick_all;
-  let mut output = output.info(show);
 
   let snap = mono.current();
-  let cfg = snap.config();
+  let lines = snap
+    .config()
+    .projects()
+    .iter()
+    .filter(|p| {
+      show.pick_all
+        || ids.contains(p.id())
+        || names.iter().any(|n| p.name().contains(n))
+        || exacts.iter().any(|e| e == p.name())
+        || p.labels().iter().any(|l| labels.iter().any(|ll| ll == l))
+    })
+    .map(|p| ProjLine::from(p, snap))
+    .collect::<Result<Vec<_>>>()?;
 
-  if all {
-    output.write_projects(cfg.projects().iter().map(|p| ProjLine::from(p, snap)))?;
-  } else {
-    output.write_projects(
-      cfg
-        .projects()
-        .iter()
-        .filter(|p| {
-          ids.contains(p.id())
-            || names.iter().any(|n| p.name().contains(n))
-            || exacts.iter().any(|e| e == p.name())
-            || p.labels().iter().any(|l| labels.iter().any(|ll| ll == l))
-        })
-        .map(|p| ProjLine::from(p, snap))
-    )?;
-  }
-
-  output.commit()?;
+  print!("{}", output::info(&lines, &show)?);
   Ok(())
 }
 
@@ -223,8 +192,6 @@ pub async fn release(
   pref_vcs: Option<VcsRange>, all: bool, dry: &Engagement, locktags: bool, pause: bool
 ) -> Result<()> {
   let mut mono = build(pref_vcs, VcsLevel::None, VcsLevel::Smart, VcsLevel::Local, VcsLevel::Smart)?;
-  let output = Output::default();
-  let mut output = output.release();
   let plan = mono.build_plan().await?;
 
   if let Err((should, is)) = mono.check_branch() {
@@ -232,10 +199,11 @@ pub async fn release(
   }
 
   if plan.incrs().is_empty() {
-    output.write_empty()?;
-    output.commit();
+    println!("No release: no projects.");
     return Ok(());
   }
+
+  let mut report = ReleaseReport::new(all);
 
   // The previous config borrows the monorepo, which the loop below alters: read the previous versions first, and
   // raise their errors in the loop, in the same order as the current versions' errors.
@@ -261,40 +229,55 @@ pub async fn release(
     let prev_vers = prev_vers?;
     let new_vers = match decide(*size, prev_vers.as_deref(), &curt_vers)? {
       Decision::Unchanged => {
-        output.write_no_change(all, false, name.clone(), prev_vers.clone(), curt_vers.clone());
+        report.push(ReleaseEvent::NoChange { locked: false, name, prev: prev_vers, curt: curt_vers.clone() });
         curt_vers
       }
       Decision::Fail => bail!("Couldn't parse conventional commit(s): {}", plan.failed_hashes()),
       Decision::Bump { prev, target } => {
         proj.verify_restrictions(&target)?;
         mono.set_by_id(id, target.as_str())?;
-        output.write_changed(name.clone(), prev.to_string(), curt_vers.clone(), target.to_string());
+        report.push(ReleaseEvent::Changed {
+          name,
+          prev: prev.to_string(),
+          curt: curt_vers,
+          target: target.to_string()
+        });
         target.into_string()
       }
       Decision::Forward { prev, current, target } => {
         proj.verify_restrictions(&current)?;
         if locktags {
-          output.write_no_change(all, true, name.clone(), Some(prev.to_string()), curt_vers.clone());
+          report.push(ReleaseEvent::NoChange {
+            locked: true,
+            name,
+            prev: Some(prev.to_string()),
+            curt: curt_vers.clone()
+          });
         } else {
           mono.forward_by_id(id, &curt_vers)?;
-          output.write_forward(all, name.clone(), prev.to_string(), curt_vers.clone(), target.into_string());
+          report.push(ReleaseEvent::Forward {
+            name,
+            prev: prev.to_string(),
+            curt: curt_vers.clone(),
+            target: target.into_string()
+          });
         }
         curt_vers
       }
       Decision::New => {
         proj.verify_restrictions(&Version::parse(&curt_vers)?)?;
         if locktags {
-          output.write_no_change(all, true, name.clone(), prev_vers.clone(), curt_vers.clone());
+          report.push(ReleaseEvent::NoChange { locked: true, name, prev: prev_vers, curt: curt_vers.clone() });
         } else {
           mono.forward_by_id(id, &curt_vers)?;
-          output.write_new(all, name.clone(), curt_vers.clone());
+          report.push(ReleaseEvent::New { name, curt: curt_vers.clone() });
         }
         curt_vers
       }
     };
 
     if let Some(wrote) = mono.write_changelog(id, changelog, &new_vers).await? {
-      output.write_logged(wrote);
+      report.push(ReleaseEvent::Logged(wrote));
     }
 
     final_sizes.insert(id.clone(), new_vers);
@@ -306,42 +289,38 @@ pub async fn release(
     Engagement::Full => {
       let committed = mono.commit(true, pause)?;
       if pause {
-        output.write_pause();
+        report.push(ReleaseEvent::Pause);
       } else {
         if committed {
-          output.write_commit();
+          report.push(ReleaseEvent::Commit);
         }
-        output.write_done();
+        report.push(ReleaseEvent::Done);
       }
     }
     Engagement::Changelog => {
       mono.write_changelogs()?;
-      output.write_wrote_changelogs();
+      report.push(ReleaseEvent::WroteChangelogs);
     }
     Engagement::Dry => {
-      output.write_dry();
+      report.push(ReleaseEvent::Dry);
     }
   }
 
-  output.commit();
+  print!("{}", report.render());
   Ok(())
 }
 
 pub fn resume(user_pref_vcs: Option<VcsRange>) -> Result<()> {
   let vcs = combine_vcs(user_pref_vcs, VcsLevel::None, VcsLevel::Smart, VcsLevel::Local, VcsLevel::Smart)?;
-  let output = Output::default();
-  let mut output = output.resume();
 
   let mut commit = paused::read()?;
   // We must remove the pausefile before resuming, or else it will be committed.
   remove_file(PAUSED_FILE)?;
   let repo = Repo::open(".", VcsState::new(vcs.max(), false), commit.commit_config().clone())?;
   if commit.resume(&repo)? {
-    output.write_commit();
+    println!("Changes committed.");
   }
-
-  output.commit()?;
-
+  println!("Release complete.");
   Ok(())
 }
 
