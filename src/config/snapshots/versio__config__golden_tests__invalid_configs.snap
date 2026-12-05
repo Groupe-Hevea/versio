@@ -11,37 +11,37 @@ unknown location key:
 5 |     version: { file: f, colour: blue }
   |                         ^ unknown field `colour`, expected one of file, tags, json, yaml, toml, xml, pattern, format, optional, get, set
 file and tags:
-  error: line 5 column 14: cant have both 'file' and 'tags' for location
+  error: line 5 column 14: can't have both 'file' and 'tags' for location
  --> <input>:5:14
   |
 3 |     id: 1
 4 |     tag_prefix: p
 5 |     version: { file: f, tags: { default: 1.0.0 } }
-  |              ^ cant have both 'file' and 'tags' for location
+  |              ^ can't have both 'file' and 'tags' for location
 file and get:
-  error: line 5 column 14: cant have both 'file' and 'get'/'set' for location
+  error: line 5 column 14: can't have both 'file' and 'get'/'set' for location
  --> <input>:5:14
   |
 3 |     id: 1
 4 |     tag_prefix: p
 5 |     version: { file: f, get: cat f, set: tee f }
-  |              ^ cant have both 'file' and 'get'/'set' for location
+  |              ^ can't have both 'file' and 'get'/'set' for location
 tags and set:
-  error: line 5 column 14: cant have both 'tags' and 'get'/'set' for location
+  error: line 5 column 14: can't have both 'tags' and 'get'/'set' for location
  --> <input>:5:14
   |
 3 |     id: 1
 4 |     tag_prefix: p
 5 |     version: { tags: { default: 1.0.0 }, get: cat f, set: tee f }
-  |              ^ cant have both 'tags' and 'get'/'set' for location
+  |              ^ can't have both 'tags' and 'get'/'set' for location
 tags and format:
-  error: line 5 column 14: cant have 'format' in 'tags' location
+  error: line 5 column 14: can't have 'format' in 'tags' location
  --> <input>:5:14
   |
 3 |     id: 1
 4 |     tag_prefix: p
 5 |     version: { tags: { default: 1.0.0 }, format: x }
-  |              ^ cant have 'format' in 'tags' location
+  |              ^ can't have 'format' in 'tags' location
 get without set:
   error: line 5 column 14: must have 'set' with 'get' for location
  --> <input>:5:14

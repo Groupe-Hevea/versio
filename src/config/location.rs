@@ -159,10 +159,10 @@ impl TryFrom<RawLocation> for Location {
 
     if let Some(file) = file {
       if tags.is_some() {
-        return Err("cant have both 'file' and 'tags' for location");
+        return Err("can't have both 'file' and 'tags' for location");
       }
       if get.is_some() || set.is_some() {
-        return Err("cant have both 'file' and 'get'/'set' for location");
+        return Err("can't have both 'file' and 'get'/'set' for location");
       }
       let scans = [
         json.map(|Parts(p)| Picker::Json(JsonScanner::build(p))),
@@ -184,11 +184,11 @@ impl TryFrom<RawLocation> for Location {
       Ok(Location::File(FileLocation { file, format, optional, picker }))
     } else if let Some(tags) = tags {
       if format.is_some() {
-        Err("cant have 'format' in 'tags' location")
+        Err("can't have 'format' in 'tags' location")
       } else if picks {
         Err("can't have 'pattern' or parts field in 'tags' location")
       } else if get.is_some() || set.is_some() {
-        Err("cant have both 'tags' and 'get'/'set' for location")
+        Err("can't have both 'tags' and 'get'/'set' for location")
       } else {
         Ok(Location::Tag(TagLocation { tags }))
       }

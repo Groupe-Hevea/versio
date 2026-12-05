@@ -48,7 +48,7 @@ impl VcsRange {
     let i1 = pref.intersect(reqd);
     if i1.is_empty() {
       if pref.min() > reqd.max() {
-        bail!("Preferred VCS {:?} grtr than required {:?}.", pref, reqd);
+        bail!("Preferred VCS {:?} greater than required {:?}.", pref, reqd);
       } else {
         bail!("Preferred VCS {:?} less than required {:?}.", pref, reqd);
       }
@@ -76,4 +76,17 @@ pub enum VcsLevel {
 
 impl VcsLevel {
   pub fn is_local(&self) -> bool { matches!(self, Self::Local) }
+}
+
+#[cfg(test)]
+mod test {
+  use super::{VcsLevel, VcsRange};
+
+  #[test]
+  fn preferred_above_required_is_reported() {
+    let pref = VcsRange::exact(VcsLevel::Smart);
+    let reqd = VcsRange::new(VcsLevel::None, VcsLevel::Local);
+    let err = VcsRange::detect_and_combine(&pref, &reqd).unwrap_err();
+    assert!(err.to_string().contains("greater than required"), "{err}");
+  }
 }
