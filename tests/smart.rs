@@ -87,8 +87,7 @@ fn missing_branch_with_a_stale_tracking_branch() {
   insta::assert_snapshot!("missing_branch_changes", sb.versio_with(&["-l", "smart", "changes"], &env));
 }
 
-/// The commits of a best guess are placeholders, which apply to no project: they are not failed conventional commits,
-/// and they are sized by no kind, which the config may lack.
+/// The commits of a best guess are placeholders, which apply to no project: they are not failed conventional commits.
 #[test]
 fn best_guess_commits_are_not_sized() {
   let sb = Sandbox::with_github_remote();
@@ -98,20 +97,11 @@ fn best_guess_commits_are_not_sized() {
   let untyped = sb.git(&["rev-parse", "--short=7", "HEAD"]);
   sb.git(&["push", "-q", "origin", "main", "alpha-trick", "--tags"]);
 
-  let api = FakeApi::start(sb.remote.clone().unwrap(), prs.clone());
+  let api = FakeApi::start(sb.remote.clone().unwrap(), prs);
   let env = [("GITHUB_GRAPHQL_URL", api.url.as_str()), ("GITHUB_TOKEN", "fake")];
   let plan = sb.versio_with(&["-l", "smart", "plan"], &env);
   let failed = format!("  ! Non-parseable conventional commits: {}\n", untyped.trim());
   assert!(plan.contains(&failed), "only the untyped commit failed: {}", plan);
-
-  // A config that gives no size to the placeholders' kind, `-`.
-  let config = CONFIG.replace("  fail: [\"-\"]\n", "");
-  assert_ne!(config, CONFIG);
-  sb.commit("chore: no failing kind", &[(".versio.yaml", &config)]);
-  sb.git(&["push", "-q", "origin", "main"]);
-  let api = FakeApi::start(sb.remote.clone().unwrap(), prs);
-  let env = [("GITHUB_GRAPHQL_URL", api.url.as_str()), ("GITHUB_TOKEN", "fake")];
-  sb.versio_with(&["-l", "smart", "plan"], &env);
 }
 
 #[test]
@@ -189,4 +179,20 @@ fn several_pull_requests() {
   let (_, commits) = changes.split_once("\ncommits:\n").unwrap();
   assert!(!commits.contains(prev.trim()), "{}", changes);
   insta::assert_snapshot!("several_changes", changes);
+}
+
+/// The placeholders of a best guess get no size: the config needs none for their kind, `-`.
+#[test]
+fn best_guess_needs_no_size_for_its_placeholders() {
+  let sb = Sandbox::with_github_remote();
+  let prs = missing_branch(&sb);
+  let config = CONFIG.replace("  none: [\"*\"]\n  fail: [\"-\"]\n", "");
+  assert_ne!(config, CONFIG);
+  sb.commit("chore: size the conventional kinds only", &[(".versio.yaml", &config)]);
+  sb.git(&["push", "-q", "origin", "main", "alpha-trick", "--tags"]);
+
+  let api = FakeApi::start(sb.remote.clone().unwrap(), prs);
+  let env = [("GITHUB_GRAPHQL_URL", api.url.as_str()), ("GITHUB_TOKEN", "fake")];
+  let plan = sb.versio_with(&["-l", "smart", "plan"], &env);
+  assert!(plan.contains("  PR 13 (branch gone): best guess\n"), "{}", plan);
 }
