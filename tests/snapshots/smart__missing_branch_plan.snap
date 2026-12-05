@@ -7,4 +7,6 @@ workflows : minor
 alpha : minor
   PR 12 : minor
     * commit b2a1187 (minor) : feat: alpha learns a trick
-beta : empty
+beta : minor
+  PR 13 : minor
+    * commit 087910c (minor) : feat: beta strays

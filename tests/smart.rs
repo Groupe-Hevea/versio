@@ -74,39 +74,32 @@ fn missing_branch_with_a_stale_tracking_branch() {
   let sb = Sandbox::with_github_remote();
   seed(&sb);
 
-  let prs: HashMap<_, _> = [
-    pull_request(
-      &sb,
-      12,
-      "Alpha trick",
-      "alpha-trick",
-      &[(
-        "feat: alpha learns a trick",
-        &[(
-          "actions/alpha/action.sh",
-          "echo alpha trick
-"
-        )]
-      )],
-      Landing::Squash("fix: alpha trick (#12)")
-    ),
-    pull_request(
-      &sb,
-      13,
-      "Beta fix",
-      "beta-fix",
-      &[("feat: beta stops crashing", &[("actions/beta/index.js", "console.log('beta fixed');\n")])],
-      Landing::Squash("fix: beta (#13)")
-    )
-  ]
-  .into_iter()
-  .flatten()
-  .collect();
-  // The branch of #13 is gone from the remote, but a stale remote-tracking branch is left, here at the head of #12.
+  let alpha = pull_request(
+    &sb,
+    12,
+    "Alpha trick",
+    "alpha-trick",
+    &[("feat: alpha learns a trick", &[("actions/alpha/action.sh", "echo alpha trick\n")])],
+    Landing::Squash("fix: alpha trick (#12)")
+  );
+  // A commit on no pull request, from the base of #13.
+  sb.git(&["checkout", "-q", "-b", "stray"]);
+  sb.commit("feat: beta strays", &[("actions/beta/index.js", "console.log('beta strays');\n")]);
+  let stray = sb.git(&["rev-parse", "HEAD"]);
+  sb.git(&["checkout", "-q", "main"]);
+  let beta = pull_request(
+    &sb,
+    13,
+    "Beta fix",
+    "beta-fix",
+    &[("fix: beta stops crashing", &[("actions/beta/index.js", "console.log('beta fixed');\n")])],
+    Landing::Squash("fix: beta (#13)")
+  );
+  let prs: HashMap<_, _> = alpha.into_iter().chain(beta).collect();
+  // The branch of #13 is gone from the remote, but a stale remote-tracking branch is left, here at the stray commit.
   // Fetching the missing branch doesn't fail, so today the stale branch stands for the head of #13.
   sb.git(&["push", "-q", "origin", "main", "alpha-trick", "--tags"]);
-  let stale = sb.git(&["rev-parse", "alpha-trick"]);
-  sb.git(&["update-ref", "refs/remotes/origin/beta-fix", stale.trim()]);
+  sb.git(&["update-ref", "refs/remotes/origin/beta-fix", stray.trim()]);
 
   let api = FakeApi::start(sb.remote.clone().unwrap(), prs);
   let env = [("GITHUB_GRAPHQL_URL", api.url.as_str()), ("GITHUB_TOKEN", "fake")];

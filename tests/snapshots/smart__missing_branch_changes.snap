@@ -15,9 +15,9 @@ groups:
     commits:
       b2a118754e63ee802491d9e4698ac7bbdfae59dd
     excludes:
-  13: beta-fix ([from 7cd30364bf97f5a8018dad62796f246bbca6dd87] -> b2a118754e63ee802491d9e4698ac7bbdfae59dd)
+  13: beta-fix ([from 7cd30364bf97f5a8018dad62796f246bbca6dd87] -> 087910cb5e2790a69326b2a4dc9312f8e6aa257c)
     commits:
-      b2a118754e63ee802491d9e4698ac7bbdfae59dd
+      087910cb5e2790a69326b2a4dc9312f8e6aa257c
     excludes:
 
 commits:
