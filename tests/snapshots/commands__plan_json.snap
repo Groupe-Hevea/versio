@@ -5,7 +5,7 @@ expression: "sb.versio(&[\"-l\", \"local\", \"plan\", \"-t\", \"builtin:json\", 
 {
   "release": {
     "date": "[date]",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "deps" : [
     ],
     "prs" : [

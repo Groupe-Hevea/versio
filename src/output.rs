@@ -9,6 +9,7 @@ use crate::plan::decide::{Decision, decide};
 use crate::plan::model::{ChangelogEntry, LoggedPr, Plan};
 use crate::snapshot::Snapshot;
 use crate::template::{construct_changelog_html, read_template};
+use crate::version::Version;
 use serde_json::json;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
@@ -279,7 +280,7 @@ async fn template_plan(
 ) -> Result<String> {
   let template = read_template(template, Some(orig_dir), false).await?;
 
-  for (id, (_, changelog)) in plan.incrs() {
+  for (id, (size, changelog)) in plan.incrs() {
     if let Some(only) = only
       && id != only
     {
@@ -291,11 +292,17 @@ async fn template_plan(
       .get_value(id)
       .with_context(|| format!("Unable to find project {} value.", id))?
       .ok_or_else(|| bad!("No such project {}.", id))?;
+    let prev_vers =
+      curt.previous(mono.repo())?.get_value(id).with_context(|| format!("Unable to find prev {} value.", id))?;
+
+    // The changelog of the version that the release would write it for.
+    let decision = decide(*size, prev_vers.as_deref(), &curt_vers)?;
+    let new_vers = decision.released(&curt_vers)?.map(Version::into_string).unwrap_or(curt_vers);
 
     let proj = curt.config().get_project(id).ok_or_else(|| bad!("No such project ID {}", id))?;
-    let proj = ProjLine::from_version(proj, curt_vers.clone());
+    let proj = ProjLine::from_version(proj, new_vers.clone());
 
-    let html = construct_changelog_html(changelog, proj, &curt_vers, "".to_string(), template)?;
+    let html = construct_changelog_html(changelog, proj, &new_vers, "".to_string(), template)?;
     return Ok(format!("{}\n", html));
   }
 
