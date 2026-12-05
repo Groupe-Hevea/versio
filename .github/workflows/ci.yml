@@ -25,6 +25,8 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: read # checkout
+    outputs:
+      coverage: ${{ steps.coverage.outputs.lines }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -43,6 +45,14 @@ jobs:
             fuzz
       - name: Lint, test and audit
         run: task ci
+      # The share of lines the tests cover, measured by `task ci` above: shown in the job summary, and in the README
+      # badge once on main.
+      - name: Coverage
+        id: coverage
+        run: |
+          lines=$(cargo llvm-cov report --summary-only --json | jq '.data[0].totals.lines.percent * 10 | round / 10')
+          echo "lines=$lines" >> "$GITHUB_OUTPUT"
+          echo "Tests cover $lines% of the lines." >> "$GITHUB_STEP_SUMMARY"
 
   linux:
     name: build linux (musl)
@@ -114,6 +124,33 @@ jobs:
         run: |
           ./dist/versio__aarch64-apple-darwin --version
           arch -x86_64 ./dist/versio__x86_64-apple-darwin --version
+
+  # The coverage badge of the README reads coverage.json on the badges branch, through shields.io.
+  coverage-badge:
+    name: coverage badge
+    needs: checks
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      contents: write # update coverage.json on the badges branch
+    steps:
+      - name: Update coverage.json
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LINES: ${{ needs.checks.outputs.coverage }}
+        run: |
+          json=$(jq -n --arg lines "$LINES" '($lines | tonumber) as $p | {
+            schemaVersion: 1, label: "coverage", message: "\($lines)%",
+            color: (if $p >= 90 then "brightgreen" elif $p >= 80 then "green" elif $p >= 70 then "yellow" else "red" end)
+          }')
+          url="repos/$GITHUB_REPOSITORY/contents/coverage.json"
+          current=$(gh api "$url?ref=badges")
+          if [ "$(jq -r .content <<< "$current" | base64 -d | jq -c .)" = "$(jq -c . <<< "$json")" ]; then
+            echo "coverage unchanged"; exit 0
+          fi
+          gh api -X PUT "$url" -f branch=badges -f message="build: coverage $LINES%" \
+            -f sha="$(jq -r .sha <<< "$current")" -f content="$(base64 -w0 <<< "$json")" > /dev/null
 
   # The single check required on main: it passes only if every job above passed.
   ci-ok:

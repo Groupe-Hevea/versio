@@ -165,7 +165,8 @@ and fails when they cover less than 93% of the lines or 87% of the
 regions: dependency updates merge themselves once CI is green, so the
 tests must reach the code an update could break. Raise the thresholds
 when the coverage goes up; `task coverage -- --html` shows what the
-tests miss.
+tests miss. On `main`, CI writes the share of lines covered to
+`coverage.json` on the `badges` branch, which the README badge reads.
 
 ### Fuzzing
 

@@ -1,16 +1,73 @@
 # Versio
 
-Versio (pronounced _vir_-zhee-oh) is a tool that manages your project's
-version evolution. It intelligently updates [semantic version
-numbers](https://semver.org/) based on [conventional
-commits](https://www.conventionalcommits.org/). It can handle
-changelogs, project tags, release subdirectories, GPG signing, pull
-requests, and more.
+[![CI](https://github.com/Groupe-Hevea/versio/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Groupe-Hevea/versio/actions/workflows/ci.yml?query=branch%3Amain)
+[![Release](https://img.shields.io/github/v/release/Groupe-Hevea/versio?sort=semver)](https://github.com/Groupe-Hevea/versio/releases/latest)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/Groupe-Hevea/versio/badge)](https://scorecard.dev/viewer/?uri=github.com/Groupe-Hevea/versio)
+[![Coverage](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FGroupe-Hevea%2Fversio%2Fbadges%2Fcoverage.json)](./docs/contributing.md#testing)
+[![Fuzzing](https://github.com/Groupe-Hevea/versio/actions/workflows/fuzz.yml/badge.svg?branch=main)](https://github.com/Groupe-Hevea/versio/actions/workflows/fuzz.yml)
+[![Rust 1.100+](https://img.shields.io/badge/rust-1.100%2B-orange?logo=rust)](https://www.rust-lang.org/)
+[![Renovate](https://img.shields.io/badge/renovate-enabled-brightgreen?logo=renovatebot)](https://github.com/Groupe-Hevea/versio/issues?q=is%3Aissue+author%3Aapp%2Frenovate)
 
-Versio is especially intelligent when dealing with
-[monorepos](https://en.wikipedia.org/wiki/Monorepo), allowing not only
-individual control of each project within the repo, but also managing
-dependencies and references among them.
+Versio (pronounced _vir_-zhee-oh) manages the versions of your projects.
+It bumps [semantic version numbers](https://semver.org/) from
+[conventional commits](https://www.conventionalcommits.org/), writes
+changelogs, tags and pushes releases. It shines on
+[monorepos](https://en.wikipedia.org/wiki/Monorepo): each project gets
+its own version, and a change in one bumps the projects that depend on
+it.
+
+## Quick start
+
+Download the binary for your platform from the
+[latest release](https://github.com/Groupe-Hevea/versio/releases/latest) and check its
+provenance (see [Installing](./docs/installing.md) for the other ways):
+
+```
+$ gh release download --repo Groupe-Hevea/versio --pattern versio__x86_64-unknown-linux-musl
+$ gh attestation verify versio__x86_64-unknown-linux-musl --repo Groupe-Hevea/versio
+$ install -m 755 versio__x86_64-unknown-linux-musl ~/.local/bin/versio
+```
+
+Then, in your repository:
+
+```
+$ versio init             # writes .versio.yaml
+$ git add .versio.yaml .gitignore
+$ git commit -m "build: add versio management"
+$ git push
+$ versio release --dry-run  # what the release would do
+$ versio release
+```
+
+The [use cases](./docs/use_cases.md) show how to fit Versio into your
+flow and your CI.
+
+## How it works
+
+1. `.versio.yaml` lists your projects and where each keeps its version:
+   a manifest (`package.json`, `Cargo.toml`, `pom.xml`, any JSON, YAML,
+   TOML or XML file) or a git tag, as Go and Terraform modules do.
+2. Versio reads the versions recorded at the previous release, in the
+   `versio-prev` tag, and the conventional commits made since, on the
+   paths of each project.
+3. It bumps each version accordingly, writes the changelogs, then
+   commits, tags and pushes the release in a single atomic push.
+
+## Features
+
+| Feature | |
+| --- | --- |
+| [Pull request scanning](./docs/pr_scanning.md) | Groups commits by GitHub pull request in the changelog, and "unsquashes" squashed ones. |
+| [Version tags](./docs/version_tags.md) | Keeps a version in git tags instead of a file. |
+| [Major subdirectories](./docs/subs.md) | Handles `v2/`, `v3/`… subdirectories as separate majors. |
+| [Changelogs](./docs/changelog.md) | Builtin or [liquid](https://shopify.github.io/liquid/) templates, or JSON for your own pipeline. |
+| [Version chains](./docs/chains.md) | Bumps the projects that depend on a changed one. |
+| [VCS levels](./docs/vcs_levels.md) | Works with no repository, locally, or with the remote. |
+| [Signing](./docs/signing.md) | Signs the release commit and tags as your git configuration says. |
+| [Large monorepos](./docs/performance.md) | Plans thousands of projects over hundreds of thousands of commits. |
+
+The [reference](./docs/reference.md) covers every command and option, and
+the format of `.versio.yaml`.
 
 ## About this fork
 
@@ -25,180 +82,32 @@ maintained. Compared with upstream 0.8.5, it:
 - publishes a release in a single atomic push: the branch only moves
   forward, tags are never forced, and the prev tag only moves if nobody
   else moved it;
-- ships static Linux binaries (x86_64 and arm64) that run on any
-  distribution, with no OpenSSL, libgit2 or GnuPG dependency;
-- produces deterministic output (projects and hooks in id order);
-- refuses changelog templates fetched over plain http;
 - when a release fails, from writing its files (setters and `post_write`
   hooks included) to its push, puts the working tree, the branch and the
   tags back where they were (but the files that git ignores), so that it
   can simply run again; nothing is pushed unless all of it succeeded;
-- publishes attested release binaries, and has a
-  [security policy](./SECURITY.md).
+- ships static Linux binaries (x86_64 and arm64) that run on any
+  distribution, with no OpenSSL, libgit2 or GnuPG dependency;
+- produces deterministic output (projects and hooks in id order);
+- refuses changelog templates fetched over plain http.
 
-## Getting Started
+## Quality and security
 
-The fastest way to install is to use one of the pre-built programs from
-our [Releases](https://github.com/Groupe-Hevea/versio/releases). See the
-[Installation docs](./docs/installing.md) for more details and alternate
-methods to install Versio.
-
-Once installed, try this in your project to create a new release:
-
-```
-$ git pull
-$ versio init  # this creates .versio.yaml
-$ git add .versio.yaml .gitignore
-$ git commit -m "build: add versio management"
-$ git push
-$ versio release
-```
-
-We've listed plenty of other [use cases](./docs/use_cases.md) where you
-can use Versio in your projects.
-
-## Who's using Versio?
-
-Versio is listed some places, and used by some projects. If you find
-Versio in the wild--or if you use it yourself--and it's not shown here,
-please submit an [issue](https://github.com/Groupe-Hevea/versio/issues). We'll
-make sure you're mentioned.
-
-We're listed here!
-
-- [Conventional Commits](https://www.conventionalcommits.org/en/about/):
-  Versio supports the official conventional comment specification.
-- [Awesome Monorepo](https://github.com/korfuri/awesome-monorepo): A
-  great collection of tools for handling your monorepo.
-
-We're used here!
-
-- [Versio](https://github.com/chaaz/versio/): Of course we use Versio
-  when developing Versio.
-
-## Background
-
-Versio can help automate the release process by updating
-[semver](https://semver.org/) version numbers from [conventional
-commits](https://www.conventionalcommits.org/), generating a changelog,
-and managing dependencies between projects. This frees developers from
-having to coordinate among themselves what versions should be assigned.
-
-Versio can also deliver a machine-readable listing of your projects:
-where they live, how they're related, what their tags are--this can be
-used to help construct other parts of your release process: such as when
-you build, test, publish, and deploy.
-
-## How It Works
-
-Many software projects declare their version number in some sort of
-manifest file. Node/NPM projects have a "package.json" file, Rust/Cargo
-uses "Cargo.toml", Java/Maven has "pom.xml", Python/pip has "setup.py",
-Ruby/gem has gemspec files, and so forth. Go projects and Terraform
-modules, among others, opt to keep version numbers in VCS tags instead
-of a file. However your project is structured, you can list the location
-of your projects' version numbers in a Versio config file, and
-thenceforth Versio will be able to manage them.
-
-- Versio reads a config file (by default named `.versio.yaml`) in your
-  repository, and finds the version number of each project referenced
-  there.
-- It also reads previous versions of the same config file and version
-  numbers, starting at a specific tag (by default: `versio-prev`) in
-  your version control history.
-- Based on the old versions, current version, and intervening
-  conventional commits, Versio will update your projects' version
-  numbers.
-- Versio will commit and push the updated manifest files, and update the
-  `versio-prev` tag.
-- Versio can also create or update per-project version tags.
-- Versio can generate or update a changelog based on the pull requests
-  and commits that have been made since the last release.
-
-## Running
-
-Check out the [Use Cases](./docs/use_cases.md) to learn how to use
-Versio via specific use cases--including managing your repo, using
-specific flows, or integrating Versio into CI/CD; or look at the [Versio
-Reference](./docs/reference.md) for all command-line options and the
-format of the `.versio.yaml` config file.
-
-## Features
-
-Versio has some nice features that make it easy to use in your projects;
-here are just a few.
-
-### Pull Request Scanning
-
-Versio can use the Git API to group commits by PR in its changelog, and
-can even "unsquash" PRs to extract the conventional commits hidden
-inside a squashed commit. This process happens automatically for
-GitHub-originated repositories. See the [PR
-Scanning](./docs/pr_scanning.md) page for more information.
-
-### Version Tags
-
-You can write VCS tags, and use them instead of a manifest file; this is
-a common pattern in Go and Terraform projects. To use this feature, you
-need to provide the project's tag prefix and a default value. See the
-[Version Tags](./docs/version_tags.md) document for details.
-
-### Major subdirectories
-
-Some projects keep major revisions of software in different
-subdirectories, usually named `v2`, `v3` etc. This allows developers to
-keep track of multiple, sometimes very different application structures
-at the same time. You can utilize this feature by providing a `subs`
-property in your project configuration. See the [Major
-Subdirectories](./docs/subs.md) page for a description.
-
-### Changelog Management
-
-If you're not happy with the default changelog you can write your own
-liquid template instead; put it in the project itself, elsewhere in the
-filesystem, or serve it from a web service. If that's not enough
-flexibility, you can output a JSON document that contains all the
-release information, and use that in your own pipeline for custom
-actions. Additionally, you can examine the builtin templates, perform a
-changelog-only release, or format a release plan using a changelog. The
-[Changelog](./docs/changelog.md) page contains more details on this
-powerful feature.
-
-### VCS Levels
-
-VCS Levels allow you to control the way Versio interacts with a Git
-repository: you can interact only locally, with a remote, or not at all.
-See the description in its [document](./docs/vcs_levels.md) for more
-information.
-
-### Version Chains
-
-Sometimes a version in one project will depend on a change in another
-project, even when both projects are in the same monorepo. Versio allows
-you to manage these dependencies, and automatically increment all
-dependent versions. See the [Version Chains](./docs/chains.md) document
-for more info.
-
-### VCS Signing
-
-You might like to sign your commits or your tags to provide more
-security to your users and co-workers. Versio likes security, too!
-Versio can read tags and commits that have been signed, and with the
-right configuration, will sign its own commits and tags. See the
-[Signing](./docs/signing.md) page for how to do this.
-
-### Large monorepos
-
-Versio plans thousands of projects, and hundreds of thousands of commits
-since the previous release. The [Performance](./docs/performance.md) page has
-the numbers, how to measure them, and what helps in CI.
+- Every pull request is linted, tested on Linux and macOS with at least
+  93% of the lines covered, audited with `cargo deny`, and builds every
+  published binary. The parsers and templates are fuzzed every week.
+- Releases are built from the sources alone, with no cache, and published
+  on immutable GitHub releases with `SHA256SUMS`, a build provenance
+  attestation and a CycloneDX SBOM; the binaries embed their dependency
+  list for `cargo audit bin`.
+- Dependencies are updated by Renovate, a week after their release;
+  security fixes at once.
+- Report vulnerabilities privately: see [SECURITY.md](./SECURITY.md).
 
 ## Troubleshooting
 
-There's a whole [Troubleshooting](./docs/troubleshooting.md) document
-for tracking down and reporting errors or other unexpected behavior. A
-lot of the time, though, it comes down to running Versio with logging
-and error tracing activated:
+See [Troubleshooting](./docs/troubleshooting.md). Most of the time, it
+comes down to running Versio with logs and backtraces:
 
 ```
 RUST_LOG=versio=trace RUST_BACKTRACE=1 versio <command>
@@ -206,15 +115,10 @@ RUST_LOG=versio=trace RUST_BACKTRACE=1 versio <command>
 
 ## Contributing
 
-We would love your code contributions to Versio! Feel free to branch or
-fork this repository and submit a pull request.
+Issues and pull requests are welcome. Versio is written in Rust; the
+[contributing guide](./docs/contributing.md) explains how to build, test
+and release it. Versio releases itself.
 
-`versio` is written in Rust, a powerful and safe language for writing
-native executables. Visit the Rust lang
-[homepage](https://www.rust-lang.org/en-US/index.html) to learn more
-about writing and compiling Rust programs, and see the
-[Contributing](./docs/contributing.md) page for Versio specifically.
+## License
 
-We also happily accept ideas, suggestions, documentation, tutorials, and
-any and all feedback. Leave a message on the support pages of this repo,
-or send messages directly to its owners.
+See [LICENSE.txt](./LICENSE.txt).
