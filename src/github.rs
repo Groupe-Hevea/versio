@@ -49,6 +49,9 @@ pub async fn changes(auth: &Option<Auth>, repo: &Repo, baseref: FromTagBuf, head
   while !queue.is_empty() {
     let level: Vec<Span> = queue.drain(..).collect();
     let answers = commits_of_level(&octo, &github_info, &level).await;
+    // The pull requests met for the first time are looked up below, each fetching its head: fetch them in one go.
+    let new_heads = answers.iter().flat_map(|answer| answer.iter().flatten()).flat_map(ApiCommit::pr_heads);
+    repo.prefetch_branches(new_heads.filter(|(number, _)| !all_prs.contains_key(number)).map(|(_, head)| head));
     for (span, answer) in level.iter().zip(answers) {
       let commit_list = answer?;
       let commit_list: Vec<_> = commit_list
@@ -289,6 +292,12 @@ struct ApiCommit {
 impl ApiCommit {
   fn extract(self) -> (String, PrList) { (self.oid, self.associated_pull_requests) }
   fn oid(&self) -> &str { &self.oid }
+
+  /// The number and head branch of the merged and open PRs of the commit.
+  fn pr_heads(&self) -> impl Iterator<Item = (u32, &str)> {
+    let prs = self.associated_pull_requests.edges.iter().map(|e| &e.node);
+    prs.filter(|n| n.is_merged_or_open()).map(|n| (n.number, n.head_ref_name.as_str()))
+  }
 }
 
 #[derive(Deserialize)]
@@ -314,7 +323,7 @@ struct PrList {
 impl PrList {
   /// The merged and the open PRs: only the closed ones are left out.
   fn merged_or_open(self) -> impl Iterator<Item = PrEdgeNode> {
-    self.edges.into_iter().map(|e| e.node).filter(|n| n.state() == "MERGED" || n.state() == "OPEN")
+    self.edges.into_iter().map(|e| e.node).filter(PrEdgeNode::is_merged_or_open)
   }
 }
 
@@ -336,7 +345,7 @@ struct PrEdgeNode {
 
 impl PrEdgeNode {
   pub fn number(&self) -> u32 { self.number }
-  pub fn state(&self) -> &str { &self.state }
+  fn is_merged_or_open(&self) -> bool { self.state == "MERGED" || self.state == "OPEN" }
 
   pub fn lookup(self, repo: &Repo, discover_order: usize) -> Result<FullPr> {
     FullPr::lookup(

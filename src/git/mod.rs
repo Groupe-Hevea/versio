@@ -249,6 +249,45 @@ impl Repo {
     }
   }
 
+  /// At the remote levels, fetches the branches `specs` in one go, so that `get_oid` finds them already fetched.
+  ///
+  /// Only the branches that the remote has are recorded: `get_oid` fetches the others alone, as it always did, and
+  /// so it does for the current branch, which it also fast-forwards. A failed fetch records nothing.
+  pub fn prefetch_branches<'s>(&self, specs: impl IntoIterator<Item = &'s str>) {
+    let GitVcsLevel::Remote { repo, branch_name, remote_name, .. } = &self.vcs else { return };
+    let mut wanted: Vec<&str> = Vec::new();
+    for spec in specs {
+      let fetched = self.fetches.borrow().contains_key(spec);
+      if !fetched && spec != "HEAD" && branch_name.as_deref() != Some(spec) && !wanted.contains(&spec) {
+        wanted.push(spec);
+      }
+    }
+    // One branch is fetched as well by `get_oid`; it also checks first that the working tree is current.
+    if wanted.len() < 2 || self.verify_current().is_err() {
+      return;
+    }
+
+    let trackings: Vec<String> = wanted.iter().map(|spec| format!("refs/remotes/{}/{}", remote_name, spec)).collect();
+    let refspecs: Vec<String> =
+      wanted.iter().zip(&trackings).map(|(spec, tracking)| format!("+refs/heads/{}:{}", spec, tracking)).collect();
+    let refspecs: Vec<&str> = refspecs.iter().map(String::as_str).collect();
+    let outcome = match fetch(repo, remote_name, &refspecs) {
+      Ok(outcome) => outcome,
+      Err(e) => {
+        trace!("Couldn't fetch the branches together, fetching them one by one: {:#}", e);
+        return;
+      }
+    };
+
+    for (spec, tracking) in wanted.iter().zip(&trackings) {
+      // A branch the remote doesn't have maps to nothing; its tracking branch may be a stale one.
+      let mapped = outcome.ref_map.mappings.iter().any(|m| m.local.as_ref().is_some_and(|local| local == tracking));
+      if mapped && let Ok(oid) = peel_to_commit_id(repo, tracking) {
+        self.fetches.borrow_mut().insert(spec.to_string(), oid);
+      }
+    }
+  }
+
   pub fn annotation_of(&self, tag: &str) -> Option<String> {
     let repo = self.repo().ok()?;
     let reference = repo.try_find_reference(format!("refs/tags/{}", tag).as_str()).ok()??;
@@ -588,7 +627,7 @@ fn check_clean(repo: &gix::Repository) -> Result<()> {
 
 /// Fetch `refspecs` from the remote. Credentials come from git's configuration (credential helpers, ssh agent), or
 /// from `GITHUB_USER` / `GITHUB_TOKEN` when both are set.
-fn fetch(repo: &gix::Repository, remote_name: &str, refspecs: &[&str]) -> Result<()> {
+fn fetch(repo: &gix::Repository, remote_name: &str, refspecs: &[&str]) -> Result<gix::remote::fetch::Outcome> {
   if let Some(state) = repo.state() {
     bail!("Can't fetch: repository is in the middle of an operation: {:?}.", state);
   }
@@ -618,7 +657,7 @@ fn fetch(repo: &gix::Repository, remote_name: &str, refspecs: &[&str]) -> Result
     .prepare_fetch(gix::progress::Discard, Default::default())?
     .receive(gix::progress::Discard, &interrupt)?;
   trace!("Fetched: {:?}", outcome.status);
-  Ok(())
+  Ok(outcome)
 }
 
 fn env_credentials() -> Option<(String, String)> {
