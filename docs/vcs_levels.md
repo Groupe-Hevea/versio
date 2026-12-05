@@ -58,7 +58,10 @@ portion of the operation it applies to.
 You could, for example, run `versio -l smart release --pause commit` to
 gather information and write new versions and changelogs based on pull
 request information from the remote GitHub API, but then run `versio -l
-local release --resume` to commit and tag only the local repo.
+local release --resume` to commit and tag only the local repo. At the
+remote levels, `--resume` pushes the current branch along with the tags
+whenever it has commits that the remote lacks, even if it commits
+nothing itself.
 
 ### Vs Current
 

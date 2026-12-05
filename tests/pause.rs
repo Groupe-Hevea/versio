@@ -140,6 +140,27 @@ fn rejected_resume_can_be_aborted() {
   assert_eq!((sb.git(&["rev-parse", "HEAD"]), sb.tags()), (head, tags), "nothing is committed nor tagged");
 }
 
+/// A release paused on a branch ahead of the remote, whose resume commits nothing (the release files were committed by
+/// hand): the branch is still pushed with the tags, so that they never point at commits the remote lacks.
+#[test]
+fn resume_pushes_a_branch_ahead_without_committing() {
+  let sb = Sandbox::with_remote();
+  seed(&sb);
+  sb.git(&["push", "-q", "origin", "main", "--tags"]);
+  feature_work(&sb);
+  sb.versio(&["-l", "remote", "release", "--pause", "commit"]);
+  sb.git(&["add", "-A"]);
+  sb.git(&["reset", "-q", ".versio-paused"]);
+  sb.git(&["commit", "-qm", "chore: release by hand"]);
+  let head = sb.git(&["rev-parse", "HEAD"]);
+
+  let out = sb.versio(&["-l", "remote", "release", "--resume"]);
+  assert!(!out.contains("Changes committed."), "{}", out);
+  assert_eq!(sb.git(&["rev-parse", "HEAD"]), head, "nothing to commit");
+  assert_eq!(sb.remote_git(&["rev-parse", "main"]), head, "branch pushed");
+  assert_eq!(sb.tags(), sb.remote_tags(), "tags pushed");
+}
+
 /// From a subdirectory, resume and abort find the paused file at the root of the repository.
 #[test]
 fn resume_and_abort_from_a_subdirectory() {

@@ -282,6 +282,7 @@ pub fn resume(user_pref_vcs: Option<VcsRange>) -> Result<()> {
   let repo = Repo::open(".", VcsState::writing(vcs.max()), commit.commit_config().clone())?;
   // A failed resume goes back to the paused state, with the paused file and the written files, so that the release
   // can be resumed again, or aborted.
+  repo.push_branch_if_ahead().context("The release is still paused")?;
   let committed = commit.resume(&repo, Written::Keep).context("The release is still paused")?;
   // Only once the release is done: a failed resume can be tried again.
   remove_file(PAUSED_FILE)?;

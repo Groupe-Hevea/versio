@@ -324,13 +324,7 @@ impl Repo {
           return Ok(*oid);
         }
         self.verify_fetch().context("Can't start fetch.")?;
-
-        let tracking = format!("refs/remotes/{}/{}", remote_name, spec);
-        let outcome = fetch(repo, remote_name, &[&format!("+refs/heads/{}:{}", spec, tracking)])?;
-        if !fetched_into(&outcome, &tracking) {
-          bail!("The remote has no branch {}.", spec);
-        }
-        let mut oid = peel_to_commit_id(repo, &tracking)?;
+        let mut oid = fetch_branch(repo, remote_name, spec)?;
 
         // Only a command that writes moves the current branch: one that reads reads the remote's.
         if self.writes && branch_name.as_deref() == Some(spec) {
@@ -368,6 +362,20 @@ impl Repo {
         remote_name
       )
     }
+  }
+
+  /// For a paused release that resumes: when the current branch has commits that the remote lacks, it is pushed with
+  /// the release, as `catch_up` does, even if the resume commits nothing, so that the tags never point at commits that
+  /// the remote lacks. The paused file doesn't record it: the branch of the remote is fetched again to find out.
+  pub fn push_branch_if_ahead(&self) -> Result<()> {
+    let GitVcsLevel::Remote { repo, branch_name: Some(branch), remote_name, .. } = &self.vcs else { return Ok(()) };
+    let remote = fetch_branch(repo, remote_name, branch)?;
+    let local = peel_to_commit_id(repo, "HEAD")?;
+    if repo.merge_base(local, remote)?.map(|base| base.detach()) != Some(local) {
+      info!("\"{}\" has commits that {} lacks: pushing it.", branch, remote_name);
+      self.pending.borrow_mut().branch = true;
+    }
+    Ok(())
   }
 
   /// At the remote levels, fetches the branches `specs` in one go, so that `get_oid` finds them already fetched.
@@ -789,6 +797,16 @@ fn check_clean(repo: &gix::Repository) -> Result<()> {
     bail!("Repository is not current: {} has changed.", item?.location());
   }
   Ok(())
+}
+
+/// Fetches the branch `branch` of the remote into its remote-tracking branch, and returns the commit it points at.
+fn fetch_branch(repo: &gix::Repository, remote_name: &str, branch: &str) -> Result<ObjectId> {
+  let tracking = format!("refs/remotes/{}/{}", remote_name, branch);
+  let outcome = fetch(repo, remote_name, &[&format!("+refs/heads/{}:{}", branch, tracking)])?;
+  if !fetched_into(&outcome, &tracking) {
+    bail!("The remote has no branch {}.", branch);
+  }
+  peel_to_commit_id(repo, &tracking)
 }
 
 /// Fetch `refspecs` from the remote. Credentials come from git's configuration (credential helpers, ssh agent), or
