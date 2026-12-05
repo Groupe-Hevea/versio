@@ -321,6 +321,13 @@ sizes:
   fail: ["*"]
 ```
 
+Versio checks the config strictly: an unknown key is an error, wherever
+it is (at the top level, in `options`, `commit`, `sizes`, a project, a
+changelog map, a dependency, `subs` or a version location), and so is a
+location with keys that don't go together (see "Version config" below).
+The current config must also depend only on projects that exist, without
+cycles.
+
 All paths listed in the configuation are relative paths, and follow the
 "forward-slash" format (`"path/to/file"`). The "root" property is
 relative to the base of the repo; other paths are relative to that root
@@ -328,9 +335,10 @@ relative to the base of the repo; other paths are relative to that root
 
 - `options`
 
-  These are general project options. Currently the only option is
-  `prev_tag`, which specifies the tag used to locate the latest run of
-  `versio release`. It has a default value of `"versio-prev"`.
+  These are general project options: `prev_tag`, which specifies the
+  tag used to locate the latest run of `versio release`, with a default
+  value of `"versio-prev"`; and `branch` (optional), the only branch on
+  which `versio release` runs.
 
 - `projects`
 
@@ -356,8 +364,10 @@ relative to the base of the repo; other paths are relative to that root
     a project.
   - `depends`: (optional, default `{}`) A list of projects on which the
     current project depends. Any version number increment in any
-    dependency will result in an increment in the current project. See
-    [Version Chains](./chains.md) for more info.
+    dependency will result in an increment in the current project. Each
+    dependency must be the ID of a project of the config (of a major
+    subproject, if it has `subs`), and the dependencies can't form a
+    cycle. See [Version Chains](./chains.md) for more info.
   - `changelog`: (optional) The file name where the changelog is
     located. If this property is not provided, no changelog will be
     created or updated. Alternately, you can provide a map in the
@@ -548,6 +558,9 @@ version:
     default: "0.0.0"
 ```
 
+A `tags` location takes none of the keys of a file: `pattern`, `json`,
+`yaml`, `toml`, `xml`, `format` or `optional`.
+
 See [Version Tags](./version_tags.md) for more info on the benefits and
 pitfalls of this technique.
 
@@ -566,7 +579,16 @@ When the current version number needs to be looked up, then Versio will
 execute the `get` command: its output to stdout will be assumed as the
 version number. When Versio needs to set the current version, it will
 run the `set` command adding a single command-line argument, which is
-the new version number itself.
+the new version number itself. A get/set location takes none of the keys
+of a file (`pattern`, `json`, `yaml`, `toml`, `xml`, `format` or
+`optional`).
+
+The `get` command reads the working tree, so it can't tell the version
+of the previous release: there (`show --prev`, `get --prev`, and the
+previous version that `plan` and `release` bump), Versio uses the
+version that the annotation of the `prev_tag` tag recorded for the
+project, which it does for projects with a `tag_prefix`. Without one,
+it runs the `get` command, which gives the current version.
 
 ### Also
 

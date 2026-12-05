@@ -17,33 +17,49 @@ Here is the structure of "versio":
 
 ```
 versio
-├─ LICENSE.md
 ├─ README.md
 ├─ docs
-│  ├─ contributing.md  . . . . . .  this document
+│  ├─ contributing.md  . . . . . . . .  this document
 │  └─ ...
-├─ Cargo.toml  . . . . . . . . . .  project file
-├─ Cargo.lock  . . . . . . . . . .  deps locking
-├─ rustfmt.toml  . . . . . . . . .  format config
+├─ Cargo.toml, Cargo.lock  . . . . . .  project file, deps locking
+├─ Taskfile.yml  . . . . . . . . . . .  dev tasks (`task ci`, builds)
+├─ aqua.yaml, rust-toolchain.toml  . .  pinned tools
+├─ rustfmt.toml, deny.toml . . . . . .  format and dependency policies
 ├─ src
-│  └─ ...          . . . . . . . .  src and unit tests
+│  ├─ main.rs, cli.rs  . . . . . . . .  entry point, command-line options
+│  ├─ commands.rs  . . . . . . . . . .  one function per subcommand
+│  ├─ mono.rs  . . . . . . . . . . . .  the monorepo: repository, current
+│  │                                    snapshot and staged release
+│  ├─ config/  . . . . . . . . . . . .  `.versio.yaml`: reading, validation,
+│  │                                    projects, locations, sizes, hooks
+│  ├─ snapshot/  . . . . . . . . . . .  the projects now or at the previous
+│  │                                    release: files, tags, versio-prev
+│  ├─ plan/  . . . . . . . . . . . . .  the plan of a release: sizes,
+│  │                                    dependencies, changelogs, decisions
+│  ├─ release/ . . . . . . . . . . . .  staging, committing and tagging a
+│  │                                    release; the `.versio-paused` file
+│  ├─ version.rs . . . . . . . . . . .  versions and sizes
+│  ├─ output.rs  . . . . . . . . . . .  what each command prints
+│  ├─ template.rs, tmpl/ . . . . . . .  changelog templates
+│  ├─ mark.rs, scan/ . . . . . . . . .  finding a version in a file (JSON,
+│  │                                    YAML, TOML, XML, pattern)
+│  ├─ git/ . . . . . . . . . . . . . .  git: gix for reads, the git command
+│  │                                    for commits, tags and pushes
+│  ├─ github.rs  . . . . . . . . . . .  pull requests from the GitHub API
+│  ├─ vcs.rs . . . . . . . . . . . . .  VCS levels (none, local, remote...)
+│  ├─ analyze.rs . . . . . . . . . . .  the analysis of the `diff` command
+│  ├─ init.rs  . . . . . . . . . . . .  the `init` command
+│  ├─ prefs.rs, shell.rs, errors.rs  .  user preferences, shell commands,
+│  │                                    errors
+│  └─ lib.rs
 ├─ tests
-│  └─ ...          . . . . . . . .  integration tests
+│  ├─ common/  . . . . . . . . . . . .  end-to-end test harness (Sandbox)
+│  ├─ fixtures/  . . . . . . . . . . .  configs and files of the scenarios
+│  ├─ snapshots/ . . . . . . . . . . .  insta snapshots
+│  └─ *.rs . . . . . . . . . . . . . .  end-to-end scenarios
 └─ .github
-   └─ ...          . . . . . . . .  GitHub Actions
+   └─ ...  . . . . . . . . . . . . . .  GitHub Actions
 ```
-
-<!--
-TODO: Further work:
-
-└─ builds
-   ├─ deploy
-   │  ├─ build-app.sh  . . . . . .  deploy build script
-   │  └─ ...       . . . . . . . .  deploy support
-   └─ test
-      ├─ service-tests.sh  . . . .  test run script
-      └─ docker-compose.yml  . . .  test run config
--->
 
 ## Running
 
@@ -134,7 +150,7 @@ Additions to modules should also expand that module's unit tests. New
 functionality should expand the application's integration tests.
 
 Run `task test` to run all unit and end-to-end tests. The end-to-end
-tests (`tests/release.rs`) build throwaway git repositories, run the
+tests (`tests/*.rs`) build throwaway git repositories, run the
 `versio` binary in them and compare the outcome with the snapshots in
 `tests/snapshots` ([insta](https://insta.rs/)): review any snapshot
 change carefully before accepting it.
