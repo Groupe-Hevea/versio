@@ -3,7 +3,7 @@
 use crate::analyze::{Analysis, analyze};
 use crate::config::{ConfigFile, Project, ProjectId, find_root};
 use crate::errors::{Context as _, Result};
-use crate::git::{FromTagBuf, FullPr, Repo};
+use crate::git::{CommitConfig, FromTagBuf, FullPr, Repo};
 use crate::github::{Changes, changes};
 use crate::plan::build::build_plan;
 use crate::plan::decide::{Decided, decide};
@@ -38,11 +38,12 @@ impl Mono {
   pub fn open<P: AsRef<Path>>(dir: P, vcs: VcsState) -> Result<Mono> {
     let root = find_working_dir(dir.as_ref(), *vcs.level(), false)?;
 
-    // The config comes first: the repository needs its commit settings.
+    // A command that writes first brings the branch up to the remote: the config it reads is that of what it releases.
+    let mut repo = Repo::open(dir.as_ref(), vcs, CommitConfig::default())?;
+    repo.catch_up_head()?;
     let file = ConfigFile::from_dir(&root)?;
     trace!("Using commit message: {}", file.commit_config().message());
-
-    let repo = Repo::open(dir.as_ref(), vcs, file.commit_config().clone())?;
+    repo.set_commit_config(file.commit_config().clone());
     let projects = file.projects().iter();
     let old_tags = find_old_tags(projects, file.prev_tag(), &repo)?;
     let current = Snapshot::current(root, file, old_tags);

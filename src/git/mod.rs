@@ -81,6 +81,9 @@ impl Repo {
 
   pub fn commit_config(&self) -> &CommitConfig { &self.commit_config }
 
+  /// The commit settings of the config, once it is read (see `Mono::open`).
+  pub fn set_commit_config(&mut self, commit_config: CommitConfig) { self.commit_config = commit_config; }
+
   /// Return the vcs level that this repository can support.
   pub fn detect<P: AsRef<Path>>(path: P) -> Result<VcsLevel> {
     let Ok(repo) = open_repo(path.as_ref()) else { return Ok(VcsLevel::None) };

@@ -146,6 +146,22 @@ fn remote_release_moves_a_tag_only_made_here() {
   }
 }
 
+/// A release at the remote level brings the branch up to the remote before it reads the config: a change of the config
+/// made on the remote applies.
+#[test]
+fn remote_release_reads_the_config_of_the_remote() {
+  let sb = Sandbox::with_remote();
+  seed(&sb);
+  feature_work(&sb);
+  sb.git(&["push", "-q", "origin", "main", "--tags"]);
+  let config = CONFIG.replace("chore(versio): generate release", "chore(release): from the remote config");
+  assert_ne!(config, CONFIG);
+  sb.push_from_elsewhere("chore: another release message", &[(".versio.yaml", &config)]);
+
+  sb.versio(&["-l", "remote", "release"]);
+  assert_eq!(sb.git(&["log", "-1", "--format=%s"]), "chore(release): from the remote config\n");
+}
+
 /// A branch that has diverged from the remote is refused before anything changes, here or there.
 #[test]
 fn remote_release_refuses_a_diverged_branch() {

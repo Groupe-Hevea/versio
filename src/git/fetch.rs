@@ -11,6 +11,15 @@ use std::sync::atomic::AtomicBool;
 use tracing::{info, trace};
 
 impl Repo {
+  /// At the remote levels, for a command that writes: fetches the current branch, and brings it up to the remote (see
+  /// `catch_up`), so that the files it reads next are those it releases.
+  pub fn catch_up_head(&self) -> Result<()> {
+    match &self.vcs {
+      GitVcsLevel::Remote { .. } if self.writes => self.get_oid_head().map(|_| ()),
+      _ => Ok(())
+    }
+  }
+
   pub(super) fn get_oid_head(&self) -> Result<ObjectId> {
     match self.branch_name()? {
       Some(branch_name) => self.get_oid(branch_name),
