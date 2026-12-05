@@ -1,6 +1,7 @@
 //! The git operations gitoxide can't do yet, delegated to the `git` command: committing (so that the user's
 //! signing configuration applies), tagging, fast-forwarding the working tree and pushing.
 
+use super::fetch::EnvCredentials;
 use crate::errors::{Context as _, Result};
 use std::ffi::{OsStr, OsString};
 use std::io::Write as _;
@@ -8,10 +9,13 @@ use std::path::Path;
 use std::process::{Command, Output, Stdio};
 use tracing::trace;
 
-/// Answers git's credential requests from `GITHUB_USER` / `GITHUB_TOKEN` when fetches would use them too; the values
-/// stay in the environment, so the token never shows up in a command line.
-const ENV_CREDENTIAL_HELPER: &str =
-  "!f() { test \"$1\" = get || exit 0; echo \"username=$GITHUB_USER\"; echo \"password=$GITHUB_TOKEN\"; }; f";
+/// Answers git's credential requests from `GITHUB_USER` / `GITHUB_TOKEN` when fetches would use them too, for the
+/// host `VERSIO_GITHUB_HOST` over https only; the values stay in the environment, so the token never shows up in a
+/// command line.
+const ENV_CREDENTIAL_HELPER: &str = "!f() { test \"$1\" = get || exit 0; while IFS== read -r k v; do case \"$k\" in \
+                                     protocol) p=\"$v\" ;; host) h=\"$v\" ;; esac; done; test \"$p\" = https && test \
+                                     \"$h\" = \"$VERSIO_GITHUB_HOST\" || exit 0; echo \"username=$GITHUB_USER\"; echo \
+                                     \"password=$GITHUB_TOKEN\"; }; f";
 
 /// Why `git` couldn't run: only when it isn't found is it worth asking whether it is installed.
 fn unable_to_run(e: std::io::Error) -> anyhow::Error {
@@ -177,10 +181,14 @@ impl<'a> Git<'a> {
   ///
   /// Each `(ref, expected)` lease lets that ref move only if the remote still has it at `expected`, so a concurrent
   /// release is rejected rather than overwritten.
-  pub fn push_atomic(&self, remote: &str, refspecs: &[String], leases: &[(String, String)]) -> Result<()> {
+  ///
+  /// The credentials `creds`, if any, answer before git's configuration.
+  pub fn push_atomic(
+    &self, remote: &str, refspecs: &[String], leases: &[(String, String)], creds: Option<&EnvCredentials>
+  ) -> Result<()> {
     let mut cmd = self.command();
-    if super::fetch::env_credentials().is_some() {
-      cmd.args(["-c", &format!("credential.helper={}", ENV_CREDENTIAL_HELPER)]);
+    if let Some(creds) = creds {
+      with_env_credentials(&mut cmd, creds);
     }
 
     let mut args = vec!["push".to_string(), "--atomic".into(), "--porcelain".into()];
@@ -193,9 +201,21 @@ impl<'a> Git<'a> {
   }
 }
 
+/// Makes `cmd` (a `git` command) take the credentials `creds`, as fetches do: before git's configured helpers, which
+/// only answer the requests they leave, so that both get the same credentials.
+fn with_env_credentials(cmd: &mut Command, creds: &EnvCredentials) {
+  cmd
+    .env("GITHUB_USER", &creds.user)
+    .env("GITHUB_TOKEN", &creds.token)
+    .env("VERSIO_GITHUB_HOST", &creds.host)
+    // An empty helper clears the list of the configured ones.
+    .args(["-c", "credential.helper="])
+    .args(["-c", &format!("credential.helper={}", ENV_CREDENTIAL_HELPER)]);
+}
+
 #[cfg(test)]
 mod test {
-  use super::{Git, Identity, unable_to_run};
+  use super::{EnvCredentials, Git, Identity, unable_to_run, with_env_credentials};
   use std::path::Path;
   use std::process::Command;
 
@@ -228,6 +248,26 @@ mod test {
     let who = Identity { name: "Versio", email: "versio@example.com" };
     Git::new(dir.path()).tag_annotated("prev", "HEAD", &message, &who).unwrap();
     assert_eq!(git(dir.path(), &["tag", "-l", "--format=%(contents)", "prev"]).trim_end(), message);
+  }
+
+  /// The credentials of the environment answer before the helpers of git's configuration, as in a fetch, and only for
+  /// GitHub over https.
+  #[test]
+  fn env_credentials_answer_first_and_only_for_github() {
+    let dir = repo();
+    git(dir.path(), &["config", "credential.helper", "!f() { echo username=stored; echo password=stored; }; f"]);
+    let creds = EnvCredentials { user: "u".into(), token: "t".into(), host: "github.com".into() };
+    let fill = |request: &str| {
+      let mut cmd = Git::new(dir.path()).command();
+      cmd.env_remove("GIT_ASKPASS").env_remove("SSH_ASKPASS");
+      with_env_credentials(&mut cmd, &creds);
+      let input = format!("{}\n", request);
+      Git::new(dir.path()).check_input(cmd, ["credential", "fill"], input.as_bytes()).unwrap_or_default()
+    };
+    assert!(fill("protocol=https\nhost=github.com\n").contains("username=u\npassword=t\n"));
+    for other in ["protocol=http\nhost=github.com\n", "protocol=https\nhost=evil.example\n"] {
+      assert!(!fill(other).contains("password=t"), "{:?} gets the token", other);
+    }
   }
 
   #[test]

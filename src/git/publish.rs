@@ -1,9 +1,11 @@
 //! Publishing a release: the commit and tags it makes locally, then pushed in one go, or undone.
 
 use super::cli::{Git, Identity};
+use super::fetch::env_credentials;
 use super::tags::tag_refname;
 use super::{GitVcsLevel, ObjectId, Repo, peel_to_commit_id};
 use crate::errors::Result;
+use gix::remote::Direction;
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use tracing::info;
@@ -154,8 +156,11 @@ impl Repo {
     if refspecs.is_empty() {
       return Ok(());
     }
+    // The credentials of the environment go where a fetch takes them: to GitHub, over https.
+    let push_url = repo.find_remote(remote_name.as_str())?.url(Direction::Push).cloned();
+    let creds = env_credentials().filter(|creds| push_url.as_ref().is_some_and(|url| creds.serve_url(url)));
     info!("Pushing {:?} to {}.", refspecs, remote_name);
-    Git::new(root).push_atomic(remote_name, &refspecs, &leases)?;
+    Git::new(root).push_atomic(remote_name, &refspecs, &leases, creds.as_ref())?;
     *self.pending.borrow_mut() = Pending::default();
     Ok(())
   }

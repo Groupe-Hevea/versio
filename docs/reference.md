@@ -54,8 +54,13 @@ If you don't have an agent set up, or if your agent is unable to
 negotiate credentials, you can set the environment variables
 `GITHUB_USER` and `GITHUB_TOKEN` to use more traditional user/password
 authorization. Fetches and pushes use them only when both are set and
-not empty. `GITHUB_TOKEN` can be the github password for this user,
-or (suggested) an access token generated for this user and appropriately
+not empty, and only for GitHub over https: the host of
+`GITHUB_SERVER_URL` when it is set (as GitHub Actions does, also for
+GitHub Enterprise Server), or else `github.com`. There, they answer
+before the credential helpers of your git configuration; any other
+remote gets its credentials from your git configuration alone.
+`GITHUB_TOKEN` can be the github password for this user, or
+(suggested) an access token generated for this user and appropriately
 scoped for Versio operations.
 
 ### GitHub API
@@ -79,6 +84,12 @@ github_token = "thisisa40charactertokeniamnotevenjokingg"
 
 The environment variable has precedence over the preferences file, but
 the file approach may be more convenient for some users.
+
+Versio sends its queries to the GraphQL endpoint of `GITHUB_GRAPHQL_URL`
+when it is set, as GitHub Actions does (also for GitHub Enterprise
+Server), or else to `https://api.github.com/graphql`. The token goes
+with each query, so that URL must be https: plain http is refused,
+except to this machine (`localhost` or a loopback address).
 
 ## Command-line options
 [Command-line options]: #command-line-options

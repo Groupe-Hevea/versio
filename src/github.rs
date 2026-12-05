@@ -59,13 +59,14 @@ pub async fn changes(auth: &Option<Auth>, repo: &Repo, baseref: FromTagBuf, head
     }
   };
   let octo = client(&github_info)?;
+  let url = graphql_url(std::env::var("GITHUB_GRAPHQL_URL").ok().as_deref())?;
 
   // A breadth-first search, one level at a time. The commits of a span only depend on the span, so a whole level is
   // fetched at once; the answers are then read in the order of the queue, and the spans they add wait for the next
   // level, exactly as if the spans were fetched one by one.
   while !queue.is_empty() {
     let level: Vec<Span> = queue.drain(..).collect();
-    let answers = commits_of_level(&octo, &github_info, &level).await;
+    let answers = commits_of_level(&octo, &github_info, &url, &level).await;
     // The pull requests met for the first time are looked up below, each fetching its head: fetch them in one go.
     let new_heads = answers.iter().flat_map(|answer| answer.iter().flatten()).flat_map(ApiCommit::pr_heads);
     repo.prefetch_branches(new_heads.filter(|(number, _)| !all_prs.contains_key(number)).map(|(_, head)| head));
@@ -136,7 +137,9 @@ impl Commits {
 }
 
 /// The commits of each span of `level`, in its order, with at most `MAX_IN_FLIGHT` spans fetched at once.
-async fn commits_of_level(octo: &Octocrab, github_info: &GithubInfo, level: &[Span]) -> Vec<Result<Vec<ApiCommit>>> {
+async fn commits_of_level(
+  octo: &Octocrab, github_info: &GithubInfo, url: &str, level: &[Span]
+) -> Vec<Result<Vec<ApiCommit>>> {
   let mut answers: Vec<Option<Result<Vec<ApiCommit>>>> = level.iter().map(|_| None).collect();
   let mut spans = level.iter().cloned().enumerate();
   let mut in_flight = JoinSet::new();
@@ -144,8 +147,8 @@ async fn commits_of_level(octo: &Octocrab, github_info: &GithubInfo, level: &[Sp
     while in_flight.len() < MAX_IN_FLIGHT
       && let Some((index, span)) = spans.next()
     {
-      let (octo, github_info) = (octo.clone(), github_info.clone());
-      in_flight.spawn(async move { (index, commits_from_v4_api(&octo, &github_info, &span).await) });
+      let (octo, github_info, url) = (octo.clone(), github_info.clone(), url.to_string());
+      in_flight.spawn(async move { (index, commits_from_v4_api(&octo, &github_info, &url, &span).await) });
     }
     let Some(joined) = in_flight.join_next().await else { break };
     let (index, answer) = joined.unwrap_or_else(|e| std::panic::resume_unwind(e.into_panic()));
@@ -163,8 +166,20 @@ fn client(github_info: &GithubInfo) -> Result<Octocrab> {
   Ok(octo.build()?)
 }
 
-/// The GraphQL endpoint: `GITHUB_GRAPHQL_URL` when set, as GitHub Actions does (also for GitHub Enterprise Server).
-fn graphql_url() -> String { std::env::var("GITHUB_GRAPHQL_URL").unwrap_or_else(|_| "/graphql".to_string()) }
+/// The GraphQL endpoint: `var` (`GITHUB_GRAPHQL_URL`) when set, as GitHub Actions does (also for GitHub Enterprise
+/// Server). The token goes with each request: over https only, or to this machine.
+fn graphql_url(var: Option<&str>) -> Result<String> {
+  let Some(var) = var.filter(|var| !var.is_empty()) else { return Ok("/graphql".to_string()) };
+  let url = reqwest::Url::parse(var).map_err(|e| bad!("GITHUB_GRAPHQL_URL {:?} isn't a URL: {}", var, e))?;
+  let host = url.host_str().unwrap_or_default();
+  let ip = host.trim_start_matches('[').trim_end_matches(']').parse::<std::net::IpAddr>();
+  let loopback = host == "localhost" || ip.is_ok_and(|ip| ip.is_loopback());
+  match url.scheme() {
+    "https" => Ok(var.to_string()),
+    "http" if loopback => Ok(var.to_string()),
+    _ => bail!("GITHUB_GRAPHQL_URL {} would send the token in clear: use https.", var)
+  }
+}
 
 const HISTORY_QUERY: &str = r#"query associatedPRs($since:GitTimestamp!, $sha:String!, $repo:String!, $owner:String!, $after:String){
   repository(name:$repo, owner:$owner){
@@ -205,7 +220,9 @@ fragment commitResult on Commit {
 }"#;
 
 /// All commits of `span` with their pull requests, following the history pages.
-async fn commits_from_v4_api(octo: &Octocrab, github_info: &GithubInfo, span: &Span) -> Result<Vec<ApiCommit>> {
+async fn commits_from_v4_api(
+  octo: &Octocrab, github_info: &GithubInfo, url: &str, span: &Span
+) -> Result<Vec<ApiCommit>> {
   let mut nodes = Vec::new();
   let mut after: Option<String> = None;
   loop {
@@ -217,7 +234,7 @@ async fn commits_from_v4_api(octo: &Octocrab, github_info: &GithubInfo, span: &S
       "after": after
     });
     let full_query = serde_json::json!({"query": HISTORY_QUERY, "variables": variables});
-    let response: ChangesResponse = octo.post(graphql_url(), Some(&full_query)).await?;
+    let response: ChangesResponse = octo.post(url, Some(&full_query)).await?;
     let history = response.into_history()?;
     nodes.extend(history.nodes);
     match history.page_info {
@@ -397,7 +414,26 @@ impl PrEdgeNode {
 
 #[cfg(test)]
 mod test {
-  use super::ChangesResponse;
+  use super::{ChangesResponse, graphql_url};
+
+  /// The token goes to the GraphQL endpoint over https, or to this machine, as the tests do.
+  #[test]
+  fn graphql_url_needs_https_but_on_loopback() {
+    assert_eq!(graphql_url(None).unwrap(), "/graphql");
+    assert_eq!(graphql_url(Some("")).unwrap(), "/graphql");
+    for url in [
+      "https://api.github.com/graphql",
+      "https://ghe.example.com/api/graphql",
+      "http://127.0.0.1:8080/graphql",
+      "http://localhost/graphql",
+      "http://[::1]:8080/graphql"
+    ] {
+      assert_eq!(graphql_url(Some(url)).unwrap(), url);
+    }
+    for url in ["http://api.github.com/graphql", "http://10.0.0.1/graphql", "ftp://127.0.0.1/graphql", "api"] {
+      assert!(graphql_url(Some(url)).is_err(), "{}", url);
+    }
+  }
 
   fn parse(json: &str) -> ChangesResponse { serde_json::from_str(json).unwrap() }
 

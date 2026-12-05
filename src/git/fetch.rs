@@ -182,17 +182,21 @@ pub(super) fn fetch(
   let mut remote = repo.find_remote(remote_name)?.with_fetch_tags(gix::remote::fetch::Tags::None);
   remote.replace_refspecs(refspecs.iter().copied(), Direction::Fetch)?;
   let mut connection = remote.connect(Direction::Fetch)?;
-  if let Some((username, password)) = env_credentials() {
+  if let Some(creds) = env_credentials() {
+    // Only for GitHub over https: any other request goes to git's configuration, as without them.
+    let mut configured = connection.configured_credentials_for_current_url();
     connection = connection.with_credentials(move |action| match action {
-      gix::credentials::helper::Action::Get(ctx) => Ok(Some(gix::credentials::protocol::Outcome {
-        credentials: gix::sec::identity::Credentials::UsernamePassword {
-          username: username.clone(),
-          password: password.clone(),
-          oauth_refresh_token: None
-        },
-        next: ctx.into()
-      })),
-      _ => Ok(None)
+      gix::credentials::helper::Action::Get(ctx) if creds.serve(&ctx) => {
+        Ok(Some(gix::credentials::protocol::Outcome {
+          credentials: gix::sec::identity::Credentials::UsernamePassword {
+            username: creds.user.clone(),
+            password: creds.token.clone(),
+            oauth_refresh_token: None
+          },
+          next: ctx.into()
+        }))
+      }
+      action => configured(action)
     });
   }
 
@@ -211,9 +215,44 @@ fn fetched_into(outcome: &gix::remote::fetch::Outcome, local: &str) -> bool {
 }
 
 /// The user and token of `GITHUB_USER` / `GITHUB_TOKEN`, which fetches and pushes both use when both are set (and
-/// not empty).
-pub(super) fn env_credentials() -> Option<(String, String)> {
-  credentials_from(std::env::var_os("GITHUB_USER"), std::env::var_os("GITHUB_TOKEN"))
+/// not empty), for the GitHub host only.
+pub(super) fn env_credentials() -> Option<EnvCredentials> {
+  let (user, token) = credentials_from(std::env::var_os("GITHUB_USER"), std::env::var_os("GITHUB_TOKEN"))?;
+  let host = github_host(std::env::var("GITHUB_SERVER_URL").ok().as_deref())?;
+  Some(EnvCredentials { user, token, host })
+}
+
+/// Credentials of the environment, and the only host they go to, over https.
+pub(super) struct EnvCredentials {
+  pub(super) user: String,
+  pub(super) token: String,
+  /// As git's credential requests name a host: with its port, unless it is https's.
+  pub(super) host: String
+}
+
+impl EnvCredentials {
+  /// Whether they go to `url`.
+  pub(super) fn serve_url(&self, url: &gix::Url) -> bool {
+    self.serve(&gix::credentials::protocol::Context { url: Some(url.to_bstring()), ..Default::default() })
+  }
+
+  /// Whether to answer the credential request `ctx`: only for the GitHub host, over https.
+  fn serve(&self, ctx: &gix::credentials::protocol::Context) -> bool {
+    let mut ctx = ctx.clone();
+    if ctx.destructure_url_in_place(false).is_err() {
+      return false;
+    }
+    ctx.protocol.as_deref() == Some("https") && ctx.host.as_deref() == Some(self.host.as_str())
+  }
+}
+
+/// The host of GitHub: that of `server_url` (`GITHUB_SERVER_URL`, which GitHub Actions sets, also for GitHub Enterprise
+/// Server) when set, or else github.com. None when it isn't a URL with a host.
+fn github_host(server_url: Option<&str>) -> Option<String> {
+  let Some(server_url) = server_url.filter(|url| !url.is_empty()) else { return Some("github.com".into()) };
+  let url = reqwest::Url::parse(server_url).ok()?;
+  let host = url.host_str()?;
+  Some(url.port().map_or_else(|| host.to_string(), |port| format!("{}:{}", host, port)))
 }
 
 /// The credentials of a user and a token, when both are set, not empty and valid Unicode.
@@ -224,8 +263,36 @@ fn credentials_from(user: Option<OsString>, token: Option<OsString>) -> Option<(
 
 #[cfg(test)]
 mod test {
-  use super::credentials_from;
+  use super::{EnvCredentials, credentials_from, github_host};
   use std::ffi::OsString;
+
+  #[test]
+  fn github_host_follows_the_server_url() {
+    assert_eq!(github_host(None).as_deref(), Some("github.com"));
+    assert_eq!(github_host(Some("")).as_deref(), Some("github.com"));
+    assert_eq!(github_host(Some("https://ghe.example.com")).as_deref(), Some("ghe.example.com"));
+    assert_eq!(github_host(Some("https://ghe.example.com:8443/")).as_deref(), Some("ghe.example.com:8443"));
+    assert_eq!(github_host(Some("not a url")), None);
+  }
+
+  /// The token goes to GitHub over https, and nowhere else.
+  #[test]
+  fn credentials_only_serve_github_over_https() {
+    let creds = EnvCredentials { user: "u".into(), token: "t".into(), host: "github.com".into() };
+    let serves = |url: &str| {
+      let ctx = gix::credentials::protocol::Context { url: Some(url.into()), ..Default::default() };
+      creds.serve(&ctx)
+    };
+    assert!(serves("https://github.com/acme/ci.git"));
+    assert!(!serves("http://github.com/acme/ci.git"));
+    assert!(!serves("https://github.com.evil.example/acme/ci.git"));
+    assert!(!serves("https://github.com:8443/acme/ci.git"));
+    assert!(!serves("https://gitlab.com/acme/ci.git"));
+    let url = |url: &str| gix::url::parse(gix::bstr::BStr::new(url)).unwrap();
+    assert!(creds.serve_url(&url("https://github.com/acme/ci.git")));
+    assert!(!creds.serve_url(&url("git@github.com:acme/ci.git")));
+    assert!(!creds.serve_url(&url("/srv/git/ci.git")));
+  }
 
   #[test]
   fn credentials_need_a_user_and_a_token() {

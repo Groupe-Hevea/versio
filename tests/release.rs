@@ -423,19 +423,20 @@ fn floating_tags_and_optional_also() {
   assert_eq!(sb.read("actions/alpha/USAGE.md"), "no version here\n");
 }
 
-/// The push takes the credentials of `GITHUB_USER` / `GITHUB_TOKEN` by the rule of the fetch: both set and not empty.
+/// The push takes the credentials of `GITHUB_USER` / `GITHUB_TOKEN` as the fetch does: for GitHub over https only. A
+/// remote reached by path or over ssh keeps git's own configuration.
 #[test]
-fn push_takes_env_credentials_like_fetch() {
-  for (token, used) in [("t", true), ("", false)] {
-    let sb = Sandbox::with_remote();
+fn push_keeps_env_credentials_for_github() {
+  for sb in [Sandbox::with_remote(), Sandbox::with_ssh_remote()] {
     seed(&sb);
     feature_work(&sb);
     sb.git(&["push", "-q", "origin", "main", "--tags"]);
 
-    let env = [("GITHUB_USER", "u"), ("GITHUB_TOKEN", token), ("RUST_LOG", "versio=trace")];
+    let env = [("GITHUB_USER", "u"), ("GITHUB_TOKEN", "t"), ("RUST_LOG", "versio=trace")];
     let out = sb.run_with(&["-l", "remote", "release"], &env);
     let logs = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
     assert!(out.status.success(), "{}", logs);
-    assert_eq!(logs.contains("credential.helper="), used, "token {:?}: {}", token, logs);
+    assert!(!logs.contains("credential.helper="), "{}", logs);
+    assert_eq!(sb.tags(), sb.remote_tags(), "tags pushed");
   }
 }
