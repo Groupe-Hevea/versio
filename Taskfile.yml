@@ -53,6 +53,29 @@ tasks:
     cmds:
       - cargo +nightly fuzz run --target {{.HOST}} {{.TARGET}} -- -max_total_time={{.SECONDS}} -timeout=10 -rss_limit_mb=2048
 
+  bench:stress:
+    desc: Time a release build on a generated monorepo of P projects, C commits of F files and T tags (docs/performance.md)
+    vars:
+      P: '{{.P | default "20"}}'
+      C: '{{.C | default "1000"}}'
+      F: '{{.F | default "3"}}'
+      T: '{{.T | default "200"}}'
+    cmds:
+      - cargo build --release --locked
+      - bench/stress.sh {{.P}} {{.C}} {{.F}} {{.T}}
+
+  bench:smart:
+    desc: Time a release build at the smart level on N pull requests of K commits, with a fake GitHub API (docs/performance.md)
+    vars:
+      N: '{{.N | default "100"}}'
+      K: '{{.K | default "3"}}'
+      LATENCY_MS: '{{.LATENCY_MS | default "0"}}'
+    env:
+      LATENCY_MS: '{{.LATENCY_MS}}'
+    cmds:
+      - cargo build --release --locked
+      - bench/smart.sh {{.N}} {{.K}}
+
   ci:
     desc: Everything the CI checks on a pull request
     cmds:
