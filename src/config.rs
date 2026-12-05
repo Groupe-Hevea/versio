@@ -1204,20 +1204,7 @@ pub enum Size {
 }
 
 impl Size {
-  pub fn is_size(v: &str) -> bool { Size::from_str(v).is_ok() }
   pub fn is_failure(&self) -> bool { matches!(self, Size::Fail) }
-
-  fn from_str(v: &str) -> Result<Size> {
-    match v {
-      "major" => Ok(Size::Major),
-      "minor" => Ok(Size::Minor),
-      "patch" => Ok(Size::Patch),
-      "none" => Ok(Size::None),
-      "empty" => Ok(Size::Empty),
-      "fail" => Ok(Size::Fail),
-      other => err!("Unknown size: {}", other)
-    }
-  }
 }
 
 impl fmt::Display for Size {
