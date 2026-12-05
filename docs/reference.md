@@ -190,7 +190,11 @@ along with their options and flags. You can always use `versio help` or
   all "cargo" projects, which you can then use to run cargo-specific
   jobs.
 - `release`: Apply the update plan: update version numbers,
-  create/update changelogs, and commit/tag/push all changes.
+  create/update changelogs, and commit/tag/push all changes. If the
+  commit, a tag or the push fails (say, the remote rejects the push),
+  Versio undoes what the release did locally: its commit, its tags and
+  the files it wrote. The repository is left as it was, so the release
+  can simply run again.
   - `--show-all` (`-a`): Show the run results for all projects, even
     those that weren't updated.
   - `--pause` (`-p <stage>`): Pause the release process before a stage

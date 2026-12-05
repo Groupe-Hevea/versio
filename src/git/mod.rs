@@ -47,6 +47,15 @@ pub struct Repo {
   pending: RefCell<Pending>
 }
 
+/// What `Repo::undo` does with the files that a release wrote.
+#[derive(Clone, Copy)]
+pub enum Written {
+  /// They stay in the working tree, as a paused release left them.
+  Keep,
+  /// They go: the working tree is back to before the release.
+  Discard
+}
+
 #[derive(Default, Clone)]
 struct Pending {
   /// Whether to push the branch: the release committed on it, or it was ahead of the remote.
@@ -428,8 +437,9 @@ impl Repo {
   }
 
   /// Undoes what the release did to the local repository, as for one that failed: its tags go back where they were,
-  /// and the branch and index to before its commit, while the working tree keeps the written files.
-  pub fn undo(&self) -> Result<()> {
+  /// and the branch and index to before its commit. The files it wrote stay in the working tree, or go as `written`
+  /// says.
+  pub fn undo(&self, written: Written) -> Result<()> {
     let (GitVcsLevel::Local { root, .. } | GitVcsLevel::Remote { root, .. }) = &self.vcs else { return Ok(()) };
     let pending = std::mem::take(&mut *self.pending.borrow_mut());
     let git = Git::new(root);
@@ -438,9 +448,18 @@ impl Repo {
       git.set_ref(&format!("refs/tags/{}", tag), previous.map(|p| p.to_string()).as_deref())?;
     }
     self.tags.borrow_mut().take();
-    if let Some(head) = pending.head {
-      info!("Resetting to {}.", head);
-      git.reset(&head.to_string())?;
+    match (written, pending.head) {
+      (Written::Keep, Some(head)) => {
+        info!("Resetting to {}.", head);
+        git.reset(&head.to_string())?;
+      }
+      (Written::Keep, None) => (),
+      // The working tree was clean before the release: whatever changed in it since is the release's.
+      (Written::Discard, head) => {
+        let head = head.map_or_else(|| "HEAD".to_string(), |head| head.to_string());
+        info!("Resetting to {}, discarding the written files.", head);
+        git.reset_hard(&head)?;
+      }
     }
     Ok(())
   }

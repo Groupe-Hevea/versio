@@ -114,6 +114,12 @@ impl<'a> Git<'a> {
     Ok(())
   }
 
+  /// Points the current branch, the index and the working tree back at `target`: changes to tracked files are lost.
+  pub fn reset_hard(&self, target: &str) -> Result<()> {
+    self.check(self.command(), ["reset", "--quiet", "--hard", target])?;
+    Ok(())
+  }
+
   /// Points `refname` at `target`, or deletes it when there's none.
   pub fn set_ref(&self, refname: &str, target: Option<&str>) -> Result<()> {
     match target {

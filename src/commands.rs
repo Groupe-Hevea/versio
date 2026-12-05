@@ -1,8 +1,8 @@
 //! The subcommands of the executable, each run on the monorepo opened at the VCS levels it needs.
 
 use crate::config::{ConfigFile, Ident, ProjectId};
-use crate::errors::Result;
-use crate::git::Repo;
+use crate::errors::{Context as _, Result};
+use crate::git::{Repo, Written};
 use crate::mono::{Mono, find_working_dir};
 pub use crate::output::InfoShow;
 use crate::output::{self, ReleaseEvent, ReleaseReport};
@@ -280,14 +280,9 @@ pub fn resume(user_pref_vcs: Option<VcsRange>) -> Result<()> {
 
   let commit = paused::read()?;
   let repo = Repo::open(".", VcsState::writing(vcs.max()), commit.commit_config().clone())?;
-  let committed = match commit.resume(&repo) {
-    Ok(committed) => committed,
-    // Back to the paused state, with the paused file, so that the release can be resumed again, or aborted.
-    Err(e) => match repo.undo() {
-      Ok(()) => return Err(e.context("The release is still paused")),
-      Err(undo) => bail!("{:#}\nUndoing the local changes of the resume failed too: {:#}", e, undo)
-    }
-  };
+  // A failed resume goes back to the paused state, with the paused file and the written files, so that the release
+  // can be resumed again, or aborted.
+  let committed = commit.resume(&repo, Written::Keep).context("The release is still paused")?;
   // Only once the release is done: a failed resume can be tried again.
   remove_file(PAUSED_FILE)?;
   if committed {

@@ -4,7 +4,7 @@ use super::commit::CommitState;
 use super::paused;
 use crate::config::{HookSet, ProjectId};
 use crate::errors::{Context as _, Result};
-use crate::git::Repo;
+use crate::git::{Repo, Written};
 use crate::mark::{NamedData, Picker};
 use crate::shell::bash;
 use std::collections::{BTreeMap, BTreeSet};
@@ -97,7 +97,8 @@ impl StateWrite {
       paused::write(commit_state)?;
       Ok(false)
     } else {
-      commit_state.resume(repo)
+      // A release that fails leaves the repository as it found it, to run again from scratch.
+      commit_state.resume(repo, Written::Discard)
     }
   }
 }

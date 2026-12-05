@@ -154,6 +154,35 @@ fn rejected_push_publishes_nothing() {
   assert_eq!(sb.remote_tags(), remote_tags, "no tag must be published");
 }
 
+/// A release whose push is rejected leaves the repository as it found it, so that it can simply run again.
+#[test]
+fn rejected_push_can_run_again() {
+  let remote_release = || {
+    let sb = Sandbox::with_remote();
+    seed(&sb);
+    feature_work(&sb);
+    sb.git(&["push", "-q", "origin", "main", "--tags"]);
+    sb
+  };
+  let sb = remote_release();
+  let local = || (sb.git(&["rev-parse", "HEAD"]), sb.tags(), sb.git(&["status", "--porcelain"]));
+  let before = local();
+
+  sb.refuse_on_remote(Some("refs/tags/versio-prev"));
+  assert!(!sb.run(&["-l", "remote", "release"]).status.success(), "the release must fail");
+  assert_eq!(local(), before, "the failed release leaves the repository as it was");
+
+  sb.refuse_on_remote(None);
+  sb.versio(&["-l", "remote", "release"]);
+  assert_eq!(sb.git(&["rev-parse", "HEAD"]), sb.remote_git(&["rev-parse", "main"]), "branch pushed");
+  assert_eq!(sb.tags(), sb.remote_tags(), "tags pushed");
+
+  // It ends like a release that went through at once.
+  let direct = remote_release();
+  direct.versio(&["-l", "remote", "release"]);
+  assert_eq!((sb.remote_tags(), snapshot_files(&sb)), (direct.remote_tags(), snapshot_files(&direct)));
+}
+
 #[test]
 fn release_commits_only_what_it_changed() {
   let sb = Sandbox::local();

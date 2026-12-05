@@ -3,7 +3,7 @@
 use super::paused::PAUSED_FILE;
 use crate::config::ProjectId;
 use crate::errors::Result;
-use crate::git::{CommitConfig, Repo};
+use crate::git::{CommitConfig, Repo, Written};
 use crate::snapshot::tags::PrevTagMessage;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -39,8 +39,17 @@ pub struct CommitState {
 impl CommitState {
   pub fn commit_config(&self) -> &CommitConfig { &self.commit_config }
 
-  /// Commits, tags and publishes; returns whether a commit was made.
-  pub fn resume(self, repo: &Repo) -> Result<bool> {
+  /// Commits, tags and publishes; returns whether a commit was made. If any of it fails, what it did to the local
+  /// repository is undone, and the files it wrote go as `written` says (see `Repo::undo`), so that it can be tried
+  /// again.
+  pub fn resume(self, repo: &Repo, written: Written) -> Result<bool> {
+    self.apply(repo).or_else(|e| match repo.undo(written) {
+      Ok(()) => Err(e),
+      Err(undo) => bail!("{:#}\nUndoing the local changes failed too: {:#}", e, undo)
+    })
+  }
+
+  fn apply(self, repo: &Repo) -> Result<bool> {
     let committed = if self.did_write {
       trace!("Wrote files, so committing.");
       let written: Vec<&Path> = self.written.iter().map(|p| p.as_path()).collect();
