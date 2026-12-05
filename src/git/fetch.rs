@@ -52,6 +52,9 @@ impl Repo {
         if let Some(oid) = self.fetches.borrow().get(spec) {
           return Ok(*oid);
         }
+        if self.missing.borrow().contains(spec) {
+          bail!("The remote has no branch {}.", spec);
+        }
         self.verify_fetch().context("Can't start fetch.")?;
         let mut oid = fetch_branch(repo, remote_name, spec)?;
 
@@ -118,8 +121,8 @@ impl Repo {
 
   /// At the remote levels, fetches the branches `specs` in one go, so that `get_oid` finds them already fetched.
   ///
-  /// Only the branches that the remote has are recorded: `get_oid` fetches the others alone, as it always did, and
-  /// so it does for the current branch, which it also fast-forwards. A failed fetch records nothing.
+  /// The branches that the remote doesn't have are recorded as missing: `get_oid` fails for them at once. It fetches
+  /// the current branch alone, which it also compares to the local one. A failed fetch records nothing.
   pub fn prefetch_branches<'s>(&self, specs: impl IntoIterator<Item = &'s str>) {
     let GitVcsLevel::Remote { repo, branch_name, remote_name, .. } = &self.vcs else { return };
     let mut wanted: Vec<&str> = Vec::new();
@@ -147,9 +150,9 @@ impl Repo {
     };
 
     for (spec, tracking) in wanted.iter().zip(&trackings) {
-      if fetched_into(&outcome, tracking)
-        && let Ok(oid) = peel_to_commit_id(repo, tracking)
-      {
+      if !outcome.as_ref().is_some_and(|outcome| fetched_into(outcome, tracking)) {
+        self.missing.borrow_mut().insert(spec.to_string());
+      } else if let Ok(oid) = peel_to_commit_id(repo, tracking) {
         self.fetches.borrow_mut().insert(spec.to_string(), oid);
       }
     }
@@ -160,7 +163,7 @@ impl Repo {
 fn fetch_branch(repo: &gix::Repository, remote_name: &str, branch: &str) -> Result<ObjectId> {
   let tracking = tracking_ref(remote_name, branch);
   let outcome = fetch(repo, remote_name, &[&branch_refspec(branch, &tracking)])?;
-  if !fetched_into(&outcome, &tracking) {
+  if !outcome.is_some_and(|outcome| fetched_into(&outcome, &tracking)) {
     bail!("The remote has no branch {}.", branch);
   }
   peel_to_commit_id(repo, &tracking)
@@ -177,11 +180,11 @@ fn merge_base(repo: &gix::Repository, one: ObjectId, two: ObjectId) -> Result<Op
   Ok(repo.merge_base(one, two)?.map(|base| base.detach()))
 }
 
-/// Fetch `refspecs` from the remote. Credentials come from git's configuration (credential helpers, ssh agent), or
-/// from `GITHUB_USER` / `GITHUB_TOKEN` when both are set.
+/// Fetch `refspecs` from the remote: none when the remote has none of the refs they name exactly. Credentials come
+/// from git's configuration (credential helpers, ssh agent), or from `GITHUB_USER` / `GITHUB_TOKEN` when both are set.
 pub(super) fn fetch(
   repo: &gix::Repository, remote_name: &str, refspecs: &[&str]
-) -> Result<gix::remote::fetch::Outcome> {
+) -> Result<Option<gix::remote::fetch::Outcome>> {
   if let Some(state) = repo.state() {
     bail!("Can't fetch: repository is in the middle of an operation: {:?}.", state);
   }
@@ -210,11 +213,14 @@ pub(super) fn fetch(
   }
 
   let interrupt = AtomicBool::new(false);
-  let outcome = connection
-    .prepare_fetch(gix::progress::Discard, Default::default())?
-    .receive(gix::progress::Discard, &interrupt)?;
+  let prepared = connection.prepare_fetch(gix::progress::Discard, Default::default())?;
+  if prepared.ref_map().is_missing_required_mapping() {
+    trace!("The remote has none of {:?}.", refspecs);
+    return Ok(None);
+  }
+  let outcome = prepared.receive(gix::progress::Discard, &interrupt)?;
   trace!("Fetched: {:?}", outcome.status);
-  Ok(outcome)
+  Ok(Some(outcome))
 }
 
 /// Whether the fetch of `outcome` updated `local` from a ref the remote has: a branch the remote doesn't have maps to

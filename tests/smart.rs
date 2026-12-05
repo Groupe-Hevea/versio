@@ -87,6 +87,24 @@ fn missing_branch_with_a_stale_tracking_branch() {
   insta::assert_snapshot!("missing_branch_changes", sb.versio_with(&["-l", "smart", "changes"], &env));
 }
 
+/// Branches gone from the remote are asked for once, all together: not again one by one.
+#[test]
+fn gone_branches_are_fetched_once() {
+  let sb = Sandbox::with_github_remote();
+  let prs = missing_branch(&sb);
+  sb.git(&["push", "-q", "origin", "main", "--tags"]);
+
+  let api = FakeApi::start(sb.remote.clone().unwrap(), prs);
+  let env = [("GITHUB_GRAPHQL_URL", api.url.as_str()), ("GITHUB_TOKEN", "fake"), ("RUST_LOG", "versio=info")];
+  let out = sb.run_with(&["-l", "smart", "plan"], &env);
+  let logs = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+  assert!(out.status.success(), "{}", logs);
+  for branch in ["alpha-trick", "beta-fix"] {
+    let fetches = logs.lines().filter(|l| l.contains("Fetching") && l.contains(&format!("refs/heads/{}:", branch)));
+    assert_eq!(fetches.count(), 1, "{}: {}", branch, logs);
+  }
+}
+
 /// The commits of a best guess are placeholders, which apply to no project: they are not failed conventional commits.
 #[test]
 fn best_guess_commits_are_not_sized() {

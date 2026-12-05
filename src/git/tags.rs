@@ -31,7 +31,8 @@ impl Repo {
     }
     if self.writes {
       let outcome = fetch(repo, remote_name, &["+refs/tags/*:refs/tags/*"]).context("Can't fetch all tags")?;
-      let published = outcome.ref_map.mappings.iter().filter_map(|m| {
+      let mappings = outcome.map(|outcome| outcome.ref_map.mappings).unwrap_or_default();
+      let published = mappings.iter().filter_map(|m| {
         let name = m.remote.as_name()?.to_str().ok()?.strip_prefix("refs/tags/")?;
         Some((name.to_string(), m.remote.as_id()?.to_owned()))
       });
@@ -41,8 +42,8 @@ impl Repo {
       let outcome =
         fetch(repo, remote_name, &[&format!("+refs/tags/*:{}*", prefix)]).context("Can't fetch all tags")?;
       // Only the tags that the remote has now: the refs left from an earlier fetch may be stale.
-      let names =
-        outcome.ref_map.mappings.iter().filter_map(|m| m.local.as_ref()?.to_str().ok()?.strip_prefix(&prefix));
+      let mappings = outcome.map(|outcome| outcome.ref_map.mappings).unwrap_or_default();
+      let names = mappings.iter().filter_map(|m| m.local.as_ref()?.to_str().ok()?.strip_prefix(&prefix));
       *self.remote_tags.borrow_mut() = names.map(str::to_string).collect();
     }
     *self.fetched_tags.borrow_mut() = true;
