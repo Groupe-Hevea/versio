@@ -28,8 +28,11 @@ maintained. Compared with upstream 0.8.5, it:
 - ships static Linux binaries (x86_64 and arm64) that run on any
   distribution, with no OpenSSL, libgit2 or GnuPG dependency;
 - produces deterministic output (projects and hooks in id order);
-- refuses changelog templates fetched over plain http, and undoes a
-  failed release locally so that it can simply run again;
+- refuses changelog templates fetched over plain http;
+- when a release fails, from writing its files (setters and `post_write`
+  hooks included) to its push, puts the working tree, the branch and the
+  tags back where they were (but the files that git ignores), so that it
+  can simply run again; nothing is pushed unless all of it succeeded;
 - publishes attested release binaries, and has a
   [security policy](./SECURITY.md).
 

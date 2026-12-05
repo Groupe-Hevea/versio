@@ -214,7 +214,9 @@ along with their options and flags. You can always use `versio help` or
   to the commit, a tag or the push (say, the remote rejects the push),
   Versio undoes what the release did locally: its commit, its tags and
   the files it wrote or made (but those that git ignores). The
-  repository is left as it was, so the release can simply run again.
+  repository is left as it was, so the release can simply run again. At
+  the `none` VCS level, Versio doesn't touch git: there, the files it
+  wrote before the failure stay.
   - `--show-all` (`-a`): Show the run results for all projects, even
     those that weren't updated.
   - `--pause` (`-p <stage>`): Pause the release process before a stage
