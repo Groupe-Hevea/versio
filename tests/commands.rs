@@ -32,6 +32,26 @@ fn read_only_commands() {
   insta::assert_snapshot!("diff_unchanged", sb.versio(&["-l", "local", "diff"]));
 }
 
+/// A version that commands get and set: the previous one is the one that versio-prev recorded, not the current one.
+#[test]
+fn prev_of_a_command_location() {
+  let sb = Sandbox::local();
+  let config = "projects:\n  - name: app\n    id: 1\n    tag_prefix: app\n    version:\n      get: cat VERSION\n      \
+                set: tee VERSION\nsizes:\n  use_angular: true\n";
+  sb.commit("chore: seed", &[(".versio.yaml", config), ("VERSION", "1.0.0\n")]);
+  sb.git(&["tag", "-a", "-m", r#"{"versions":{"1":"1.0.0"}}"#, "versio-prev"]);
+  sb.commit("feat: app grows", &[("VERSION", "1.1.0\n")]);
+
+  assert_eq!(sb.versio(&["-l", "local", "show"]), "app : 1.1.0\n");
+  assert_eq!(sb.versio(&["-l", "local", "show", "--prev"]), "app : 1.0.0\n");
+  assert_eq!(sb.versio(&["-l", "local", "get", "--prev", "-i", "1", "-v"]), "1.0.0\n");
+  // Bumped by hand already: the release only tags it.
+  assert_eq!(
+    sb.versio(&["-l", "local", "release", "--show-all"]),
+    "  app : no change: already 1.0.0 -> 1.1.0\nRelease complete.\n"
+  );
+}
+
 #[test]
 fn diff_against_prev() {
   let sb = Sandbox::local();

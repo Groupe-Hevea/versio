@@ -87,6 +87,8 @@ impl Location {
     match self {
       Location::File(l) => l.read_value(files, root),
       Location::Tag(l) => Ok(l.read_value(tags, proj)),
+      // The getter reads the working tree: at a past commit, the version is the one that its release recorded, if any.
+      Location::Cmd(..) if let (Files::Commit(_), Some(recorded)) = (files, tags.latest(proj)) => Ok(recorded.clone()),
       Location::Cmd(getter, _) => getter.exec(root)
     }
   }
