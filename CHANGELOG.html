@@ -107,9 +107,2629 @@ html {
 <body>
 
 <h1>Changelog</h1>
-<p>The latest release was 2025-06-19.</p>
+<p>The latest release was 2026-12-05.</p>
 
 <!-- ### VERSIO BEGIN CONTENT ### -->
+<!-- ### VERSIO CONTENT 2026-12-05 ### -->
+<div class="release">
+  <div class="release-head"><span class="caret caret-down"></span>Release 1.0.0 : 2026-12-05</div>
+  <div class="nested active">
+    
+    
+    <div class="pr">
+      <div class="pr-head"><span class="caret"></span><a href="https://github.com/Groupe-Hevea/versio/pull/1">PR 1</a> (major): refactor!: modernize versio (gitoxide, musl, atomic push, restructuring)</div>
+      <div class="nested">
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/53753ca186142b5222ce9a0951b7b18214ba43e5">53753ca</a> (none): test(template): run the https redirect test on Linux only</div>
+          <pre class="msg nested">test(template): run the https redirect test on Linux only
+
+It trusts its own certificate authority through SSL_CERT_FILE, which the
+platform verifier reads on Linux but not on macOS, where it asks the
+keychain: the test failed there. The unit tests of the template cover
+the refusal of plain http on every platform.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/b499edcd33b5e79df55773cd6810c0e3e6bc760b">b499edc</a> (none): test(template): refuse an https template that redirects to plain http</div>
+          <pre class="msg nested">test(template): refuse an https template that redirects to plain http
+
+A local TLS server, trusted through SSL_CERT_FILE, serves a template, then
+a redirect to http: the template is read, and the redirect refused. The
+server uses rustls, already in the tree through reqwest, as a dev
+dependency. Skipped without openssl to make the certificates.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/8661af784662e1bed1bcf0e64c91fddc3765992a">8661af7</a> (none): test(release): sign the commit and the prev tag as git is configured</div>
+          <pre class="msg nested">test(release): sign the commit and the prev tag as git is configured
+
+With a throwaway SSH key and commit.gpgSign, tag.gpgSign and
+gpg.format=ssh, the release commit and the annotated versio-prev are
+signed, and both signatures verify. Skipped without ssh-keygen.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/663b953252a973f677b185e5d008409f9a1feed3">663b953</a> (none): test(set): commit and push a version set at the remote level</div>
+          <pre class="msg nested">test(set): commit and push a version set at the remote level
+
+`versio -l remote set` commits the new version, tags it, and pushes both.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/07811f06a35c86af02032eacbb403a4ca1fc1274">07811f0</a> (none): test(release): reject the push when someone else moved the prev tag</div>
+          <pre class="msg nested">test(release): reject the push when someone else moved the prev tag
+
+A real lease conflict: a hook moves versio-prev on the bare remote after
+the release fetched it. The push is rejected as stale, nothing is
+published, and the local repository is left as it was.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/90814c73ee4cb680b1f7b091f0e6d9751fe15de0">90814c7</a> (none): docs: describe the VCS detection and the config lookup as the code does</div>
+          <pre class="msg nested">docs: describe the VCS detection and the config lookup as the code does
+
+- a detached HEAD is detected at the local level, and at the remote one
+  with a single remote;
+- a GitHub remote is recognized by its host and path, whatever the form
+  of its URL (https with or without a user, ssh://, scp-like);
+- out of a repository, a config must be found from the current directory
+  up: the default config only applies in a repository, as upstream did.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/4266e2a14be5d9566e12c0033b1f6d2ad95f64fd">4266e2a</a> (patch): fix(config): look for the config in the parents of the current directory</div>
+          <pre class="msg nested">fix(config): look for the config in the parents of the current directory
+
+Out of a repository, versio looks for the config from the current
+directory up, but it walked the parents of the relative path &quot;.&quot;, which
+has none: a config in a parent directory was never found. The walk now
+goes up the absolute path.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/e9fda300085ea116f48838f30652342dc2f294d3">e9fda30</a> (none): docs: fix the commands and the claims that the code doesn&#39;t back</div>
+          <pre class="msg nested">docs: fix the commands and the claims that the code doesn&#39;t back
+
+- troubleshooting: plan has no --verbose (plan and its JSON template
+  tell the same); versio uses anyhow and tracing, not error-chain and
+  env_logger;
+- changelog: the command is `versio template`, and it takes every
+  template URL, not only builtin ones;
+- reference: init finds a `Dockerfile` only; TOML triple-quoted strings
+  are supported; a YAML alias is refused.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/f731c33d7b2af90eb0482b7e7db3bca28b59f3b3">f731c33</a> (none): docs: install this fork&#39;s release in the GitHub Actions examples</div>
+          <pre class="msg nested">docs: install this fork&#39;s release in the GitHub Actions examples
+
+The examples installed versio with chaaz/versio-actions/install, which
+installs upstream&#39;s binary. They now download this fork&#39;s release, check
+it against SHA256SUMS and its provenance attestation, and put it in the
+PATH.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/5d71f5e330e2b1982c45072ce6f7ba0401f3e2b7">5d71f5e</a> (none): docs: tell precisely what a failed release undoes</div>
+          <pre class="msg nested">docs: tell precisely what a failed release undoes
+
+The README said that versio &quot;undoes a failed release locally&quot;. Say what:
+the files written, by versio, its setters and its hooks, the commit and the
+tags, from the first write to the push; and that at the none level the
+files stay.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/91b9df32ca2b5ac05a61d8e5bfe32eaddca29a55">91b9df3</a> (none): docs: say that the identity of a release comes from the commit config</div>
+          <pre class="msg nested">docs: say that the identity of a release comes from the commit config
+
+The docs said that git&#39;s configuration, identity included, applies to
+the release commit and tag; versio sets their author, committer and
+tagger from the commit config (Versio &lt;noreply@versio.invalid&gt; by
+default). Say so, and tell signers to set that identity to the one of
+their key, and user.signingKey.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/709d9f8c1d9669b88e9661bcb79050cc6d64592b">709d9f8</a> (patch): fix(config): refuse optional on a tags or get/set location, even false</div>
+          <pre class="msg nested">fix(config): refuse optional on a tags or get/set location, even false
+
+The docs say that a tags or get/set location takes no `optional` key, but
+`optional: false` was accepted there. The key is now refused whatever its
+value.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/edd0d313f69f8a3b4618a234f0b891d8a59d4487">edd0d31</a> (patch): fix(scan): read the text of the XML element itself, not of a child</div>
+          <pre class="msg nested">fix(scan): read the text of the XML element itself, not of a child
+
+The XML scanner took the first text met once on the target element, the
+text of an element nested in it included, and so read or rewrote the
+wrong value. Only the target&#39;s own text is taken now.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/1616eaff111062ff71abf6d0aade4829096bb4fd">1616eaf</a> (patch): fix(config): refuse subs that versio can&#39;t expand</div>
+          <pre class="msg nested">fix(config): refuse subs that versio can&#39;t expand
+
+A project whose subs dirs don&#39;t hold &quot;&lt;&gt;&quot; panicked when versio looked for
+its subprojects, and so did a project with subs whose id has majors
+(&quot;1 [2]&quot;). Both are now refused when the config is read, with an error
+that says why.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/81b3ed474d3213c38f0d63e5235d886700f105ec">81b3ed4</a> (patch): fix(init): name each project of the generated config once</div>
+          <pre class="msg nested">fix(init): name each project of the generated config once
+
+init named every terraform module &quot;terraform&quot;, every Dockerfile directory
+&quot;docker&quot;, and each package by its own name: two of them made a config that
+doesn&#39;t load (&quot;name ... is duplicated&quot;). Projects found under the same name
+are now named after their directory, then numbered if that is still taken,
+as the tag prefixes are.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/2cf5c0e6f8214ded715f2b872fd53b5fad07ee10">2cf5c0e</a> (patch): fix(init): skip the root of a cargo workspace</div>
+          <pre class="msg nested">fix(init): skip the root of a cargo workspace
+
+init read the package name of every Cargo.toml, and aborted on the root of
+a workspace, which may have no package. Such a Cargo.toml is now skipped:
+its members are the projects.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/effc06f4ec80438cf48ec65add8d34402146bae3">effc06f</a> (patch): fix(scan): name the key that a JSON or TOML file is missing</div>
+          <pre class="msg nested">fix(scan): name the key that a JSON or TOML file is missing
+
+A JSON or TOML file without a key of the path failed with &quot;missing field
+`&lt;missing field&gt;`&quot;: the error now names the key.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/258d3834bd6f24909afbfd8b2fb498999a988cd2">258d383</a> (patch): fix(scan): count a YAML alias as a value, and refuse one as the version</div>
+          <pre class="msg nested">fix(scan): count a YAML alias as a value, and refuse one as the version
+
+The YAML scanner ignored aliases: the values after one in its sequence or
+map were taken for the one before, so versio read and rewrote the wrong
+element. An alias now takes its place like any value, and one where the
+version is expected is refused: &quot;the value is an alias&quot;.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/5bf7aa5a4b94a6bf6c713f4f81518b5e3a0206d4">5bf7aa5</a> (patch): fix(deps): make a release of the updates of the cargo dependencies</div>
+          <pre class="msg nested">fix(deps): make a release of the updates of the cargo dependencies
+
+Renovate typed every update build(deps), a change of no size: a security
+fix of a dependency never triggered a release. The cargo updates and the
+vulnerability alerts are now typed fix; the tools (aqua, GitHub Actions)
+stay build. Document that an update of the aqua registry needs
+`aqua update-checksum` too.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/ad9c1e848e33599e5922070abeca528f638e3f2f">ad9c1e8</a> (none): docs(release): tell how to create the first versio-prev tag</div>
+          <pre class="msg nested">docs(release): tell how to create the first versio-prev tag
+
+The fork has no versio-prev tag and only the deploy key may create tags.
+Document the one-time procedure: an admin lets their role bypass the
+&quot;release tags&quot; ruleset, tags the last upstream release (0.8.5) and removes
+the bypass.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/fb5d711285e666542259f3416730961e08bba462">fb5d711</a> (none): build(release): update the lockfile of the fuzz targets on a release</div>
+          <pre class="msg nested">build(release): update the lockfile of the fuzz targets on a release
+
+The fuzz targets are a workspace of their own that depends on versio by path:
+the post_write hook only updated the root Cargo.lock, so after a release
+`cargo clippy --manifest-path fuzz/Cargo.toml --locked` failed on main and on
+every pull request. The hook now updates fuzz/Cargo.lock too, which the
+release commit picks up as it stages every change.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/2876fca275ed6b1866073ac9f0f7583efe26989d">2876fca</a> (patch): fix(plan): print only what the template makes</div>
+          <pre class="msg nested">fix(plan): print only what the template makes
+
+plan --template appended the plain-text &quot;Unapplied&quot; section after what the
+template made, which broke the builtin JSON template. That section is now
+only part of the plain-text plan.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/c220d66d0bd4dcb7d4f9b5cca87a02c47c242467">c220d66</a> (patch): fix: write the logs to the standard error</div>
+          <pre class="msg nested">fix: write the logs to the standard error
+
+With RUST_LOG set, the logs went to the standard output along with what the
+command printed, which broke machine-read output such as
+plan --template builtin:json. They now go to the standard error.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/92c3a70e41938b82a9f0127f6c482fc0434edcb3">92c3a70</a> (patch): fix(smart): find the head of a pull request where GitHub keeps it</div>
+          <pre class="msg nested">fix(smart): find the head of a pull request where GitHub keeps it
+
+The head of a pull request was looked up as the branch of its headRefName on
+the remote: wrong for a pull request from a fork (often named main, which then
+stood for the whole branch), for a branch name used again, or for a branch
+pushed to after the merge; and lost with the branch once deleted.
+
+The query now asks for headRefOid, and versio fetches refs/pull/&lt;N&gt;/head,
+which GitHub keeps after the branch is gone: the span of the pull request ends
+at headRefOid once it is here, or else at that ref. Only when neither is
+reachable does it fall back to a best guess. The fake API pushes those refs
+and answers headRefOid, and so does the smart benchmark.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/b98a9eaca1b2cfd4661740e4a5d1e419210efeb2">b98a9ea</a> (none): perf(git): remember the branches the remote doesn&#39;t have</div>
+          <pre class="msg nested">perf(git): remember the branches the remote doesn&#39;t have
+
+The heads of the pull requests met at once are fetched together, but those
+gone from the remote were fetched again one by one when each pull request was
+looked up; and when the remote had none of them, the fetch together failed,
+so all of them were. A fetch that names only refs the remote lacks now ends
+without error, and the branches it asked for in vain are remembered as
+missing: looking them up fails at once.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/5b75a189e7e7d9ce7c902b16e9e09137094f27ed">5b75a18</a> (patch): fix(release): read the config after catching up with the remote</div>
+          <pre class="msg nested">fix(release): read the config after catching up with the remote
+
+At the remote levels, a release read .versio.yaml before it fetched the
+branch and fast-forwarded it: a change of the config pushed to the remote
+was only used by the next release. The branch is now brought up to the remote
+first, then the config is read.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/426ca3d958326396bfeb4860e27f3ff1d633b936">426ca3d</a> (patch): fix(release): tell why each ref of a rejected push was rejected</div>
+          <pre class="msg nested">fix(release): tell why each ref of a rejected push was rejected
+
+A push rejected by the remote, or for a stale lease, could fail with no more
+than &quot;status: 7&quot; from git. The error now ends with git&#39;s porcelain line of
+each rejected ref, which says why.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/eff45eb8395f952fe3bac08d174738fd0eeae97c">eff45eb</a> (patch): fix(release): undo a release that fails before its commit</div>
+          <pre class="msg nested">fix(release): undo a release that fails before its commit
+
+A release whose write, setter or post_write hook failed left what it had
+written so far in the working tree, which the next run refused as not
+current. That phase now runs under the same undo as the commit, tags and
+push: the changes to tracked files go, and so do the files it made, but those
+that git ignores. A resumed release still keeps its files.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/0f33a0f1514af32cc7423523be1caaade3737def">0f33a0f</a> (none): test(release): restore the tests of formatted chain and also values</div>
+          <pre class="msg nested">test(release): restore the tests of formatted chain and also values
+
+The previous commit dropped them by mistake while it rewrote the test next to
+them.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/bfa6d4f79dabe8cf3419a95d27c359a1557efe62">bfa6d4f</a> (patch): fix(release): commit new files but the ignored ones, as upstream did</div>
+          <pre class="msg nested">fix(release): commit new files but the ignored ones, as upstream did
+
+The release committed only the changes to tracked files and the files versio
+wrote, and failed (&quot;paths are ignored&quot;) when one of those was ignored by git.
+Upstream committed every change, new files included, but the ignored ones:
+files made by a post_write hook or during a paused release, which the
+reference promises to commit, were left out.
+
+The commit now stages all changes but the ignored files and the paused file,
+and leaves out an ignored file that versio wrote instead of failing.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/1f57fb954ef9389228dfb6535368330f27c4e7ea">1f57fb9</a> (patch): fix(git): hand the token of the environment to GitHub over https only</div>
+          <pre class="msg nested">fix(git): hand the token of the environment to GitHub over https only
+
+GITHUB_USER / GITHUB_TOKEN went to any host the fetch or push asked, over
+any protocol, and the push added them after git&#39;s configured helpers, so a
+stored credential answered first, unlike in the fetch.
+
+They now go only to GitHub over https (the host of GITHUB_SERVER_URL when
+set, or else github.com): the fetch hands any other request to git&#39;s
+configured helpers, and the push clears those helpers before its own, but
+only takes them for a GitHub https remote. GITHUB_GRAPHQL_URL must be https
+too, but to this machine, and it is documented.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/b48ec915cf25faabe67114b0433c1642c66facd0">b48ec91</a> (patch): fix(plan): read from a branch ahead of the remote as a release does</div>
+          <pre class="msg nested">fix(plan): read from a branch ahead of the remote as a release does
+
+At the remote levels, a release from a branch ahead of the remote works up to
+the local HEAD, but the commands that only read read the remote&#39;s head: plan
+no longer showed what the release would release. They now follow the same
+rule without moving anything: up to the local HEAD of a branch ahead, the
+remote&#39;s head of a branch behind, and a diverged branch is refused.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/a9179f4ea5b4d4ac61596746938ebfc6f05bf007">a9179f4</a> (patch): fix(release): read the repository for a dry run or the changelogs only</div>
+          <pre class="msg nested">fix(release): read the repository for a dry run or the changelogs only
+
+release --dry-run and --changelog-only commit nothing, but opened the
+repository as a release does: at the remote levels, they took the remote&#39;s
+tags over the local ones and fast-forwarded the branch. They now read it as
+plan does, and leave the local tags and branch where they are.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/084beec2c281d6ac8fa200ebc78db98a35adb695">084beec</a> (patch): fix(smart): walk the history GitHub knows from a branch ahead</div>
+          <pre class="msg nested">fix(smart): walk the history GitHub knows from a branch ahead
+
+At the smart level, a release from a branch ahead of the remote asked the
+GitHub API for the history of the local HEAD, which GitHub doesn&#39;t know: the
+release failed with &quot;GitHub API returned no commit history&quot;.
+
+The walk now starts from the remote&#39;s head, and the commits only here count as
+commits outside any pull request, as at the remote level. The fake API answers
+no commit for one the remote lacks, as GitHub does.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/9d41be43207c6261efc8abb49ba5b2478580cd07">9d41be4</a> (patch): fix(release): publish tags against where the remote has them</div>
+          <pre class="msg nested">fix(release): publish tags against where the remote has them
+
+The push decided what to skip and what to lease from where each tag was here
+before the release. A tag made here only, by a release at the local level, was
+skipped when tagged again on the same commit, so the remote never got it, and
+one that had to move was leased against a value the remote never had, which
+it always rejected.
+
+The release now records where the remote has each tag when it fetches them, and
+pushes against that: a tag the remote has there is skipped, one it lacks is
+pushed without a lease, and one it has elsewhere is leased against the remote&#39;s
+value. A resumed release fetches the tags before it moves them.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/b0515510ab2dea9bd4b0d32b56993f87d84addeb">b051551</a> (patch): fix(release): replace a formatted value that isn&#39;t a bare version</div>
+          <pre class="msg nested">fix(release): replace a formatted value that isn&#39;t a bare version
+
+A location with a format holds the version as its format writes it, such as
+^1.0 or v1.2.3: refusing every value that isn&#39;t a version broke the chains
+and also-files that use one. Only a location without a format requires a bare
+version; with a format, the value must still be written as it reads.
+
+The format of docs/chains.md didn&#39;t parse either: liquid filters take their
+arguments after a colon.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/06d56a80718d27ae154be2fcfe59d7ce9fc275df">06d56a8</a> (none): chore: drop the code owners</div>
+          <pre class="msg nested">chore: drop the code owners
+
+The repository is maintained mostly by one person: merging no longer
+needs an approval, so the code owners would only request reviews from
+the whole team on every pull request.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/49a6d9497e7af841669ef9062407bcb0882b7e20">49a6d94</a> (none): docs: record how versio scales, and how to measure it</div>
+          <pre class="msg nested">docs: record how versio scales, and how to measure it
+
+docs/performance.md says how to run the benchmarks of bench/, records the time
+and peak memory of the main points before and after the work that made versio
+scale (and of each step), where it breaks now, the choices it made (object
+cache, threads, GraphQL requests in flight, the walk for the latest tags),
+and how a commit-graph helps a large repository in CI. The README and the
+contributing guide point to it.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/8d84a7349d3b04ce0ffa596e1a9bdb8a380d725d">8d84a73</a> (none): test(plan): plan a history long enough to be diffed on several threads</div>
+          <pre class="msg nested">test(plan): plan a history long enough to be diffed on several threads
+
+The scenarios have a handful of commits, too few for the commits to be diffed
+on several threads. The harness can now make many commits at once through
+git fast-import; 1500 commits since the previous release, spread over two
+projects and a file of none, each land in the changelog of their project, in
+order.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/e83d23275146b3d8e59ce979845011a1a397718b">e83d232</a> (none): test(fuzz): check what the builtin changelogs make of any text</div>
+          <pre class="msg nested">test(fuzz): check what the builtin changelogs make of any text
+
+The changelog target only checked that the builtin templates render. It now
+reads the JSON changelog back and finds the title, summary, message and link
+as they were, and checks that the texts add no markup to the HTML changelog:
+it has as many tags as with plain texts.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/8b4858598a9c8ab1231d5cc883e979ca524db949">8b48585</a> (none): ci: build and lint the fuzz targets on every pull request</div>
+          <pre class="msg nested">ci: build and lint the fuzz targets on every pull request
+
+The fuzz crate only built in the weekly fuzzing, with nightly: a change of
+versio&#39;s API, or of its dependencies (its lock file), broke it unseen. It
+builds on stable without the sanitizers, so `task lint` now runs clippy on it,
+with -D warnings and its lock file; the CI caches its build too.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/74f0b5eea73cc6af747a7b9d7fe0e8895ab64618">74f0b5e</a> (patch): fix(release): refuse to replace a value that isn&#39;t a version</div>
+          <pre class="msg nested">fix(release): refuse to replace a value that isn&#39;t a version
+
+Reading a version refuses a value that isn&#39;t one, but a release found the value
+it replaces without that check: it wrote over `&quot;abc&quot;` or `1.2.3.4` when the
+project&#39;s file held one at its path. Picker::scan, which finds what a release
+replaces, now refuses it as Picker::find does.
+
+The fuzz targets still scan any value (fuzzing::find), and expect a release to
+refuse what isn&#39;t a version. The lock file of the fuzz crate gains liquid-core,
+which versio now depends on.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/48ee177375038870a053182c312c35efaa900ba6">48ee177</a> (patch): fix(scan): refuse a JSON file with content after its document</div>
+          <pre class="msg nested">fix(scan): refuse a JSON file with content after its document
+
+The JSON scanner stopped reading once it had the value: `{&quot;version&quot;: &quot;1.2.3&quot;} x`
+gave 1.2.3, where a JSON parser refuses the file. Only whitespace may now follow
+the document.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/caa4842e5558eeb3855b4753c6e8b39d60bbc0ff">caa4842</a> (patch): fix(template): escape the texts of the builtin HTML changelog</div>
+          <pre class="msg nested">fix(template): escape the texts of the builtin HTML changelog
+
+The builtin:html template wrote the titles, the commit summaries and messages,
+the dependency names, the links and the version as they were: a `&lt;` in a
+commit message became markup in the changelog, and a quote ended an href.
+Each of them now goes through the `escape` filter. The old content, which
+the template wrote itself, stays as it is.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/56d417e81bd34031479651e7d4fa41315f3767c9">56d417e</a> (patch): fix(template): make the builtin JSON changelog valid JSON</div>
+          <pre class="msg nested">fix(template): make the builtin JSON changelog valid JSON
+
+The builtin:json template wrote each text between quotes as it was: a quote,
+a backslash or a line break in a title or a commit message broke the document.
+A dependency had a comma after its last field, and the pull requests had none
+between them.
+
+Changelog templates now have a `json` filter, which writes a text as a JSON
+string, and the template writes every text through it, with commas only
+between the items of a list. A test renders two pull requests and two
+dependencies with such texts and reads the document back.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/f62b85e9bb49c6b2aaa6c822e84d82f414512101">f62b85e</a> (patch): fix: end quietly when the reader of the output goes away</div>
+          <pre class="msg nested">fix: end quietly when the reader of the output goes away
+
+`versio plan | head` panicked once `head` had its lines: print! panics on a
+broken pipe. The commands now write through output::emit, which fails with
+ClosedOutput then, and main ends with status 0, without a message.
+
+A git that fails before reading all its input (update-ref, tag) now reports its
+own error rather than the broken pipe of its standard input.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/8878ff610a3302227bfa43d5567dcf4485c4aec5">8878ff6</a> (patch): fix(release): pass the annotation of the previous release tag on stdin</div>
+          <pre class="msg nested">fix(release): pass the annotation of the previous release tag on stdin
+
+The annotation of the previous release tag holds the version of every project,
+and went to `git tag --message` as one argument: from about 8000 projects it
+is longer than Linux allows an argument to be (128 KiB), and the release failed
+with E2BIG, saying &quot;is it installed and in the PATH?&quot;. It now goes through
+`git tag --file=-`, which cleans the message up the same way.
+
+Only a `git` that can&#39;t be found is now said to be maybe not installed; any
+other failure to run it says why.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/d45c5f17b021c0a64914a9db47a6954036390a76">d45c5f1</a> (none): perf(git): diff the commits of a long walk on several threads</div>
+          <pre class="msg nested">perf(git): diff the commits of a long walk on several threads
+
+Once the plan reads the history only once, diffing each commit against its
+parent is most of its time. The commits of a walk are now diffed ahead of
+reading them, on up to 8 threads (with at least 256 commits each), each with
+its own handle on the repository and a share of the object cache. The results
+are only kept by commit, and read in the order of the walk, so the plan is the
+same; a commit that fails to diff is left to the sequential path, where its
+error shows as before.
+
+Planning 50k commits takes 0.9 s instead of 3.6 s, and 200k commits of 10
+files in 3000 projects 12 s instead of 57 s, for about 30 to 130 MB more.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/c08decfa08bb526491cec4f28aeb49384390dc1c">c08decf</a> (none): perf(github): tell in constant time whether a pull request has a commit</div>
+          <pre class="msg nested">perf(github): tell in constant time whether a pull request has a commit
+
+A pull request searched its commits, and its excluded commits, one by one: &quot;PR
+zero&quot; holds every commit since the previous release and excludes each squash
+merge, so listing its included commits took the number of commits times the
+number of squash merges. Both are now also kept as sets.
+
+The GraphQL requests stay at 6 in flight: GitHub&#39;s secondary rate limits allow
+2000 points a minute, and 6 requests of 200 ms each already make 1800.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/8cf1b417fc76af78152f5aedb89a682aaf92db51">8cf1b41</a> (none): perf(tags): look each commit up once when finding the latest tags</div>
+          <pre class="msg nested">perf(tags): look each commit up once when finding the latest tags
+
+Walking back from HEAD to find the latest tag of each project went through
+every project still looking at every commit: 200k commits and 2250 projects
+with tags made 450M lookups, 12 s of `versio show`. The tags are now indexed by
+commit, then by project: a commit is looked up once.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/e021f0e77445d16506283fbc8b99db0cf2e9524d">e021f0e</a> (none): perf(tags): match a project&#39;s tag pattern only against the tags it can match</div>
+          <pre class="msg nested">perf(tags): match a project&#39;s tag pattern only against the tags it can match
+
+Each project matched its tag patterns against every tag of the repository:
+3000 projects and 50k tags made 150M glob matches. The tags are sorted, so the
+ones a pattern can match, which start with its literal start, are together:
+only those are matched now.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/8c11db03de559dc53aafe39e812ca57e4eb7f1c1">8c11db0</a> (none): perf(release): write the tags of the projects in one update-ref transaction</div>
+          <pre class="msg nested">perf(release): write the tags of the projects in one update-ref transaction
+
+A release ran `git tag` once for each project: 3000 projects took 1.3 s of
+processes. The lightweight tags are now written together by one
+`git update-ref --stdin`, all or none; a tag listed twice ends where it is
+listed last, as before. The previous release tag stays annotated, and signed as
+the git configuration says, through `git tag`. Undoing a failed release
+lists each tag once through a set rather than a search of those before it.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/266b6c0d2efdda61d9b1b2c7f06e98198dda32d5">266b6c0</a> (none): perf(plan): read the config of a commit only when it changed it</div>
+          <pre class="msg nested">perf(plan): read the config of a commit only when it changed it
+
+Reading what the projects covered at each commit looked .versio.yaml up in the
+tree of every commit. The walks go from child to parent: a commit with one
+parent that didn&#39;t change the config tells its parent&#39;s config, which is then
+taken from it. The subprojects still expand at each commit.
+
+Planning 50k commits takes 3.7 s instead of 5.2 s.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/2d958bbc26973c024ae1a0aeaee40690bebcb8da">2d958bb</a> (none): perf(git): keep the objects read from the repository in a 64 MiB cache</div>
+          <pre class="msg nested">perf(git): keep the objects read from the repository in a 64 MiB cache
+
+Walking and diffing the history reads the same trees over and over; gitoxide
+keeps no object in memory unless told to. With a 64 MiB cache (unless the git
+configuration sizes it), planning 50k commits takes 5.2 s instead of 7.1 s, and
+showing the projects 0.28 s instead of 1.1 s, for about 75 MB more memory.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/d03b2aa770bbbc2249fdb97f90688563f67dd97f">d03b2aa</a> (none): perf: walk the history and diff each commit once for all the phases</div>
+          <pre class="msg nested">perf: walk the history and diff each commit once for all the phases
+
+A release walked the commits since the previous release up to three times
+(the old tags, the plan, the last commits of the projects), diffed each commit
+twice, and read what the projects covered at each commit twice.
+
+The repository now keeps a walk that went to its end, by where it starts and
+what it hides, and the files that each commit changed; the monorepo keeps what
+the projects covered at each commit, which the plan and the last commits share.
+The last commits only read the ids of the commits, not their messages.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/dd29f66ebdaceb6780a47b98bb381c8b9f1aa9c9">dd29f66</a> (none): perf(plan): log a commit only in the changelogs of the projects it changes</div>
+          <pre class="msg nested">perf(plan): log a commit only in the changelogs of the projects it changes
+
+Each pull request was logged in every project, with every commit, and a file
+only flagged a commit as applying to a project: the plan held C x P logged
+commits, a gigabyte for 1000 projects and 50k commits, which sorting and
+deduplicating the changelogs then went through.
+
+A project now gets the pull request only when one of its commits applies to it,
+and only with those commits; the pull request keeps all of them in case it
+changes no project. The commits that don&#39;t apply were never shown, and the
+same commit applies alike in every pull request it is in, so the plan and the
+changelogs are unchanged. Every current project still gets a size and an empty
+changelog once a pull request is planned.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/422476f233df1bde32923fbf24bc53dc0820d7f6">422476f</a> (none): perf(plan): match each changed file only against the projects that may cover it</div>
+          <pre class="msg nested">perf(plan): match each changed file only against the projects that may cover it
+
+Planning a release matched every file of every commit against the patterns of
+every project, and finding the last commit of each project did the same, with a
+linear search of the current projects for each match: C x F x P glob matches,
+and P x P lookups for each file in a release.
+
+The coverage of a config is now indexed by the literal directory each include
+pattern starts with (Coverages): a path is only matched against the projects
+whose includes start with one of its directories. A project with a pattern that
+doesn&#39;t compile is matched against every path, so that its error shows where it
+did. The config indexes its projects by id, so get_project is a lookup.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/d50252537d4e99b2fc01139e66ccdfdce39fe6d6">d502525</a> (none): build(bench): generate stress monorepos and time versio on them</div>
+          <pre class="msg nested">build(bench): generate stress monorepos and time versio on them
+
+bench/gen.py writes a deterministic monorepo of P projects, C commits of F
+files and T tags (or N squash-merged pull requests of K commits) through git
+fast-import. bench/stress.sh times show, plan, release --dry-run and release
+on it (wall time, peak RSS, and an md5 of what each printed or left in the
+refs, so that two builds can be compared); bench/smart.sh does the same at the
+smart level against a fake GitHub GraphQL API. Run them with
+task bench:stress and task bench:smart.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/89bfe2ceb882a6c8cd6fe0ea29a3d33e9cef3d44">89bfe2c</a> (none): docs: how to fuzz versio</div>
+          <pre class="msg nested">docs: how to fuzz versio
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/d7fe547cbec29eb483e3ef8491f7190eafe1ba2a">d7fe547</a> (none): ci: fuzz every target each week</div>
+          <pre class="msg nested">ci: fuzz every target each week
+
+The fuzz workflow runs each target for ten minutes every Monday (or as long
+as asked when run by hand), with the nightly toolchain that cargo-fuzz&#39;s
+sanitizers need, and uploads the crashes it finds.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/5316e97a37b44981a52f25aa9c684f42f910b878">5316e97</a> (none): test(fuzz): fuzz the scanners, the config and the parsers</div>
+          <pre class="msg nested">test(fuzz): fuzz the scanners, the config and the parsers
+
+A cargo-fuzz crate in fuzz/, a workspace of its own, with ten targets:
+
+- scan_json, scan_yaml, scan_toml, scan_xml: a path then a file. When a
+  value is found, a release replaces exactly its bytes, and a version
+  written there is read back at the same place; a refusal must be due to
+  a value not written as it reads.
+- config: reading a .versio.yaml.
+- version: parsing, bumping (a bump is greater) and the total order.
+- commit_kind: the conventional commit type of a message.
+- github_remote: the owner and repository of a remote URL.
+- prev_annotation: the annotation of versio-prev reads back the same once
+  written.
+- changelog: the builtin templates render any pull request and commit text.
+
+They reach versio through the &quot;fuzzing&quot; feature (a hidden fuzzing module),
+which the lint task now checks. The corpus starts from the test fixtures and
+was minimized to edge coverage after a first campaign. `task fuzz` runs a
+target for a while.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/002ccb6fe1bc206f13778d4c0952bcd3928118ad">002ccb6</a> (patch): fix(scan): replace a version over the length it is written in</div>
+          <pre class="msg nested">fix(scan): replace a version over the length it is written in
+
+A release checked that the bytes from where the value starts were the value,
+but replaced only as many bytes as the value has. An escaped value can begin
+with the value itself: `&quot;1.2.3\\&quot;` reads 1.2.3 followed by a backslash, and its
+release left half an escape behind, breaking the file.
+
+A mark now knows the length of its value as written: between the quotes of a
+JSON, TOML or YAML string, the content of a TOML multi-line string, the text of
+a YAML block (without the line breaks its chomping drops). A release replaces
+exactly that, and only when it is the value. An empty YAML block, which starts
+at its indicator, is an empty value, refused like the others. Found by fuzzing
+the scanners.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/72c590202b8d00c1b4e4336261b29a38d7c0fe97">72c5902</a> (patch): fix(scan): find the content of TOML multi-line strings</div>
+          <pre class="msg nested">fix(scan): find the content of TOML multi-line strings
+
+The TOML scanner placed every string one byte after its opening quote. The
+content of a multi-line string starts after its three quotes, and after the
+newline that TOML drops when it follows them: `version = &quot;&quot;&quot;1.2.3&quot;&quot;&quot;` was read
+right but couldn&#39;t be released. Found by fuzzing the TOML scanner.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/e5e1bd2792fb030cea299164319d002aa5c3b36d">e5e1bd2</a> (patch): fix(release): refuse to replace a version that isn&#39;t written as read</div>
+          <pre class="msg nested">fix(release): refuse to replace a version that isn&#39;t written as read
+
+A release replaces as many bytes as the value it read, from where the value
+starts. A value read through escapes (JSON and TOML unicode escapes, YAML hex
+escapes) or folded from several lines isn&#39;t written as is there: the release
+wrote a corrupted file, or panicked when the end fell inside a character. It
+now stops with an error that names the file. Found by fuzzing the scanners.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/e28a2e194309f231a5766b0463015f1ce31752a9">e28a2e1</a> (none): refactor: name the GitHub remote lookup and the annotation parsing</div>
+          <pre class="msg nested">refactor: name the GitHub remote lookup and the annotation parsing
+
+github_remote() reads the owner and repository of a remote URL, as both the
+GitHub lookup and its tests do. parse_annotation() reads the versions of the
+previous release tag&#39;s annotation, apart from the repository it comes from.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/31fc890483dec388b3a0bcc4e0c2c0d988cab36c">31fc890</a> (none): build(aqua): install cargo-fuzz from the local registry</div>
+          <pre class="msg nested">build(aqua): install cargo-fuzz from the local registry
+
+The standard aqua registry has no cargo-fuzz: describe its release assets in
+aqua/registry.yaml (x86_64 builds only) and pin it in its own import file.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/0403238360e44d96cc3c6d48f624c59c306ad6d5">0403238</a> (none): build: auditable binaries, an attested SBOM, and aqua split per tool</div>
+          <pre class="msg nested">build: auditable binaries, an attested SBOM, and aqua split per tool
+
+- aqua moves to aqua/: aqua.yaml imports one file per tool from
+  aqua/imports/, next to the checksums, the policy and a local registry
+  for the two tools the standard registry lacks (cargo-auditable,
+  cargo-cyclonedx). Trust it once with `aqua policy allow`; CI points
+  AQUA_POLICY_CONFIG at it.
+- Release (and CI) binaries are built with cargo auditable, which embeds
+  their dependency list (.dep-v0) for vulnerability scanners; CI checks
+  that the section is there.
+- The release generates a CycloneDX SBOM, attests it and publishes it.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/8374e2bdd53fcb5b7f7092a3b0e17c858c9e8f00">8374e2b</a> (none): chore: make Team Berlin the code owners</div>
+          <pre class="msg nested">chore: make Team Berlin the code owners
+
+The main ruleset requires one approval from a code owner, never from
+the last pusher; releases need a Team Berlin reviewer too.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/35169d6fccf45f976b2d16fbff236a1955196adc">35169d6</a> (none): refactor(git): narrow the visibility of what only the git module uses</div>
+          <pre class="msg nested">refactor(git): narrow the visibility of what only the git module uses
+
+get_oid, get_oid_head, Slice::date, FromTag::else_none and the time helpers
+become pub(super); commits_between_buf, Span::new, the CommitInfo accessors
+that only the module reads and the CommitConfig defaults become private.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/9b53343888abd6a06a89e8910c9bb764c05ba054">9b53343</a> (none): refactor(git): share the ref names, the repository lookup and the walk to HEAD</div>
+          <pre class="msg nested">refactor(git): share the ref names, the repository lookup and the walk to HEAD
+
+Behaviour-preserving deduplication inside the git module: tag_refname,
+tracking_ref, branch_refspec and merge_base replace copied format strings and
+calls, Repo::repo_and_root replaces four copies of the same destructuring, and
+commits_to_head reads the commits of commit_ids_to_head instead of repeating
+its level check.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/9a333bcb237104c2bec9d82f119c981c10034656">9a333bc</a> (none): refactor(git): move the pull request lookup next to the history walks</div>
+          <pre class="msg nested">refactor(git): move the pull request lookup next to the history walks
+
+Pure move: FullPr::lookup gathers the commits of a pull request with
+commits_between_buf, which only it uses.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/d6cafccc509c7b5f7c5c20278d1fa366ace3ab95">d6cafcc</a> (none): refactor(git): move the history walks and CommitInfo to history.rs</div>
+          <pre class="msg nested">refactor(git): move the history walks and CommitInfo to history.rs
+
+Pure move: the commits between two revisions or up to HEAD, their ids, the
+commits hidden from a walk, and CommitInfo with the files a commit changed.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/1a361871e615e16d24f8ceaf36dd4f6cbe030516">1a36187</a> (none): refactor(git): move Slice, the files of a commit, to slice.rs</div>
+          <pre class="msg nested">refactor(git): move Slice, the files of a commit, to slice.rs
+
+Pure move: Repo::slice, Slice and the path normalisation it uses.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/f3d0c3bc5e9924d62d716a01380391af5429ae35">f3d0c3b</a> (none): refactor(git): move listing, matching and fetching the tags to tags.rs</div>
+          <pre class="msg nested">refactor(git): move listing, matching and fetching the tags to tags.rs
+
+Pure move: tags_matching, the remote tags fetched apart from the local ones,
+commit_id, which reads a tag as the remote has it, and annotation_of.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/dcbe01bb6b47ffeb448fe37b0e02ffa5bd4e28e3">dcbe01b</a> (none): refactor(git): move fetching and the branch heads it finds to fetch.rs</div>
+          <pre class="msg nested">refactor(git): move fetching and the branch heads it finds to fetch.rs
+
+Pure move: get_oid and get_oid_head, catching up with the remote, the
+prefetch of pull request branches, the fetch itself and the credentials it
+takes from the environment, with their tests.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/aa833c8516a9932f1f46460b6cf3c37f69e5d02f">aa833c8</a> (none): refactor(git): move the commit, tagging, push and undo of a release to publish.rs</div>
+          <pre class="msg nested">refactor(git): move the commit, tagging, push and undo of a release to publish.rs
+
+Pure move: Written, Pending and the methods of Repo that change the local
+repository and publish it leave mod.rs unchanged.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/bb63ad02a32872067a5373a3e121ea99bef2600c">bb63ad0</a> (none): docs(git): put the GITHUB_USER / GITHUB_TOKEN comment on env_credentials</div>
+          <pre class="msg nested">docs(git): put the GITHUB_USER / GITHUB_TOKEN comment on env_credentials
+
+It sat above fetched_into, which it doesn&#39;t describe.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/1b119baff2899b7c60de0fd2acec578bb49dabfd">1b119ba</a> (patch): fix(release): push a branch ahead of the remote when a resume commits nothing</div>
+          <pre class="msg nested">fix(release): push a branch ahead of the remote when a resume commits nothing
+
+A paused release did not remember that the local branch was ahead of the
+remote: when the resume made no commit (the release files committed by hand,
+say), only its tags were pushed, and they could point at commits the remote
+lacked. The resume now fetches the branch of the remote again and pushes the
+local branch with the tags whenever it has commits the remote lacks, as a
+direct release does since 0fbc049. The paused file is unchanged.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/b39919c8bdc8331e10d89f03053c6e8659393342">b39919c</a> (none): docs: describe the security of the build and of the releases</div>
+          <pre class="msg nested">docs: describe the security of the build and of the releases
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/8f38920c04e03baa7eb5a4ff96035465ba13c47d">8f38920</a> (none): ci: run the OpenSSF Scorecard on main and every week</div>
+          <pre class="msg nested">ci: run the OpenSSF Scorecard on main and every week
+
+The analysis publishes its results to the OpenSSF API, and uploads its
+findings to code scanning. Its only job gets the permissions it needs: read
+the repository, write the findings, and authenticate to the OpenSSF API.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/890dd62eecb6da93aede2f1cb85975248837aa4d">890dd62</a> (none): docs: add a security policy</div>
+          <pre class="msg nested">docs: add a security policy
+
+How to report a vulnerability privately, which versions get fixes, what
+versio runs from .versio.yaml (even for read-only commands) and reaches on
+the network, and how to verify a release binary.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/64c9a98df742d368b4a80590f8450d8b9b654619">64c9a98</a> (none): build(aqua): verify every tool download against committed checksums</div>
+          <pre class="msg nested">build(aqua): verify every tool download against committed checksums
+
+aqua now checks each package it downloads against aqua-checksums.json, and
+refuses a package with no checksum. The checksums cover the platforms that
+run aqua: Linux, and macOS on arm64. Run `aqua update-checksum` after
+changing a version.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/d8bc1688248b96f33d8f361d038dfd96fd63d345">d8bc168</a> (major): fix(template)!: refuse changelog templates fetched over plain http</div>
+          <pre class="msg nested">fix(template)!: refuse changelog templates fetched over plain http
+
+A remote template renders the changelog that a release commits: fetched over
+plain http, it could be altered on the way. `http:` template URLs are now
+refused before any request, and `https:` ones refuse redirects to plain
+http.
+
+BREAKING CHANGE: `http:` template URLs are refused; use `https:`.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/45e1e83c7514d200b19daa7b2e7f96c379c62958">45e1e83</a> (none): chore: forbid unsafe code in the library and the executable</div>
+          <pre class="msg nested">chore: forbid unsafe code in the library and the executable
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/f7c72514d4c7cb354ccc58fc90c239afc00f3e2f">f7c7251</a> (none): test(plan): a best guess needs no size for the kind of its placeholders</div>
+          <pre class="msg nested">test(plan): a best guess needs no size for the kind of its placeholders
+
+Before the previous commit, a pull request whose branch is gone made the plan
+fail with &#39;Unknown kind &quot;-&quot;&#39; under a config with no size for `-` nor `*`.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/e7b66b369384ffe41bfe9ffc7d8b17ebea4ab76b">e7b66b3</a> (patch): fix(plan): show a best-guess pull request as such, and leave its placeholders unsized</div>
+          <pre class="msg nested">fix(plan): show a best-guess pull request as such, and leave its placeholders unsized
+
+A pull request whose branch is gone holds placeholder commits, with no files
+nor message. The plan showed it as &quot;Unapplied PR N&quot; with a commit of size fail
+and no message, and listed that placeholder among the non-parseable
+conventional commits; sizing it also required the config to have a size for
+the kind `-`. A placeholder never applies to a project, so it is no longer
+sized nor counted as failed, and the plan shows the pull request as
+&quot;PR N (branch gone): best guess&quot;, its commits by id only.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/83a5f09e99dab2446302383f7ecb268c368fe80e">83a5f09</a> (patch): fix(release): undo a failed release locally so that it can run again</div>
+          <pre class="msg nested">fix(release): undo a failed release locally so that it can run again
+
+When the commit, a tag or the push of a release failed, its commit and tags
+stayed in the local repository: run again, the release found nothing left to
+do and published nothing. A failed release now undoes them with Repo::undo, as
+a failed resume does, and also discards the files it wrote, so the repository
+is back to how the release found it. A failed resume still keeps the written
+files, as the paused release left them.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/0fbc049916f8ef45e96f8bd8d019513c1884250a">0fbc049</a> (patch): fix(git): release from a branch ahead of the remote up to its local HEAD</div>
+          <pre class="msg nested">fix(git): release from a branch ahead of the remote up to its local HEAD
+
+A release at the remote levels computed the old tags and the latest commit of
+each project up to the remote head, but planned and pushed from the local
+HEAD. When the branch is ahead of the remote, everything now goes up to the
+local HEAD, and the branch is pushed with the release so that its tags never
+point at unpublished commits. A branch that has diverged from the remote is
+refused with a clear error, before anything changes.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/e7fcef2d9414f16a438f047c0fa058529a339476">e7fcef2</a> (none): perf(mono): look for the latest commit of each project only when committing</div>
+          <pre class="msg nested">perf(mono): look for the latest commit of each project only when committing
+
+Opening the monorepo looked for the latest commit of each project, which
+walks every commit since the previous release, diffs it and reads the
+config of its time. Only a commit needs it (to tag a project that the
+release doesn&#39;t change), so `Mono::commit` now looks for it, and the
+walk streams the commits and stops once every project has its latest
+commit, which retires `line_commits_head`.
+
+On a clone of allopneus-ci with 1000 commits since versio-prev, at
+-l local: show goes from 209.5 ms to 11.2 ms, plan from 414.5 ms to
+213.5 ms. Their outputs, and a full release (tags and commit), are the
+same.
+
+Trade-off: an error met on the way (a past config that can&#39;t be read,
+say) now only fails `set` and `release`, the commands that commit; the
+commands that only show versions no longer stop on it. `plan` still
+reads the past configs to size the changes.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/ab0837654181c3b70561655e55512b54df950e2e">ab08376</a> (none): test(pause): resume and abort from a subdirectory</div>
+          <pre class="msg nested">test(pause): resume and abort from a subdirectory
+
+Both already find the paused file at the root of the repository, since
+versio moves to the root before running any command: pin it. The
+harness can now run versio from a subdirectory.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/e5abddcc08853cdd76068e7022f95a6a434bb8ef">e5abddc</a> (patch): fix(release): keep a release paused until its resume succeeds</div>
+          <pre class="msg nested">fix(release): keep a release paused until its resume succeeds
+
+`release --resume` deleted .versio-paused before committing, tagging and
+pushing, so a resume that failed (a rejected push, say) could neither be
+retried nor aborted, and it left its commit and tags behind. The file is
+now deleted only once the release is complete, and the commit explicitly
+leaves it out. When the resume fails, versio undoes what it did locally:
+the tags go back where they were, the branch and index to before the
+release commit (the working tree keeps the written files), so the
+release is paused exactly as before, ready for another --resume or an
+--abort.
+
+The test of a rejected push now shares a helper that makes the remote
+refuse an update.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/3d135c7f788468fea1500502b35196f4742475cc">3d135c7</a> (patch): fix(git): leave the current branch alone when a command only reads</div>
+          <pre class="msg nested">fix(git): leave the current branch alone when a command only reads
+
+At the remote levels, every command fetched the current branch and
+fast-forwarded the branch and working tree to it, so `versio plan` or
+`show` could move the checkout as a side effect. Only `set` and
+`release` now do: a command that only reads fetches the branch into its
+remote-tracking branch and reads the commits from there, its HEAD being
+the remote head of the branch, while the versions still come from the
+working tree.
+
+As nothing moves, a read at the remote levels honours --no-current, as
+at the local level; a write still requires a clean working tree.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/a1e108dedb6b3aaabac8086c3000f1bad75abd57">a1e108d</a> (patch): fix(git): leave the local tags alone when a command only reads</div>
+          <pre class="msg nested">fix(git): leave the local tags alone when a command only reads
+
+At the remote levels, every command fetched +refs/tags/*:refs/tags/*, so
+a mere `versio info` or `plan` silently overwrote the local tags with
+the remote&#39;s. A command that only reads now fetches the remote&#39;s tags
+apart, under refs/versio/tags/&lt;remote&gt;/, and reads those the remote
+advertised in this fetch in place of the local tags of the same names:
+it still sees the remote&#39;s state (a versio-prev moved by another release,
+say) without changing a local ref. The tag names that versio resolves
+(the previous release tag, mostly) go through the same lookup.
+
+`set` and `release` still fetch the tags over the local ones: they
+build on them, and lease the tags they move from where the remote has
+them. Which kind of command runs is now part of `VcsState`.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/687af81d43237e6f88babedc0624ab876cd88c3c">687af81</a> (patch): fix(git): fetch exactly the refspecs asked for</div>
+          <pre class="msg nested">fix(git): fetch exactly the refspecs asked for
+
+gitoxide&#39;s `with_refspecs` adds the given refspecs to those of the
+remote&#39;s configuration (usually +refs/heads/*:refs/remotes/origin/*), so
+fetching one branch, or the tags, fetched every branch of the remote.
+The fetch now replaces the configured refspecs with the requested ones.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/6cb312d94fdebaf8ed37404157a3911565e7eb9f">6cb312d</a> (patch): fix(git): trust a pull request branch only if the remote has it</div>
+          <pre class="msg nested">fix(git): trust a pull request branch only if the remote has it
+
+Fetching a branch that the remote no longer has updates nothing and
+doesn&#39;t fail, so the lookup of a pull request whose branch was deleted
+read whatever remote-tracking branch was left from an earlier fetch,
+possibly a stale one at an unrelated commit, as its head. Like the joint
+fetch of several branches already did, a single fetch now checks that the
+remote advertised the branch; if not, the pull request falls back to a
+best guess, as it does for a branch that can&#39;t be fetched.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/03463e49118ea9ad26b21e4eea7f91922d7e15a0">03463e4</a> (patch): fix(plan): show the pull requests that apply to no project with their commits</div>
+          <pre class="msg nested">fix(plan): show the pull requests that apply to no project with their commits
+
+`plan` meant to list the pull requests that touch no project as
+&quot;Unapplied PR N&quot; (or &quot;Unapplied commits&quot; for those outside any pull
+request), but never did: the record of such a pull request was created
+without commits and never given any, and the output only showed the
+commits that apply to a project, which none of them does. The record now
+gets each commit of its pull request, and `plan` lists them all, their
+messages trimmed as for the other pull requests.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/830b195a281e4dc9cacc55c61c89acdcfce60f6b">830b195</a> (patch): fix: list pull requests, changes and files in the order they are found</div>
+          <pre class="msg nested">fix: list pull requests, changes and files in the order they are found
+
+At the smart level, the order of the ineffective pull requests of a plan,
+of the groups and commits of `changes`, and of `files` came from
+iterating hash maps, so it varied between runs. Worse, the commits of a
+span came from a hash map too: the order in which pull requests were
+discovered, and so which one lists a commit and which marks it as a
+duplicate, could vary. The commits of a span now keep the order of the
+history, the groups come in discovery order and the commits in the order
+they were found. The tests no longer sort the output before comparing it,
+and check that runs agree.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/5428c7e9b5327fc5344975937299a8ebef40c79a">5428c7e</a> (patch): fix(github): start the first span at the commit of the previous release</div>
+          <pre class="msg nested">fix(github): start the first span at the commit of the previous release
+
+The first span began at the name of the previous release tag
+(`versio-prev`), while the step that drops what a span&#39;s start reaches
+looks for commit ids: it never matched, so the commit of the previous
+release (and any ancestor the time filter let through) showed up in the
+changes, with any pull request it belongs to. A span now starts at the
+commit its base resolves to. `FullPr.base_oid`, which held a revision
+spec rather than an id, becomes `base`, next to the resolved
+`base_commit`.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/39ad33b1a37525c72e2f3571e8add50b82369f49">39ad33b</a> (patch): fix(git): read the env credentials by one rule for fetch and push</div>
+          <pre class="msg nested">fix(git): read the env credentials by one rule for fetch and push
+
+The fetch read GITHUB_USER / GITHUB_TOKEN with `env::var` (set and valid
+Unicode, empty accepted) while the push used `var_os` (merely set), so
+they could disagree on whether the environment holds credentials. One
+`env_credentials` helper now decides for both: both set, not empty and
+valid Unicode.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/8e63eead808c9d33bfce27394b80035c64a63b84">8e63eea</a> (patch): fix(cli): warn that set and release ignore --no-current</div>
+          <pre class="msg nested">fix(cli): warn that set and release ignore --no-current
+
+`set` and `release` commit, so they always check that the working tree is
+clean: `--no-current` was silently dropped for them. They now say so on
+stderr.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/bcb0d305dd6fec862ae1b60f1571807120fcba80">bcb0d30</a> (patch): fix: name the unknown project the same way in every command</div>
+          <pre class="msg nested">fix: name the unknown project the same way in every command
+
+`get -i 99` failed with &quot;No such project.&quot; while `set -i 99` said &quot;No
+such project 99&quot;, and `plan -t` &quot;No such project ID 99&quot;. One
+`ConfigFile::project` now looks a project up for all of them, with one
+message that names the id: &quot;No such project 99.&quot;
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/be89caae16902ae109f2d3fa0f476433eba5fb01">be89caa</a> (patch): fix(cli): declare the conflicts between options to clap</div>
+          <pre class="msg nested">fix(cli): declare the conflicts between options to clap
+
+The options that can&#39;t go together (`--vcs-level` with its bounds, one
+bound without the other, `get --prev` without a project, and the release
+modes) were checked by hand after parsing. clap now refuses them itself,
+naming the exact options at fault rather than a whole list:
+
+  error: the argument &#39;--dry-run&#39; cannot be used with &#39;--abort&#39;
+
+instead of &quot;dry-run can&#39;t be used with pause, resume, abort, or
+changelog-only&quot;. The checks that depend on the config (a project to name
+when there are several) stay by hand.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/e33f8b589198d90a49f42c4c829e0052eb215e42">e33f8b5</a> (patch): fix(config): compile line patterns when the config is read</div>
+          <pre class="msg nested">fix(config): compile line patterns when the config is read
+
+A `pattern` was compiled each time a version was read, so a bad regex
+only failed the commands that read through it, with no hint of where it
+was in the config. It is now compiled once when the config is read: a
+pattern that doesn&#39;t compile, or has no capture group for the version, is
+refused then, with its location. The Debug form of a line picker still
+shows the pattern as written.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/c638ce56faca42297bc7c17469136af11f2ea583">c638ce5</a> (patch): fix(config): refuse an empty parts target when the config is read</div>
+          <pre class="msg nested">fix(config): refuse an empty parts target when the config is read
+
+`json: []` (or the same for another format) passed the config check and
+then panicked in the scanner, which needs at least one part to look for.
+An empty list is now refused when the config is read, with its location.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/f00497c02305b677924c80e1a1f73e044b791e40">f00497c</a> (patch): fix(config): refuse negative and fractional indexes in a parts list</div>
+          <pre class="msg nested">fix(config): refuse negative and fractional indexes in a parts list
+
+The numbers of a parts list (`json: [a, -1]`) were converted with `as
+usize`: -1 became usize::MAX and 1.5 became 1, so the scan silently
+looked elsewhere than written. A negative, fractional or too large index
+is now refused when the config is read, with its location.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/3255d195027295b1c344158a3648baae26d1ad9c">3255d19</a> (patch): fix(scan): refuse an empty YAML value as having no version</div>
+          <pre class="msg nested">fix(scan): refuse an empty YAML value as having no version
+
+The YAML parser reports an empty value (`version:` with nothing after it)
+as a &quot;~&quot; of no length, positioned where its key ends. The scanner took it
+as the value, at the position of the colon: a write would have replaced
+the colon. An empty value is now an error saying so, for reads and writes
+alike. An explicit &quot;~&quot; keeps its own position.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/35f1951b6c302b525c1a359d8baf19873924639d">35f1951</a> (patch): fix(scan): refuse an empty YAML value at the end of the file instead of panicking</div>
+          <pre class="msg nested">fix(scan): refuse an empty YAML value at the end of the file instead of panicking
+
+A YAML value that starts exactly where the file ends (an empty scalar,
+as in &quot;- 1.2.3\n-&quot;) has no character there, so converting its position
+to bytes panicked. Its position is now the length of the file, and the
+empty value is refused as it is anywhere else; a position past the end
+is an error rather than a panic.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/04050b1cd02b75389de11e950449926c7b27dba8">04050b1</a> (patch): fix(version): check every version with one rule</div>
+          <pre class="msg nested">fix(version): check every version with one rule
+
+A version found in a file was checked with the regex `\d+\.\d+\.\d+`,
+which also matches non-ASCII digits (like `١`) and numbers past u32::MAX,
+while `Version::parse` refused those but took a leading `+` on each part,
+as u32 parsing does. Both now follow one rule: three parts of ASCII digits,
+each within u32. `validate_version` goes through `Version::parse`, so the
+regex is gone.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/b8847172ede7b53f0fa047372ba556522c1a628f">b884717</a> (patch): fix: correct the &quot;cant&quot; and &quot;grtr&quot; typos of error messages</div>
+          <pre class="msg nested">fix: correct the &quot;cant&quot; and &quot;grtr&quot; typos of error messages
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/eb115c3f88dc7cade88991d12fa9b71fc018e535">eb115c3</a> (none): perf(github): fetch the heads of new pull requests together</div>
+          <pre class="msg nested">perf(github): fetch the heads of new pull requests together
+
+Looking up a pull request fetched its head branch alone, one connection to
+the remote for each. Before reading a level&#39;s answers, fetch the heads of
+the pull requests it meets for the first time in one go. Only the branches
+the remote advertised are recorded; the others, the current branch, and
+everything after a failed grouped fetch go through the fetch of a single
+branch as before, so a missing branch is still read the same way.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/eb1c316b398688026a41d5976750cbd0cf1e88d0">eb1c316</a> (none): perf(github): fetch each level of pull requests concurrently</div>
+          <pre class="msg nested">perf(github): fetch each level of pull requests concurrently
+
+The search for pull requests asked the GraphQL API for one span at a time.
+The commits of a span depend only on the span, so take the queue one level
+at a time: fetch the spans of a level together, with at most 6 requests in
+flight, then read the answers in the order of the queue. The spans found
+while reading wait for the next level, as they did in the queue, so the
+result is the same. The pages of one span are still read in turn.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/b43fa7ba289d523750da733eb0e4d2850dbaf054">b43fa7b</a> (none): test(smart): point the stale branch at a commit of no pull request</div>
+          <pre class="msg nested">test(smart): point the stale branch at a commit of no pull request
+
+The stale remote-tracking branch pointed at the head of the other pull
+request, so one commit sat in both, and which of them listed it depended on
+the order of a HashMap: the test was flaky. Point it at a commit of its own.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/3abd0f91723afb329943bd541db954a476f5e06c">3abd0f9</a> (none): test(smart): pin how a branch gone from the remote is read</div>
+          <pre class="msg nested">test(smart): pin how a branch gone from the remote is read
+
+Fetching a pull request branch that no longer exists on the remote doesn&#39;t
+fail, so a stale remote-tracking branch left behind stands for its head.
+Pin that before the fetches of pull request heads are grouped.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/78b985bd8d0ac244828d839db5bf9186b64c3a5e">78b985b</a> (none): perf(tags): walk commit ids only and stop at the last needed tag</div>
+          <pre class="msg nested">perf(tags): walk commit ids only and stop at the last needed tag
+
+Finding the latest tag of each project walked every commit since the
+previous release and read each one, only to use its id. Walk the ids alone,
+compare them without formatting them, and stop as soon as every project
+that has tags has its version.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/a8b2cd963c2c6a9964a52920b47cf3daa9b2075d">a8b2cd9</a> (none): perf(scan): share one path visitor and read JSON positions from the input</div>
+          <pre class="msg nested">perf(scan): share one path visitor and read JSON positions from the input
+
+The JSON and TOML scanners used the same visitor apart from the type of the
+value they read: make it one generic NthElement. The JSON scanner now reads
+the value as a borrowed RawValue and takes its position from the input,
+instead of tracing every byte read through a mutex. The scanners borrow
+their path instead of cloning and reversing it on each lookup, and the
+IntoPartVec and ToPart traits give way to parts::parse_path.
+
+The error for a JSON value that isn&#39;t a string now comes from reading the
+raw value, so its line and column are relative to the value.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/af1590b9872286cce77409565b6779f003729dff">af1590b</a> (none): perf(plan): size each commit once and share its description</div>
+          <pre class="msg nested">perf(plan): size each commit once and share its description
+
+The size of a commit depends only on its kind, so read it once per commit
+instead of once per project. Each project&#39;s changelog shares the commit&#39;s
+id, summary, message and url instead of copying them. A file only marks the
+commit being planned, which is the last one pushed, and skips the coverage
+test once the commit already applies. The commits are no longer cloned.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/78782b8f214199f8f51a09580229a1f6fb7eb3c9">78782b8</a> (none): refactor(release): decouple the paused file from the runtime types</div>
+          <pre class="msg nested">refactor(release): decouple the paused file from the runtime types
+
+- StateWrite drops tag_head and tag_commit, which nothing ever filled, and
+  keeps its fields private. StateWrite::commit and Mono::commit take self.
+- CommitState holds the four fields a resume needs (proj_writes,
+  proj_commands, tag_head_or_last, new_tags) instead of a whole
+  StateWrite, and is built in place of its eight-argument constructor.
+- CommitState::resume takes self: there is nothing left to clear, so the
+  resume_empties_the_state test goes; tests/pause.rs checks the tags.
+- PausedWrite keeps its eight fields and writes the dead ones empty, so
+  .versio-paused stays byte-identical.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/b231deea26ec55c7a8541a1994de368ed0d5b0ce">b231dee</a> (none): test(pause): check where resuming puts each tag</div>
+          <pre class="msg nested">test(pause): check where resuming puts each tag
+
+Resume a hand-written paused file whose projects cover every branch of
+tag_head_or_last: written (HEAD), setter command (HEAD), unchanged with a
+latest commit (that commit) and unchanged without one (HEAD). Also check
+the versions recorded in the previous release tag, old ones included.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/f3988e31fa80978d3a35af044a02d16c2cbf6be5">f3988e3</a> (patch): fix(release): refuse a paused file with tags to move to HEAD or a commit</div>
+          <pre class="msg nested">fix(release): refuse a paused file with tags to move to HEAD or a commit
+
+This versio never stages tags to move to HEAD or to a given commit, so a
+.versio-paused file whose tag_head or tag_commit is not empty was paused
+by another build. Resuming it now fails with a clear error and leaves the
+file in place for --abort, instead of applying moves no code here makes.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/0a38e103bc54aee404edbf903461a2a924445be3">0a38e10</a> (none): refactor(plan): decide the versions of a plan in one place</div>
+          <pre class="msg nested">refactor(plan): decide the versions of a plan in one place
+
+release, plan and the templated plan each read the current and previous
+versions of the planned projects and decided their new version; the
+templated plan read the previous release again for each project.
+Mono::decisions now reads the previous release once and returns each
+project&#39;s Decided (versions and decision) in the plan&#39;s order, each with its
+own error so that a command that skips a project doesn&#39;t fail on it.
+
+Decision owns its previous version, so it no longer borrows from the
+versions it was decided from.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/8fcacfe7a48c5f21a4f30977bedfcc72059477df">8fcacfe</a> (none): refactor(commands): name projects and VCS levels once</div>
+          <pre class="msg nested">refactor(commands): name projects and VCS levels once
+
+- One fail() helper replaces the eight copies of the clap error exit.
+- An Ident (id, partial name, exact name, or the only project) replaces
+  NameMatch and the separate id. ConfigFile::resolve turns it into an id,
+  which removes find_unique, find_exact, the chain in get_using and
+  Mono::set_by_name, set_by_exact_name and set_by_only. The error messages
+  stay the same.
+- Every command prefers at least None and accepts up to Smart: named Levels
+  constants hold the two levels that vary.
+- build() becomes for_writing(), whose doc says that set and release ignore
+  --no-current.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/042d2de80e8bb974ca9cf59fd929a8a3f4f07c79">042d2de</a> (none): refactor(cli): move the command line into the library</div>
+          <pre class="msg nested">refactor(cli): move the command line into the library
+
+The binary only sets up tracing and calls cli::run. The library now exports
+only cli and errors, so the dead-code lint sees every other module: it finds
+VcsLevel::is_none and is_network unused, and nothing parses a VcsLevel or a
+ProjectId from a string. They go.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/5c4d480a34cb42cc2b6c098c36de5543d907d7b1">5c4d480</a> (none): refactor: draw the module boundaries of templates, views and roots</div>
+          <pre class="msg nested">refactor: draw the module boundaries of templates, views and roots
+
+- ProjLine moves to snapshot, so output and template no longer import each
+  other.
+- Mono stages the changelogs itself: template only reads and renders.
+- construct_changelog_html takes the version from its ProjLine instead of a
+  copy of it.
+- find_root_blind becomes config::find_root, and mono::find_working_dir picks
+  between it and the repository&#39;s working tree: git no longer reads the
+  config file name, and Repo::open at level None no longer checks for a
+  config, which its callers already do.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/28e3c7dd188c37ec10e3b59e7027f359dd3692fb">28e3c7d</a> (none): refactor(config): share one visitor for the string-or-list values</div>
+          <pre class="msg nested">refactor(config): share one visitor for the string-or-list values
+
+Labels, changelogs and scan parts each had a hand-written visitor for a value
+written as a single string or in a long form. One StringOr visitor in
+config::string_or now reads them, with the same accepted shapes and the same
+error messages; deserialize_parts moves to the location config that uses it.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/4f1e48c2896e671f0a3379a8ccbc3386e8b7bbad">4f1e48c</a> (none): docs: correct misleading comments</div>
+          <pre class="msg nested">docs: correct misleading comments
+
+Fix comments that name things that no longer exist (tag_names,
+Repository::tag_names), describe fetching wrongly, or sit after the fields
+they describe. Rename PrList::merged_only to merged_or_open, as it also keeps
+the open PRs, and say what FullPr::base_oid holds.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/f57c1fedb4f6ee60b7e4ddbe9083c840bad66ddb">f57c1fe</a> (none): refactor: small cleanups</div>
+          <pre class="msg nested">refactor: small cleanups
+
+- Derive Default for StateWrite and PlanInfo; the StateWrite methods that
+  only record something no longer return a Result.
+- Order Size through a rank instead of a nested match.
+- Flatten Mono::check_branch, and the two credential branches of fetch.
+- commits_to_head flattens an Option instead of boxing its iterator.
+- Replace the assert_ok! macro, used once, with anyhow::ensure!.
+- schema returns the serialization error instead of unwrapping it.
+- read_template uses split_once; the env token goes through
+  get_or_insert_with.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/52d00ab973b71a4dfdd529a169061d24bf7b0532">52d00ab</a> (none): refactor(mark): let every picker go through the Scanner trait</div>
+          <pre class="msg nested">refactor(mark): let every picker go through the Scanner trait
+
+The line and file pickers implement Scanner instead of copying its provided
+methods, and Picker::scanner replaces the two six-arm matches. build leaves the
+trait, which makes it usable as a trait object. The version regex is compiled
+once.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/e13a2defa5b10cad6224ebdb06dda289b89b8aa2">e13a2de</a> (none): refactor(config): pass project roots as Option&lt;&amp;str&gt;</div>
+          <pre class="msg nested">refactor(config): pass project roots as Option&lt;&amp;str&gt;
+
+Project::root and the functions it feeds (locations, hooks, setter commands,
+subdirectory listings) take Option&lt;&amp;str&gt; instead of Option&lt;&amp;String&gt;, by value.
+One config::rooted helper replaces the copied from_slash/join code.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/85c20a10907c8df36192ebfd8f50c49291a8a118">85c20a1</a> (none): test(scan): cover empty YAML values and non-string JSON values</div>
+          <pre class="msg nested">test(scan): cover empty YAML values and non-string JSON values
+
+An empty YAML value is not a version. The one that starts exactly where
+the file ends panics today: its test is ignored until B4 turns the panic
+into an error. A JSON value that is not a string is an error, for a map
+key and a sequence index alike.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/4afe4c96731848833b82ddf97742c4571f6c7695">4afe4c9</a> (none): test(smart): cover several pull requests through the fake API</div>
+          <pre class="msg nested">test(smart): cover several pull requests through the fake API
+
+Four pull requests, landed by merge commit and by squash, one touching no
+project and two on the same project, plus a commit outside any pull
+request. The plan, files and changes outputs are snapshotted with their
+sibling blocks sorted: their order comes from a HashMap until the
+unordered output is fixed (B1).
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/07fad3af44f620e92f7bc1af080e8e7cef17e36f">07fad3a</a> (none): test(smart): build pull requests with a shared helper</div>
+          <pre class="msg nested">test(smart): build pull requests with a shared helper
+
+Add github_api::pull_request, which makes a branch, lands it on main by
+squash or merge commit and returns the commits the fake API associates
+with the pull request. The squash scenario uses it and the monorepo seed
+instead of its own copy of both.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/30b7f529578790dacf5352d3f14b4924ff74280c">30b7f52</a> (none): chore: remove the README of the old service tests</div>
+          <pre class="msg nested">chore: remove the README of the old service tests
+
+It describes a shell-based test framework that no longer exists.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/6454937e4a4bd383b7b1ff136ca43adbd92d37fe">6454937</a> (patch): fix(config): refuse unknown hooks</div>
+          <pre class="msg nested">fix(config): refuse unknown hooks
+
+post_write is the only hook versio runs; any other name was accepted and
+silently never ran.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/61d2aa080576b442cfba4796b315bdf4f0326251">61d2aa0</a> (none): docs: describe the current module layout and the stricter config</div>
+          <pre class="msg nested">docs: describe the current module layout and the stricter config
+
+The project structure of the contributing guide predated the module split.
+The reference now says that unknown keys and the keys a location ignores
+are refused, that dependencies must exist without cycles, where the
+previous version of a get/set project comes from, and the `branch` option.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/0101eb4ffc9146a66afe72e9b134c34d8025d78a">0101eb4</a> (patch): fix(snapshot): read the previous version of a get/set project from versio-prev</div>
+          <pre class="msg nested">fix(snapshot): read the previous version of a get/set project from versio-prev
+
+A getter runs in the working tree, so the previous version of a project
+versioned by commands was its current one: `show --prev` and `get --prev`
+showed it, and the release bumped it again even when it was raised by hand.
+At the previous release, the version is now the one that the versio-prev
+annotation recorded; without one, the getter runs as before.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/58c18d136aaaf8e02ed42e0b213acb8996a6a50c">58c18d1</a> (patch): fix(plan): show the planned version in a templated plan</div>
+          <pre class="msg nested">fix(plan): show the planned version in a templated plan
+
+`plan -t` rendered the changelog with the current version of the project,
+not the version the release writes it for: alpha showed 0.1.0 instead of
+0.2.0. It now takes the version from the decision, as the release does.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/3aa279db776a5789b477d03173b613526cbd34eb">3aa279d</a> (none): docs(plan): describe what sort_and_dedup sorts</div>
+          <pre class="msg nested">docs(plan): describe what sort_and_dedup sorts
+
+The comment said that the projects were sorted by earliest closed date, but
+it sorts the entries of each changelog by kind and pull request discovery
+order, then marks the duplicate commits.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/2adf6a69add7050239b9ee41478a9c530dadb236">2adf6a6</a> (patch): fix(release): clear the projects of the setter commands once resumed</div>
+          <pre class="msg nested">fix(release): clear the projects of the setter commands once resumed
+
+A resumed release cleared everything it had done but proj_commands. Nothing
+reads it after a resume today, but a state that is resumed again would tag
+those projects at HEAD.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/bd38a5494463d82b6c2128b3ac52f3cc1630cb1e">bd38a54</a> (patch): fix(config): refuse unknown keys and the keys a location ignores</div>
+          <pre class="msg nested">fix(config): refuse unknown keys and the keys a location ignores
+
+Unknown keys were silently ignored at the top level, in options, commit,
+projects, changelog maps, depends, subs and tag specs, so a typo (such as
+`brnach`) went unnoticed. They are now refused, as in locations and sizes
+already. A `tags` location also refuses `pattern` and the parts fields,
+and a get/set location refuses them and `format`, instead of ignoring them.
+
+The JSON schema now says so with additionalProperties false, and the
+open_keys workaround is gone.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/96bc9bc627f68d67b875e8dd26a94f01b5e7e999">96bc9bc</a> (patch): fix(plan): report the major restrictions of a new project</div>
+          <pre class="msg nested">fix(plan): report the major restrictions of a new project
+
+The release refused a new project whose version its majors don&#39;t allow, but
+the plan didn&#39;t report it. Both now take the released version from
+Decision::released, and check it the same way.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/217a8508e3b7e63910f5befe47bbab9677ae68b5">217a850</a> (patch): fix(version): refuse to bump a version part past u32::MAX</div>
+          <pre class="msg nested">fix(version): refuse to bump a version part past u32::MAX
+
+The bump added one to the part, which panicked in debug builds and wrapped
+to 0 in release builds. It is now an error.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/8771c1f67ebf040a45be5374a992a3b7449117bc">8771c1f</a> (patch): fix(plan): fail on non-conventional commits of a new project</div>
+          <pre class="msg nested">fix(plan): fail on non-conventional commits of a new project
+
+A project without a previous version was treated as new even when some of
+its commits couldn&#39;t be sized, so the release went on. The failure is now
+checked first, as for any other project.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/18db3cbd9ab7d289c3e3c25c0dccd82ba34c1413">18db3cb</a> (patch): fix(release): record the versions of locked projects in versio-prev</div>
+          <pre class="msg nested">fix(release): record the versions of locked projects in versio-prev
+
+With --lock-tags, a project already at or past its target, or new, kept its
+tags, but its version was also left out of the versio-prev annotation, which
+then lost it (`{&quot;versions&quot;:{}}`). The annotation now records it, as a
+release that moves the tags does.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/7f850be1e0b9003c0a1198156b9aac6f43c90ce9">7f850be</a> (patch): fix(config): refuse dependencies on unknown projects and dependency cycles</div>
+          <pre class="msg nested">fix(config): refuse dependencies on unknown projects and dependency cycles
+
+The plan silently ignored them: a dependency on an unknown id never bumped
+its dependent, and the projects of a cycle were never visited. The current
+config now refuses them, after the expansion of the subprojects; the configs
+of past commits, read only for their coverage, are left alone.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/48c9f2c56ec4ef89f68ca34931a4b7866b35a00d">48c9f2c</a> (patch): fix(release): drop the stray quote of the branch name error</div>
+          <pre class="msg nested">fix(release): drop the stray quote of the branch name error
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/a1c6751f6be90736a016056d5de6596041d6d340">a1c6751</a> (none): perf(plan): read the config of past commits once per distinct file</div>
+          <pre class="msg nested">perf(plan): read the config of past commits once per distinct file
+
+The plan and the search of the last commits parsed .versio.yaml again at
+every commit. PastCoverage keeps the coverage of the projects for each
+blob of the config, so commits that share their config share it. A
+config with subprojects is still read at each commit, since its projects
+depend on the directories of the commit. A new end-to-end test pins that
+each commit is matched against its own config.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/3bb73e008417b5e90bd70df65fc393c9b53a904c">3bb73e0</a> (none): perf(plan): compile the patterns of a past config once per commit</div>
+          <pre class="msg nested">perf(plan): compile the patterns of a past config once per commit
+
+Matching a changed file against a project compiled its include and
+exclude patterns again, for every file of every commit. A project now
+gives its Coverage, with its patterns rooted and compiled, and the plan
+and the search of the last commits build it once for each commit. A
+pattern that doesn&#39;t compile still fails only when a match reaches it.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/3cdad9127f46c11321be6f29930a111f901cf010">3cdad91</a> (none): refactor(mark): pick a scanned version with the scanner itself</div>
+          <pre class="msg nested">refactor(mark): pick a scanned version with the scanner itself
+
+The pickers of JSON, YAML, TOML and XML files hold their scanner, which
+already keeps the parts to look for, instead of a ScanningPicker that
+rebuilt the scanner from a PhantomData at every read. No picker is
+serialized: the paused file never holds a staged write. The config
+golden dump now names the scanner of each picker.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/5eb2c0319f0297a88ba6013cd306b85faef03709">5eb2c03</a> (none): refactor(output): return the text of each command instead of printing it</div>
+          <pre class="msg nested">refactor(output): return the text of each command instead of printing it
+
+The output module renders strings that the commands print, so the
+factory of empty output structs and their write/commit protocol go away.
+A release collects its events in a ReleaseReport, which knows whether to
+show the unchanged projects, and the events have named fields.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/0ace1111185cf212ad6a22691f6909800a7547d8">0ace111</a> (none): refactor: read the projects through a Snapshot instead of the state traits</div>
+          <pre class="msg nested">refactor: read the projects through a Snapshot instead of the state traits
+
+The FilesRead and StateRead traits, their current and previous
+implementations and the generic Config&lt;S&gt; collapse into two concrete
+types: Files, the working tree or a commit, and Snapshot, a config with
+the files and the old tags its versions are read from. The old tags are
+passed explicitly to the projects, so get, show, diff and the plan no
+longer need generics, and the project lookups by name move to ConfigFile.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/9546d37afd29fc1f12eeae43526f881eb33ca6a8">9546d37</a> (patch): fix: print the versions of `diff` in a stable order</div>
+          <pre class="msg nested">fix: print the versions of `diff` in a stable order
+
+The changed and unchanged versions came out of a HashMap, in an order that changed from one run to the
+next: they now follow the project ids. The tests no longer sort the output of `diff` to compare it; its
+unchanged snapshot is now in project id order.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/e23acb2f5f9d34fd23db5a7a9352f32f83ba4f56">e23acb2</a> (none): refactor: move CommitConfig to the git module</div>
+          <pre class="msg nested">refactor: move CommitConfig to the git module
+
+The message and identity of the release commits are what the git layer commits with: config reads them
+into the git type, and git no longer depends on config for it (only for the name of the config file,
+which marks the root of a project without a repository).
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/142e65dcc868a59d7b2bc1da654fd80201232150">142e65d</a> (none): refactor: split state.rs into snapshot and release modules</div>
+          <pre class="msg nested">refactor: split state.rs into snapshot and release modules
+
+snapshot/ reads the projects: their files now or at a past commit, and their old tags (OldTags and the
+versio-prev annotation join snapshot/tags.rs). release/ writes them: staging.rs stages the files,
+setters and tags, commit.rs commits, tags and publishes, and paused.rs owns the .versio-paused file.
+
+The paused file gets its own frozen types instead of serializing the release types: its shape stays
+byte-identical, the staged files and setter commands (always run before pausing) are still written as
+empty lists, and the pickers no longer need serde.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/a149de9700d0cdc247becdc0098f7b99d24a4687">a149de9</a> (none): refactor: move the plan model and its building to plan/</div>
+          <pre class="msg nested">refactor: move the plan model and its building to plan/
+
+plan/model.rs holds the plan and its changelogs, plan/build.rs the builder that fills them from the pull
+requests, behind a build_plan function; mono.rs keeps opening the monorepo and its accessors. The fields
+the builder fills become pub(super).
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/6c7d588f8b97ea8c39ed2c4db59c0fd4bb476e41">6c7d588</a> (none): refactor: move the search of the last commits to plan/last_commits.rs</div>
+          <pre class="msg nested">refactor: move the search of the last commits to plan/last_commits.rs
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/201d3969c3d3fbb7e70378695c76c18dac44f2b3">201d396</a> (none): refactor: read the config of each planned commit without the Slicer</div>
+          <pre class="msg nested">refactor: read the config of each planned commit without the Slicer
+
+The Slicer re-sliced the repository from its previous slice, which is the same as slicing it again: the
+plan builder keeps the config of its current commit, and ConfigFile::from_slice replaces FsConfig. The
+search of the last commits becomes a plain loop.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/6b8b762dd037c9dd4052a6a93eb5861fbba0a2a3">6b8b762</a> (none): refactor: move the search of the old tags to snapshot/tags.rs</div>
+          <pre class="msg nested">refactor: move the search of the old tags to snapshot/tags.rs
+
+Finding the version of each project in its tags and in the versio-prev annotation is a read of the
+repository, which the snapshot module gathers.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/b18629da4916ae2f6bc3f79ef568c81ade3402a2">b18629d</a> (none): refactor: move the user preferences to prefs.rs</div>
+          <pre class="msg nested">refactor: move the user preferences to prefs.rs
+
+Reading ~/.versio/prefs.toml and GITHUB_TOKEN has nothing to do with the monorepo itself.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/7c34710a99be8e13976a8e7c960b5283b5f9430d">7c34710</a> (none): refactor(config): split config.rs into a config module</div>
+          <pre class="msg nested">refactor(config): split config.rs into a config module
+
+The ids, the projects and their expansion, the version locations, the hooks and the sizes each get a
+file; config/mod.rs keeps the file as a whole: reading, validating and the Config views. Pure move: the
+fields and methods other config files use become pub(super), as they were visible to the whole file.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/bf4a8ce9b404c55d447a209f34c3493dbe9aab24">bf4a8ce</a> (none): refactor: break the config, output and commands cycle</div>
+          <pre class="msg nested">refactor: break the config, output and commands cycle
+
+InfoShow is the output of `info`, and the hashes of the failed commits come from the plan: output no
+longer reaches back into commands. Staging a changelog moves next to its template, so config no longer
+depends on output, template and mono.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/ca4765a67ed348f24d6b7284e8573bdc4c828f40">ca4765a</a> (none): refactor(git): remove the methods and the pull request date nothing reads</div>
+          <pre class="msg nested">refactor(git): remove the methods and the pull request date nothing reads
+
+Nothing calls Repo::working_dir, revparse_oid, tag_names nor CommitInfo::summary, and nothing reads the
+closing date of a pull request: the GitHub query no longer asks for it. The lint missed them only because
+commands::failed_hashes, a public function, made the plan types (and through them the git ones) look public.
+At the none level, opening a repository still checks that a versio config is found.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/0c1dbe35be20269e6e31f585d59b34bccdf73aba">0c1dbe3</a> (none): refactor: move Size and RelativeSize to the version module</div>
+          <pre class="msg nested">refactor: move Size and RelativeSize to the version module
+
+They describe how a version changes, not how the config is read: the version arithmetic
+already depended on config.rs only for them.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/1271a973bc42a1b999e762e39ee9ae07304dcddd">1271a97</a> (none): refactor(config): remove the size parsing left unused by the derived sizes</div>
+          <pre class="msg nested">refactor(config): remove the size parsing left unused by the derived sizes
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/8dd958a953c1f1122f8627d3edc64006f3a258e5">8dd958a</a> (patch): fix(schema): describe the get and set keys of a location</div>
+          <pre class="msg nested">fix(schema): describe the get and set keys of a location
+
+The JSON schema of a location was written by hand and missed `get` and
+`set`, so editors flagged command locations. It now comes from
+RawLocation, the type that reads the keys.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/be73d6f9a1dbddbbe7805146140dc5857302eac4">be73d6f</a> (none): refactor(config): read the location parts through a Parts type</div>
+          <pre class="msg nested">refactor(config): read the location parts through a Parts type
+
+RawLocation&#39;s json, yaml, toml and xml keys become Option&lt;Parts&gt;, like its
+other optional keys: a null one now counts as absent, as a null `format`
+does. Parts can then carry the JSON schema of the parts.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/5d0afc898a539d80e281e5531d04f85cc1808acf">5d0afc8</a> (none): refactor(config): derive the Deserialize of Location</div>
+          <pre class="msg nested">refactor(config): derive the Deserialize of Location
+
+A derived RawLocation reads the keys and Location::try_from checks which go
+together, with the same errors as the visitor, at the same position. Two
+differences, on configs that were wrong anyway:
+
+- several of json, yaml, toml and xml are refused; the visitor silently
+  kept the last one;
+- a null key (`format: ~`) now counts as absent instead of being
+  refused.
+
+An unknown key now lists the accepted ones.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/569b536b4af8cb0e195ee92338f39ae98a66b34f">569b536</a> (none): refactor(config): derive the Deserialize of the sizes</div>
+          <pre class="msg nested">refactor(config): derive the Deserialize of the sizes
+
+A derived RawSizes reads the section and turns it into the kind-to-size
+map; it also gives the JSON schema, which is unchanged. An unknown key now
+lists the accepted ones. A null size list or use_angular now counts as
+absent instead of being refused.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/2f98e2a07ec6cbec4c4ed2d4a3deff9a6e6d7743">2f98e2a</a> (none): refactor(config): derive the Deserialize of ProjectId</div>
+          <pre class="msg nested">refactor(config): derive the Deserialize of ProjectId
+
+An untagged RawProjectId (a number or a string) is converted through
+TryFrom. Invalid ids now point at the value rather than at the `id` key.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/dcc8fdd252ccfd10a1b511eb3527f1e8a1665797">dcc8fdd</a> (none): refactor(config): derive the Deserialize of RelativeSize</div>
+          <pre class="msg nested">refactor(config): derive the Deserialize of RelativeSize
+
+It goes through TryFrom&lt;String&gt;. The error for an unknown size now lists
+the accepted ones; serde-saphyr points it at the end of the value instead
+of its start.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/efc906e36484d589153d8d6447e1abf0f170a529">efc906e</a> (none): test(config): pin that YAML scalars are read as strings</div>
+          <pre class="msg nested">test(config): pin that YAML scalars are read as strings
+
+Numbers and booleans are accepted where the config expects strings,
+including in lists (labels, size kinds) and in the changelog map. An
+untagged serde enum would refuse them, since it buffers values with their
+YAML type: this test guards the serde migration.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/1bc216aac0f745d4dc2ad53c23fcca0907b2c49a">1bc216a</a> (none): refactor(config): derive the serde impls of Hook and HookSet</div>
+          <pre class="msg nested">refactor(config): derive the serde impls of Hook and HookSet
+
+Both are transparent wrappers. HookSet keeps its Serialize, which the JSON
+schema uses for the default of `hooks`.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/e5dcd3d8f457462d0daa4e7745367b29101a5f67">e5dcd3d</a> (none): refactor: decide the new version of a project in one place</div>
+          <pre class="msg nested">refactor: decide the new version of a project in one place
+
+plan::decide turns a size and the previous and current versions into a
+Decision (unchanged, fail, new, bump or forward), which both the release
+and the plan output now use instead of repeating the bump rule. It parses
+versions only when a bump needs them, as before. A unit table covers each
+case.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/58cebfbac18efaae51e77842e15537f13c373df8">58cebfb</a> (none): refactor: add a Version type for the version arithmetic</div>
+          <pre class="msg nested">refactor: add a Version type for the version arithmetic
+
+Size::parts, less_than and apply, version_sort and the parsing in
+FloatingTag::truncate and verify_restrictions become Version::parse, its
+ordering and Version::bump. A Version keeps the text it was parsed from, so
+values that aren&#39;t bumped are shown and written as before (&quot;01.2.3&quot; and
+&quot;+1.2.3&quot; stay as read). Tests compare it with a copy of the old string
+arithmetic.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/531b0dc025f0573fb35e697d7ca468881f103e7e">531b0dc</a> (none): perf: build the previous config once per release and plan</div>
+          <pre class="msg nested">perf: build the previous config once per release and plan
+
+release and plan re-read the previous config (and its .versio.yaml at the
+previous tag) for every planned project. Build it once before the loop.
+In release, the previous versions are read up front, since the loop
+alters the monorepo, and their errors still surface per project in
+the same order.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/7e2066eea69a4d935bfc77656f51c3613fe35a6c">7e2066e</a> (none): refactor: derive Default for the outputs and InfoShow</div>
+          <pre class="msg nested">refactor: derive Default for the outputs and InfoShow
+
+Replace the hand-written Default/new pairs of Output and its per-command
+outputs with derives (ReleaseResult defaults to Empty). InfoShow becomes
+a plain struct with public fields, built directly by the CLI instead of
+through builder and getter methods.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/8989555797fb8156320b7bacaf6a60dc13093f55">8989555</a> (none): refactor: run hooks, getters and setters through one bash helper</div>
+          <pre class="msg nested">refactor: run hooks, getters and setters through one bash helper
+
+Hook::execute, Getter::exec and SetCommand::exec each built the same
+`bash -e -c` command. They now share shell::bash, which keeps the argv
+identical (setter value still passed as $1) and leaves each caller its
+own stdio handling and error message.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/b6836c2da9fc292b1632b2d1f731709c4b27f73c">b6836c2</a> (none): refactor: replace the either iterators with Vec returns</div>
+          <pre class="msg nested">refactor: replace the either iterators with Vec returns
+
+Project::expand, tag_fnmatches and the keyed files of a PR now collect
+into a Vec instead of returning hand-rolled IterEither2/IterEither3 sum
+types, which removes src/either.rs. Items keep the same order, and the
+first error still wins.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/c2bfba239391d021188a32ea31669aa468ef7c7b">c2bfba2</a> (none): refactor: remove dead code</div>
+          <pre class="msg nested">refactor: remove dead code
+
+Drop the unused try_iter macros, commented-out code, the never-read
+closed_at of LoggedPr, the no-op finish_* and write_done hooks, the
+unused Deserialize derives of FileLocation and TagLocation, the duplicate
+Location::is_tag, an unreachable &quot;.&quot; root branch and the recursion_limit.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/984e42619a564382c4b74e62f975b34562e4defb">984e426</a> (none): test: cover major subprojects and YAML and XML versions</div>
+          <pre class="msg nested">test: cover major subprojects and YAML and XML versions
+
+Release a project split into major subdirectories and versioned by
+tags, next to projects whose versions live in YAML and XML files, and
+check that a bump past the majors of a subproject is refused.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/3da62152912833d8a510afb62c46708f2a8ec500">3da6215</a> (none): test: snapshot the commands the release scenarios miss</div>
+          <pre class="msg nested">test: snapshot the commands the release scenarios miss
+
+Cover `release --show-all`, `--lock-tags` and `--changelog-only`, the
+tag forwarding of a version raised by hand, `show --prev`, `get --prev`,
+`set`, `plan` with a template, `info --label`, `changes` and `diff`.
+`diff` lists its projects in hash map order, so the test sorts the lines
+under each heading.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/583242100e091c6d78f9d36bd71c05fea7f77a64">5832421</a> (none): test: cover pausing, resuming and aborting a release</div>
+          <pre class="msg nested">test: cover pausing, resuming and aborting a release
+
+Pin the .versio-paused file written by `release --pause commit`, check
+that resuming ends like a direct release and that aborting commits
+nothing, and deserialize a checked-in paused file, with and without the
+later `written` field. The monorepo fixture moves to the shared harness.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/9b198da88bfdf47a51f5644d407734a19444e09a">9b198da</a> (none): test: golden tests for config parsing</div>
+          <pre class="msg nested">test: golden tests for config parsing
+
+Snapshot the parsed form of a config that uses every feature (each
+location kind, changelog and labels in both forms, subs, depends,
+hooks, floating tags, sizes), the defaults, and the error messages of
+invalid configs, ahead of moving the hand-written deserializers to
+serde derives.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/3712c441989e995f1c4abb2ea01d37272fa6363b">3712c44</a> (none): test: pin the JSON schema of the config file</div>
+          <pre class="msg nested">test: pin the JSON schema of the config file
+
+Snapshot `versio schema`, so that moving the hand-written serde and
+schemars impls to derives cannot change the published schema unnoticed.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/5e3d0bd31f34355a8d5b43147e74df16cee6ddc7">5e3d0bd</a> (none): test: cover the smart level against a fake GitHub API</div>
+          <pre class="msg nested">test: cover the smart level against a fake GitHub API
+
+versio reads the GraphQL endpoint from GITHUB_GRAPHQL_URL when set, as
+GitHub Actions provides it (GitHub Enterprise Server included). The
+end-to-end test serves the history from the remote, a page at a time,
+and checks that a squash merge is &quot;unsquashed&quot; into its pull request&#39;s
+commits.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/b0124ce7bf022a449ebe5043606f79a6c87636b3">b0124ce</a> (none): ci: harden the pipelines and build every target on pull requests</div>
+          <pre class="msg nested">ci: harden the pipelines and build every target on pull requests
+
+- Pull requests build all published targets, run the tests on macOS
+  and smoke-test each binary, arm64 included, on current runner images
+  (ubuntu-26.04, ubuntu-26.04-arm, macos-26); ci-ok sums them up as the
+  single required check.
+- Releases only run on main, in the release environment, and push with
+  a deploy key held in an ssh agent; github.com&#39;s host key is pinned.
+- Release builds use no cache; binaries get build provenance
+  attestations.
+- zizmor joins the workflow linters; no template expansion in run
+  blocks, every permission documented.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/53d5bdb3300cd614f5f1289666d3f244037382f0">53d5bdb</a> (minor): feat: floating major/minor tags and optional also entries</div>
+          <pre class="msg nested">feat: floating major/minor tags and optional also entries
+
+- floating_tags: [major, minor] on a project makes versio point
+  prefix/v1 and prefix/v1.2 at each new release, in the same atomic
+  push, leased like the prev tag (chaaz/versio#35).
+- optional: true on an also entry skips a missing file or value with
+  a warning instead of failing the release (chaaz/versio#34).
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/3e2aa116694cd2017cf9beb74558c78daf43c25f">3e2aa11</a> (patch): fix: remove panics and pass setter values safely</div>
+          <pre class="msg nested">fix: remove panics and pass setter values safely
+
+- Pass the new version to set commands as a positional argument
+  instead of splicing it into the shell command.
+- Extract versions from tags by stripping the exact prefix, which
+  breaks neither on multi-character nor empty separators, and keep
+  looking when a commit&#39;s tags hold no valid version.
+- Refuse out-of-range or malformed project ids instead of wrapping or
+  panicking.
+- Return errors instead of panicking on unknown projects.
+- Only print &quot;Changes committed.&quot; when a commit was made.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/4b52929484ebc4955f6bbdf5d986345aa27d35b8">4b52929</a> (patch): fix(init): detect terraform modules and quote generated YAML</div>
+          <pre class="msg nested">fix(init): detect terraform modules and quote generated YAML
+
+- Terraform detection looked for files ending in &quot;*.tf&quot; and never
+  matched.
+- Names, roots, prefixes and labels are emitted as quoted YAML
+  scalars, so a quote in a package name no longer breaks the config.
+- Don&#39;t add /.versio-paused to .gitignore twice.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/8dd9a3ed04216810be4b2ca1a5e1b92bf710c118">8dd9a3e</a> (patch): fix(github): follow history pages and report API errors</div>
+          <pre class="msg nested">fix(github): follow history pages and report API errors
+
+- Read every page of the commit history instead of the first 100
+  commits only.
+- Report GraphQL errors (bad credentials, missing repository) instead
+  of failing on an unrelated deserialization error.
+- Build the query variables as JSON instead of formatting a string.
+- Use a single client for the whole run.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/2fbe16a2b2f68f016e8ea5f18180445b6d2223e8">2fbe16a</a> (none): docs: document the fork, installation and signing</div>
+          <pre class="msg nested">docs: document the fork, installation and signing
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/5d31d25c8208f079a250cf2a526bd03205914b17">5d31d25</a> (none): ci: replace the workflows with aqua, Taskfile and cargo-deny</div>
+          <pre class="msg nested">ci: replace the workflows with aqua, Taskfile and cargo-deny
+
+- ci workflow runs task ci (fmt, clippy, actionlint, ghalint, tests,
+  cargo deny); release workflow builds static musl and macOS binaries
+  and publishes them with SHA256SUMS.
+- Actions pinned by SHA, Renovate to keep them and the crates current.
+- Windows is no longer published.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/bb60a63dfcbc09fb57fa98c89ef84b1e89a68706">bb60a63</a> (none): test: add end-to-end release scenarios</div>
+          <pre class="msg nested">test: add end-to-end release scenarios
+
+Throwaway repositories (local, remote over a path and over ssh) run the
+versio binary and compare the outcome with insta snapshots.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/ef481705c0cd2620034d28d29541b05e09f84058">ef48170</a> (major): refactor!: modernize the toolchain and move to gitoxide</div>
+          <pre class="msg nested">refactor!: modernize the toolchain and move to gitoxide
+
+- Rust 1.100.1, edition 2024, pinned in rust-toolchain.toml.
+- Read repositories and fetch with gitoxide; commit, tag, fast-forward
+  and push with the git command, so the user&#39;s git configuration
+  (identity, signing, credentials) applies.
+- Publish a release in one atomic push: the branch only fast-forwards,
+  release tags are never forced, moved tags use --force-with-lease.
+- Commit only the files versio wrote, plus tracked changes, and commit
+  changes made by setters too.
+- Fix the remote fast-forward, unreachable before, when the local
+  branch is behind the remote.
+- Replace serde_yaml and yaml-rust with serde-saphyr; the YAML scanner
+  returns errors instead of panicking.
+- Replace chrono (unmaintained) with jiff; drop hyper, git2, sequoia
+  and OpenSSL; rustls with aws-lc-rs only.
+- Deterministic output: projects and hooks in id order.
+- Default commit email is now noreply@versio.invalid.
+
+BREAKING CHANGE: the versio.keypath signing option is gone, git&#39;s own
+signing configuration is used instead; the git command is now required
+to release.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+      </div>
+    </div>
+    
+    <div class="pr">
+      <div class="pr-head"><span class="caret"></span><a href="https://github.com/Groupe-Hevea/versio/pull/2">PR 2</a> (none): build: autonomous, careful dependency updates, coverage gate and weekly releases</div>
+      <div class="nested">
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/ab18d02b94e46e4c16e82a276f6e06ccb8967b90">ab18d02</a> (none): build(renovate): migrate dependencyDashboard to its object form</div>
+          <pre class="msg nested">build(renovate): migrate dependencyDashboard to its object form
+
+Renovate 45&#39;s validator asks for it in --strict mode.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/bc94a1455a94ed1101ea798e39f39970c8455fc9">bc94a14</a> (none): build: release every week and let dependency updates merge on their own</div>
+          <pre class="msg nested">build: release every week and let dependency updates merge on their own
+
+- CI checks the test coverage (cargo-llvm-cov: 93% of lines, 87% of
+  regions), so that an update merging itself is tested where it could
+  break; the end-to-end tests pass LLVM_PROFILE_FILE to versio.
+- On Renovate&#39;s pull requests, the aqua checksums workflow runs
+  `aqua update-checksum`, pushes the result and runs CI again.
+- Major versions and minor versions of 0.x crates wait together in one
+  pull request that never merges itself.
+- The release workflow runs every Monday.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/33f2eb5960697307de06f1d157aea0a9059ad4fd">33f2eb5</a> (none): build(renovate): merge safe updates on their own, a week after release</div>
+          <pre class="msg nested">build(renovate): merge safe updates on their own, a week after release
+
+- Updates merge themselves through GitHub&#39;s auto-merge, only once ci-ok
+  (lint, tests on every platform, cargo deny, workflow linters) passes.
+- minimumReleaseAge: a version must have been out for 7 days, and no pull
+  request is opened before (internalChecksFilter strict): a malicious or
+  broken release is usually yanked or flagged by then.
+- Major versions, and minor versions of crates before 1.0, wait for an
+  approval in the dashboard and never merge on their own.
+- Security fixes skip the wait and the schedule, and merge once CI passes.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/28b3b999892d5b77ffe06edf2ad756c22127457c">28b3b99</a> (none): build(renovate): let Renovate process this fork and watch every dependency</div>
+          <pre class="msg nested">build(renovate): let Renovate process this fork and watch every dependency
+
+- forkProcessing: the Renovate app skips forks unless enabled, so it had
+  never processed this repository (no dashboard, no pull request).
+- aqua/imports/*.yaml: the aqua preset only reads files named aqua.yaml.
+- rust-toolchain.toml: the pinned toolchain, through rust-lang/rust
+  releases.
+- osvVulnerabilityAlerts: RustSec advisories get a pull request at once.
+- lockFileMaintenance: transitive crates move every week.
+- Pull requests that touch aqua/ remind to run aqua update-checksum.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/a5567b0f35396b68114b26954abda591ce568377">a5567b0</a> (none): build(deny): report unmaintained crates anywhere in the tree</div>
+          <pre class="msg nested">build(deny): report unmaintained crates anywhere in the tree
+
+cargo deny only reported unmaintained crates among direct dependencies,
+so it missed RUSTSEC-2026-0319 (anymap2, through liquid-core), which the
+OpenSSF Scorecard flagged. It now checks the whole tree. anymap2 is
+ignored explicitly: it has no known vulnerability, and no liquid-core
+release drops it yet (cobalt-org/liquid-rust#637, #647); cargo deny
+reports the entry once it is no longer needed.
+
+The smart benchmark reads its fake API&#39;s stats with python&#39;s urllib
+instead of piping curl into python, which Scorecard read as an unpinned
+download-then-run.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+      </div>
+    </div>
+    
+    <div class="pr">
+      <div class="pr-head"><span class="caret"></span><a href="https://github.com/Groupe-Hevea/versio/pull/3">PR 3</a> (none): docs: rework the README, with badges</div>
+      <div class="nested">
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/bfbfb90a468860703dc5c65374be4bef100412bb">bfbfb90</a> (none): build(ci): coverage badge computed by CI</div>
+          <pre class="msg nested">build(ci): coverage badge computed by CI
+
+The checks job reads the share of lines covered from the coverage run
+of task ci, and shows it in the job summary. On main, a small job with
+contents: write puts it in coverage.json on the badges branch, which the
+README badge reads through shields.io: no external service, no token.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/0c554a734b4ffba9fc37c841c58c18558bfc1f86">0c554a7</a> (none): docs: rework the README, with badges</div>
+          <pre class="msg nested">docs: rework the README, with badges
+
+Badges for CI, the latest release, the OpenSSF Scorecard, fuzzing, the
+minimum Rust version and Renovate. A quick start that verifies the
+binary&#39;s attestation, a feature table linking to the docs, and a section
+on how the project is tested and released. The &quot;who&#39;s using&quot; list of
+upstream is gone: it described upstream.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+      </div>
+    </div>
+    
+    <div class="pr">
+      <div class="pr-head"><span class="caret"></span>Other commits (patch)</div>
+      <div class="nested">
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/813e056106f10b177026cdd194a62cb8491a7bbf">813e056</a> (patch): fix: schema generation</div>
+          <pre class="msg nested">fix: schema generation</pre>
+        </div>
+        
+      </div>
+    </div>
+    
+  </div>
+</div>
 <!-- ### VERSIO CONTENT 2025-06-19 ### -->
 <div class="release">
   <div class="release-head"><span class="caret caret-down"></span>Release 0.8.5 : 2025-06-19</div>
