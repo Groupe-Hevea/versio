@@ -101,25 +101,20 @@ impl<'a> Git<'a> {
     cmd
   }
 
-  /// Stages changes to tracked files (but the `excluded` ones) plus `extra` paths, and commits them if there's
-  /// anything staged.
+  /// Stages all changes but those to the `excluded` paths, new files included but those that git ignores, and commits
+  /// them if there's anything staged.
   ///
-  /// Untracked files are left alone unless listed in `extra`: a release only commits what it changed. Client-side
-  /// hooks are skipped, as a release commit only touches versions and changelogs.
-  pub fn commit(&self, message: &str, who: &Identity, extra: &[&Path], excluded: &[&Path]) -> Result<bool> {
-    let mut update: Vec<OsString> = ["add", "--update", "--", "."].map(OsString::from).into();
+  /// The working tree was clean before the release: what changed since is the release's, files that the hooks made
+  /// or that were made while the release was paused included. Client-side hooks are skipped, as a release commit only
+  /// touches versions and changelogs.
+  pub fn commit(&self, message: &str, who: &Identity, excluded: &[&Path]) -> Result<bool> {
+    let mut add: Vec<OsString> = ["add", "--all", "--", "."].map(OsString::from).into();
     for path in excluded {
       let mut pathspec = OsString::from(":(exclude)");
       pathspec.push(path);
-      update.push(pathspec);
+      add.push(pathspec);
     }
-    self.check(self.command(), update)?;
-    let extra: Vec<&&Path> = extra.iter().filter(|p| self.workdir.join(p).exists()).collect();
-    if !extra.is_empty() {
-      let mut args: Vec<&OsStr> = vec!["add".as_ref(), "--".as_ref()];
-      args.extend(extra.iter().map(|p| p.as_os_str()));
-      self.check(self.command(), args)?;
-    }
+    self.check(self.command(), add)?;
 
     let staged = self.run(self.command(), ["diff", "--cached", "--quiet"])?;
     match staged.status.code() {

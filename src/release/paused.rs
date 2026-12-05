@@ -30,8 +30,7 @@ pub fn read() -> Result<CommitState> {
 struct Paused {
   write: PausedWrite,
   did_write: bool,
-  /// Files versio wrote, which must be committed even if they're new (like a first changelog). Missing from the
-  /// files paused before it existed.
+  /// Files versio wrote, which an earlier build committed apart. Missing from the files paused before it existed.
   #[serde(default)]
   written: Vec<PathBuf>,
   prev_tag: String,

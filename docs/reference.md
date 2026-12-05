@@ -205,7 +205,10 @@ along with their options and flags. You can always use `versio help` or
   all "cargo" projects, which you can then use to run cargo-specific
   jobs.
 - `release`: Apply the update plan: update version numbers,
-  create/update changelogs, and commit/tag/push all changes. If the
+  create/update changelogs, and commit/tag/push all changes. The commit
+  takes every change in the working tree, new files included, but those
+  that git ignores (`.gitignore` and the like), even if Versio wrote
+  them. If the
   commit, a tag or the push fails (say, the remote rejects the push),
   Versio undoes what the release did locally: its commit, its tags and
   the files it wrote. The repository is left as it was, so the release
@@ -223,7 +226,8 @@ along with their options and flags. You can always use `versio help` or
     `release --abort` commands can be used.
   - `--resume` will perform the planned commits, tags, pushes, etc.
     which were paused from a previous `release --pause`. Any local file
-    changes made after the `release --pause` will also be committed. You
+    changes made after the `release --pause` will also be committed, new
+    files included, but those that git ignores. You
     may supply a different VCS Level to this command than the original
     `release --pause` command. The `.versio-paused` file is never
     committed, and is only deleted once the release is complete: if the
@@ -438,7 +442,8 @@ relative to the base of the repo; other paths are relative to that root
     release process. Currently, only the `post_write` hook is supported:
     this hook runs after local file changes are made, but before any VCS
     commits/push/tagging is performed; it's useful to make additional
-    file changes that need to be committed with the release.
+    file changes that need to be committed with the release. The files
+    it makes are committed too, but those that git ignores.
 
 - `commit`
 

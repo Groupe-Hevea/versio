@@ -38,6 +38,21 @@ fn pause_then_resume() {
   assert_eq!(snapshot_files(&sb), snapshot_files(&direct));
 }
 
+/// Files made while the release is paused are committed with it, but those that git ignores.
+#[test]
+fn resume_commits_the_files_made_during_the_pause() {
+  let sb = paused();
+  sb.write("NOTES.md", "released\n");
+  sb.write(".gitignore", "*.log\n");
+  sb.write("pause.log", "ignored\n");
+
+  sb.versio(&["-l", "local", "release", "--resume"]);
+  assert_eq!(sb.git(&["status", "--porcelain"]), "", "resume must leave a clean tree");
+  let committed = sb.git(&["show", "--name-only", "--format=", "HEAD"]);
+  assert!(committed.contains("NOTES.md") && committed.contains(".gitignore"), "{}", committed);
+  assert!(!committed.contains("pause.log") && !committed.contains(".versio-paused"), "{}", committed);
+}
+
 /// Resuming puts each tag on HEAD when its project changed, on the project's latest commit when it didn't, and on HEAD
 /// when that commit is unknown; then it records the versions in the previous release tag.
 #[test]

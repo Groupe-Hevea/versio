@@ -38,14 +38,13 @@ impl Pending {
 }
 
 impl Repo {
-  /// Commit the release: changes to tracked files but the `excluded` ones, plus the `written` files (which may be
-  /// new, like changelogs).
+  /// Commit the release: all changes but the `excluded` ones and the files that git ignores (see `Git::commit`).
   ///
   /// Returns whether anything was committed.
-  pub fn commit(&self, written: &[&Path], excluded: &[&Path]) -> Result<bool> {
+  pub fn commit(&self, excluded: &[&Path]) -> Result<bool> {
     let Some((repo, root)) = self.repo_and_root() else { return Ok(false) };
     let head = peel_to_commit_id(repo, "HEAD").ok();
-    let committed = Git::new(root).commit(self.commit_config.message(), &self.identity(), written, excluded)?;
+    let committed = Git::new(root).commit(self.commit_config.message(), &self.identity(), excluded)?;
     if committed {
       let mut pending = self.pending.borrow_mut();
       pending.branch = true;

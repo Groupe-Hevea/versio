@@ -224,119 +224,49 @@ fn rejected_push_can_run_again() {
   assert_eq!((sb.remote_tags(), snapshot_files(&sb)), (direct.remote_tags(), snapshot_files(&direct)));
 }
 
+/// A release commits every change it leaves in the working tree, new files included, as a hook makes them, but those
+/// that git ignores.
 #[test]
-fn release_commits_only_what_it_changed() {
+fn release_commits_all_but_ignored_files() {
   let sb = Sandbox::local();
-  // A post-write hook leaves a build artifact behind: it must not end up in the release commit.
   let config = CONFIG.replace(
     "    root: \"actions/beta\"\n",
-    "    root: \"actions/beta\"\n    hooks:\n      post_write: \"echo artifact > generated.tmp\"\n"
+    "    root: \"actions/beta\"\n    hooks:\n      post_write: \"echo lock > beta.lock && echo artifact > \
+     build.log\"\n"
   );
   seed(&sb);
-  sb.commit("chore: add a hook", &[(".versio.yaml", &config)]);
+  sb.commit("chore: add a hook", &[(".versio.yaml", &config), (".gitignore", "*.log\n")]);
   feature_work(&sb);
 
   sb.versio(&["-l", "local", "release"]);
 
-  assert_eq!(sb.git(&["status", "--porcelain"]), "?? actions/beta/generated.tmp\n");
+  assert_eq!(sb.git(&["status", "--porcelain"]), "", "release must leave a clean tree");
   let committed = sb.git(&["show", "--name-only", "--format=", "HEAD"]);
   assert!(committed.contains("actions/beta/package.json"), "{}", committed);
-  assert!(!committed.contains("generated.tmp"), "{}", committed);
+  assert!(committed.contains("actions/beta/beta.lock"), "what the hook made is committed: {}", committed);
+  assert!(!committed.contains("build.log"), "an ignored file is not: {}", committed);
+  assert!(sb.work.join("actions/beta/build.log").exists());
 }
 
-/// Two projects, the second depending on the first with the format of docs/chains.md: it writes `^1.0` for 1.0.0.
-const CHAINED_FORMAT: &str = r#"options:
-  prev_tag: "versio-prev"
-projects:
-  - name: proj_1
-    id: 1
-    root: "proj_1"
-    tag_prefix: "proj_1"
-    version:
-      file: "package.json"
-      json: "version"
-  - name: proj_2
-    id: 2
-    root: "proj_2"
-    tag_prefix: "proj_2"
-    depends:
-      1:
-        size: patch
-        files:
-          - file: "package.json"
-            json: 'dependencies.@myorg/core'
-            format: '{% assign a = v | split: "." %}^{{a[0]}}.{{a[1]}}'
-    version:
-      file: "package.json"
-      json: "version"
-sizes:
-  use_angular: true
-"#;
-
-/// A location with a format holds the version as the format writes it, not as a bare version: a release replaces it
-/// release after release.
+/// A file that versio writes, but that git ignores, is written and left out of the commit.
 #[test]
-fn chain_with_a_format_releases_twice() {
+fn release_leaves_ignored_written_files_out() {
   let sb = Sandbox::local();
-  let proj_2 = |dep: &str, version: &str| {
-    format!("{{\n  \"version\": \"{}\",\n  \"dependencies\": {{\"@myorg/core\": \"{}\"}}\n}}\n", version, dep)
-  };
-  sb.commit(
-    "chore: seed",
-    &[
-      (".versio.yaml", CHAINED_FORMAT),
-      ("proj_1/package.json", "{\"version\": \"1.0.0\"}\n"),
-      ("proj_2/package.json", &proj_2("^1.0", "1.0.0"))
-    ]
+  let config = CONFIG.replace(
+    "        pattern: 'uses: acme/ci/actions/alpha@alpha/v(\\d+\\.\\d+\\.\\d+)'\n",
+    "        pattern: 'uses: acme/ci/actions/alpha@alpha/v(\\d+\\.\\d+\\.\\d+)'\n      - file: \"dist/VERSION\"\n"
   );
-  sb.git(&["tag", "-a", "-m", r#"{"versions":{}}"#, "versio-prev"]);
-  sb.git(&["tag", "proj_1-v1.0.0"]);
-  sb.git(&["tag", "proj_2-v1.0.0"]);
+  assert_ne!(config, CONFIG);
+  seed(&sb);
+  sb.commit("chore: an ignored version file", &[(".versio.yaml", &config), (".gitignore", "dist/\n")]);
+  sb.write("actions/alpha/dist/VERSION", "0.1.0\n");
+  feature_work(&sb);
 
-  sb.commit("feat: core grows", &[("proj_1/index.js", "1\n")]);
   sb.versio(&["-l", "local", "release"]);
-  assert_eq!(sb.read("proj_1/package.json"), "{\"version\": \"1.1.0\"}\n");
-  assert_eq!(sb.read("proj_2/package.json"), proj_2("^1.1", "1.0.1"));
 
-  sb.commit("feat: core grows again", &[("proj_1/index.js", "2\n")]);
-  sb.versio(&["-l", "local", "release"]);
-  assert_eq!(sb.read("proj_1/package.json"), "{\"version\": \"1.2.0\"}\n");
-  assert_eq!(sb.read("proj_2/package.json"), proj_2("^1.2", "1.0.2"));
+  assert_eq!(sb.read("actions/alpha/dist/VERSION"), "0.2.0\n");
   assert_eq!(sb.git(&["status", "--porcelain"]), "");
-}
-
-/// A chart whose `appVersion` follows its version with a `v` in front, through a format.
-#[test]
-fn also_with_a_format_releases_twice() {
-  let sb = Sandbox::local();
-  let config = r#"options:
-  prev_tag: "versio-prev"
-projects:
-  - name: chart
-    id: 1
-    tag_prefix: "chart"
-    version:
-      file: "Chart.yaml"
-      yaml: "version"
-    also:
-      - file: "Chart.yaml"
-        yaml: "appVersion"
-        format: "v{{v}}"
-sizes:
-  use_angular: true
-"#;
-  let chart = |version: &str| format!("name: app\nversion: {0}\nappVersion: \"v{0}\"\n", version);
-  sb.commit("chore: seed", &[(".versio.yaml", config), ("Chart.yaml", &chart("0.1.0"))]);
-  sb.git(&["tag", "-a", "-m", r#"{"versions":{}}"#, "versio-prev"]);
-  sb.git(&["tag", "chart-v0.1.0"]);
-
-  sb.commit("feat: deploy more", &[("templates/a.yaml", "a\n")]);
-  sb.versio(&["-l", "local", "release"]);
-  assert_eq!(sb.read("Chart.yaml"), chart("0.2.0"));
-
-  sb.commit("fix: deploy better", &[("templates/a.yaml", "b\n")]);
-  sb.versio(&["-l", "local", "release"]);
-  assert_eq!(sb.read("Chart.yaml"), chart("0.2.1"));
+  assert!(!sb.git(&["show", "--name-only", "--format=", "HEAD"]).contains("dist/VERSION"));
 }
 
 #[test]

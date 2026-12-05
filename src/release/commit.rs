@@ -27,7 +27,8 @@ pub struct CommitState {
   /// The new versions, recorded in the annotation of the previous release tag.
   pub(super) new_tags: BTreeMap<ProjectId, String>,
   pub(super) did_write: bool,
-  /// Files versio wrote, which must be committed even if they're new (like a first changelog).
+  /// Files versio wrote. The commit takes every change that isn't ignored anyway: they are only kept for the paused
+  /// file, whose shape is frozen.
   pub(super) written: Vec<PathBuf>,
   pub(super) prev_tag: String,
   pub(super) last_commits: BTreeMap<ProjectId, String>,
@@ -52,9 +53,8 @@ impl CommitState {
   fn apply(self, repo: &Repo) -> Result<bool> {
     let committed = if self.did_write {
       trace!("Wrote files, so committing.");
-      let written: Vec<&Path> = self.written.iter().map(|p| p.as_path()).collect();
       // The paused file of a resumed release stays until the release succeeds: it's not part of it.
-      repo.commit(&written, &[Path::new(PAUSED_FILE)])?
+      repo.commit(&[Path::new(PAUSED_FILE)])?
     } else {
       trace!("No files written, so not committing.");
       false
