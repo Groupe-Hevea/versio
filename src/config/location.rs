@@ -3,9 +3,10 @@
 use super::id::ProjectId;
 use crate::errors::Result;
 use crate::mark::{FilePicker, LinePicker, Picker, ScanningPicker};
+use crate::release::staging::{PickPath, StateWrite};
 use crate::scan::parts::{Part, deserialize_parts};
 use crate::shell::bash;
-use crate::state::{PickPath, StateRead, StateWrite};
+use crate::snapshot::StateRead;
 use liquid::ParserBuilder;
 use path_slash::PathBufExt as _;
 use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};

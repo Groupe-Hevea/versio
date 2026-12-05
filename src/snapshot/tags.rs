@@ -3,8 +3,8 @@
 use crate::config::{Project, ProjectId};
 use crate::errors::Result;
 use crate::git::{FromTag, Repo};
-use crate::state::{OldTags, PrevTagMessage};
 use crate::version::Version;
+use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use tracing::trace;
 
@@ -105,6 +105,34 @@ fn version_stem(proj: &Project) -> String {
 
 fn tags_to_versions(stem: &str, tags: &[String]) -> Vec<Version> {
   tags.iter().filter_map(|tag| tag.strip_prefix(stem)).filter_map(|v| Version::parse(v).ok()).collect()
+}
+
+#[derive(Debug)]
+pub struct OldTags {
+  current: BTreeMap<ProjectId, String>,
+  prev: BTreeMap<ProjectId, String>
+}
+
+impl OldTags {
+  pub fn new(current: BTreeMap<ProjectId, String>, prev: BTreeMap<ProjectId, String>) -> OldTags {
+    OldTags { current, prev }
+  }
+
+  pub fn latest(&self, proj: &ProjectId) -> Option<&String> { self.current.get(proj) }
+  pub fn current(&self) -> &BTreeMap<ProjectId, String> { &self.current }
+
+  pub fn slice_to_prev(&self) -> Result<OldTags> { Ok(OldTags::new(self.prev.clone(), BTreeMap::new())) }
+}
+
+/// The annotation of the previous release tag: the version of each project at that release.
+#[derive(Deserialize, Serialize, Default)]
+pub struct PrevTagMessage {
+  versions: BTreeMap<ProjectId, String>
+}
+
+impl PrevTagMessage {
+  pub fn new(versions: BTreeMap<ProjectId, String>) -> PrevTagMessage { PrevTagMessage { versions } }
+  pub fn into_versions(self) -> BTreeMap<ProjectId, String> { self.versions }
 }
 
 #[cfg(test)]

@@ -7,13 +7,13 @@ use crate::mono::Mono;
 pub use crate::output::InfoShow;
 use crate::output::{Output, ProjLine};
 use crate::plan::decide::{Decision, decide};
-use crate::state::{CommitState, StateRead};
+use crate::release::paused::{self, PAUSED_FILE};
+use crate::snapshot::StateRead;
 use crate::template::read_template;
 use crate::vcs::{VcsLevel, VcsRange, VcsState};
 use crate::version::Version;
 use schemars::schema_for;
-use std::fs::{File, remove_file};
-use std::io::BufReader;
+use std::fs::remove_file;
 use std::path::{Path, PathBuf};
 
 pub fn early_info() -> Result<EarlyInfo> {
@@ -339,15 +339,9 @@ pub fn resume(user_pref_vcs: Option<VcsRange>) -> Result<()> {
   let output = Output::default();
   let mut output = output.resume();
 
-  let mut commit: CommitState = {
-    let file = File::open(".versio-paused")?;
-    let reader = BufReader::new(file);
-    let commit: CommitState = serde_json::from_reader(reader)?;
-
-    // We must remove the pausefile before resuming, or else it will be committed.
-    remove_file(".versio-paused")?;
-    commit
-  };
+  let mut commit = paused::read()?;
+  // We must remove the pausefile before resuming, or else it will be committed.
+  remove_file(PAUSED_FILE)?;
   let repo = Repo::open(".", VcsState::new(vcs.max(), false), commit.commit_config().clone())?;
   if commit.resume(&repo)? {
     output.write_commit();
@@ -359,17 +353,13 @@ pub fn resume(user_pref_vcs: Option<VcsRange>) -> Result<()> {
 }
 
 pub fn abort() -> Result<()> {
-  remove_file(".versio-paused")?;
+  remove_file(PAUSED_FILE)?;
   println!("Release aborted. You may need to rollback your VCS \n(i.e `git checkout -- .`)");
   Ok(())
 }
 
 pub fn sanity_check() -> Result<()> {
-  if Path::new(".versio-paused").exists() {
-    bail!("versio is paused: use `release --resume` or `--abort`.")
-  } else {
-    Ok(())
-  }
+  if Path::new(PAUSED_FILE).exists() { bail!("versio is paused: use `release --resume` or `--abort`.") } else { Ok(()) }
 }
 
 fn with_opts(

@@ -1,16 +1,14 @@
 //! Management of reading and writing marks to files.
 
 use crate::errors::Result;
-use crate::scan::parts::{Part, deserialize_parts};
+use crate::scan::parts::Part;
 use crate::scan::{JsonScanner, Scanner, TomlScanner, XmlScanner, YamlScanner, find_reg_data, scan_reg_data};
 use regex::Regex;
-use serde::{Deserialize, Serialize};
 use std::fmt;
 use std::marker::PhantomData;
 use std::path::{Path, PathBuf};
 
-#[derive(Clone, Deserialize, Serialize, Debug)]
-#[serde(untagged)]
+#[derive(Clone, Debug)]
 pub enum Picker {
   Json(ScanningPicker<JsonScanner>),
   Yaml(ScanningPicker<YamlScanner>),
@@ -56,9 +54,7 @@ impl Picker {
   }
 }
 
-#[derive(Deserialize, Serialize)]
 pub struct ScanningPicker<T: Scanner> {
-  #[serde(deserialize_with = "deserialize_parts")]
   parts: Vec<Part>,
   _scan: PhantomData<T>
 }
@@ -77,7 +73,7 @@ impl<T: Scanner> ScanningPicker<T> {
   pub fn scan(&self, data: NamedData) -> Result<MarkedData> { T::build(self.parts.clone()).scan(data) }
 }
 
-#[derive(Clone, Deserialize, Serialize, Debug)]
+#[derive(Clone, Debug)]
 pub struct LinePicker {
   pattern: String
 }
@@ -95,7 +91,7 @@ impl LinePicker {
   pub fn scan(&self, data: NamedData) -> Result<MarkedData> { scan_reg_data(data, &self.pattern) }
 }
 
-#[derive(Clone, Deserialize, Serialize, Debug)]
+#[derive(Clone, Debug)]
 pub struct FilePicker {}
 
 impl FilePicker {

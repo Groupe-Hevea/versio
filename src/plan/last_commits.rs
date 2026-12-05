@@ -4,7 +4,7 @@ use crate::config::{Config, ConfigFile, ProjectId};
 use crate::errors::Result;
 use crate::git::{FromTag, FromTagBuf, Repo};
 use crate::github::line_commits_head;
-use crate::state::CurrentState;
+use crate::snapshot::CurrentState;
 use std::collections::BTreeMap;
 use tracing::trace;
 

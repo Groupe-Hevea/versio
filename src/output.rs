@@ -7,7 +7,7 @@ use crate::github::Changes;
 use crate::mono::Mono;
 use crate::plan::decide::{Decision, decide};
 use crate::plan::model::{ChangelogEntry, Plan};
-use crate::state::StateRead;
+use crate::snapshot::StateRead;
 use crate::template::{construct_changelog_html, read_template};
 use serde_json::json;
 use std::path::{Path, PathBuf};

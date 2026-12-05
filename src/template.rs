@@ -4,7 +4,7 @@ use crate::config::Project;
 use crate::errors::Result;
 use crate::output::ProjLine;
 use crate::plan::model::{Changelog, ChangelogEntry};
-use crate::state::StateWrite;
+use crate::release::staging::StateWrite;
 use liquid::ParserBuilder;
 use path_slash::PathBufExt;
 use std::path::{Path, PathBuf};
