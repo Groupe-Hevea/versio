@@ -265,6 +265,44 @@ fn remote_set_commits_and_pushes() {
   assert!(sb.remote_tags().contains("beta/v0.4.0 -> chore(versio): generate release\n"), "{}", sb.remote_tags());
 }
 
+/// With git configured to sign with an SSH key, the release commit and the annotated prev tag are signed.
+#[test]
+fn release_signs_as_git_is_configured() {
+  let sb = Sandbox::local();
+  let key = sb.home.join("signing_key");
+  let keygen = std::process::Command::new("ssh-keygen")
+    .args(["-q", "-t", "ed25519", "-N", "", "-C", "versio-test", "-f"])
+    .arg(&key)
+    .output();
+  if !keygen.is_ok_and(|out| out.status.success()) {
+    eprintln!("ssh-keygen is not available: skipping");
+    return;
+  }
+  let public = std::fs::read_to_string(key.with_extension("pub")).unwrap();
+  let signers = sb.home.join("allowed_signers");
+  std::fs::write(&signers, format!("noreply@versio.invalid {}", public)).unwrap();
+  seed(&sb);
+  feature_work(&sb);
+  for (name, value) in [
+    ("gpg.format", "ssh"),
+    ("user.signingKey", key.to_str().unwrap()),
+    ("commit.gpgSign", "true"),
+    ("tag.gpgSign", "true"),
+    ("gpg.ssh.allowedSignersFile", signers.to_str().unwrap())
+  ] {
+    sb.git(&["config", name, value]);
+  }
+
+  sb.versio(&["-l", "local", "release"]);
+
+  assert!(sb.git(&["cat-file", "commit", "HEAD"]).contains("-----BEGIN SSH SIGNATURE-----"), "commit signed");
+  assert_eq!(sb.git(&["cat-file", "-t", "versio-prev"]), "tag\n", "the prev tag is annotated");
+  assert!(sb.git(&["cat-file", "tag", "versio-prev"]).contains("-----BEGIN SSH SIGNATURE-----"), "tag signed");
+  // Both signatures verify against the key.
+  sb.git(&["verify-commit", "HEAD"]);
+  sb.git(&["verify-tag", "versio-prev"]);
+}
+
 /// A release whose push is rejected leaves the repository as it found it, so that it can simply run again.
 #[test]
 fn rejected_push_can_run_again() {
