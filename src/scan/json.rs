@@ -26,6 +26,8 @@ impl Scanner for JsonScanner {
 fn scan_json(data: &str, parts: &[Part]) -> Result<Mark> {
   let mut deserializer = serde_json::Deserializer::from_str(data);
   let raw: &RawValue = NthElement::new(parts).deserialize(&mut deserializer)?;
+  // Only whitespace may follow the document.
+  deserializer.end()?;
   let value: String = serde_json::from_str(raw.get())?;
 
   // The raw value is a slice of `data`: the string is written between its quotes.
@@ -127,6 +129,17 @@ mod test {
     }
     let err = JsonScanner::new("version").find(r#"{"version": 1}"#).unwrap_err();
     assert!(err.to_string().contains("expected a string"), "{}", err);
+  }
+
+  /// A file is one JSON document: anything but whitespace after it is an error, as when reading it whole.
+  #[test]
+  fn test_json_trailing_content_is_an_error() {
+    assert_eq!(JsonScanner::new("version").find("{\"version\": \"1.2.3\"}\n \t\n").unwrap().value(), "1.2.3");
+    for doc in [r#"{"version": "1.2.3"} x"#, r#"{"version": "1.2.3"}}"#, r#"{"version": "1.2.3"}{}"#, r#"["1.2.3"] 1"#]
+    {
+      let path = if doc.starts_with('[') { "0" } else { "version" };
+      assert!(JsonScanner::new(path).find(doc).is_err(), "{}", doc);
+    }
   }
 
   #[test]
