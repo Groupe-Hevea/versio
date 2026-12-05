@@ -28,6 +28,7 @@ glob = "0.3.4"
 ignore = "0.4.35"
 jiff = "1.1.0"
 liquid = "0.26.11"
+liquid-core = { version = "0.26.11", features = ["derive"] }
 octocrab = { version = "0.55.0", default-features = false, features = [
   "default-client",
   "follow-redirect",

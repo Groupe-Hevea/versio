@@ -3845,6 +3845,7 @@ dependencies = [
  "insta",
  "jiff",
  "liquid",
+ "liquid-core",
  "octocrab",
  "path-slash",
  "regex",

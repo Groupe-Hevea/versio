@@ -255,3 +255,8 @@ information about the current release that is available to the changelog
 system. Since the output from this template is in machine-readable
 format, you can use it as useful input to your own changelog generation,
 if you want to do something beyond the capabilities described here.
+
+Each text in it goes through the `json` filter, which writes it as a
+JSON string: between quotes, with its quotes, backslashes and line breaks
+escaped. Your own templates can use it too, as in
+`"title": {{ pr.title | json }}`.

@@ -67,16 +67,24 @@ impl Changelog {
   pub fn is_empty(&self) -> bool { self.entries.is_empty() }
 }
 
-#[cfg(feature = "fuzzing")]
+#[cfg(any(test, feature = "fuzzing"))]
 impl Changelog {
   /// The changelog of one pull request, all of whose commits are included.
   pub fn of_pr(number: u32, title: String, url: Option<String>, commits: Vec<(CommitMeta, Size)>) -> Changelog {
+    Changelog::empty().with_pr(number, title, url, commits)
+  }
+
+  /// This changelog, with one more pull request, all of whose commits are included.
+  pub fn with_pr(
+    mut self, number: u32, title: String, url: Option<String>, commits: Vec<(CommitMeta, Size)>
+  ) -> Changelog {
     let commits = commits
       .into_iter()
       .map(|(meta, size)| LoggedCommit { meta: Rc::new(meta), size, applies: true, duplicate: false })
       .collect();
     let pr = LoggedPr { number, title, best_guess: false, discovery_order: 0, commits, url };
-    Changelog { entries: vec![ChangelogEntry::Pr(pr, Size::Patch)] }
+    self.entries.push(ChangelogEntry::Pr(pr, Size::Patch));
+    self
   }
 }
 
