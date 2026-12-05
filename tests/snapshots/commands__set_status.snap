@@ -1,0 +1,5 @@
+---
+source: tests/commands.rs
+expression: "sb.git(&[\"status\", \"--porcelain\"])"
+---
+ M actions/beta/package.json

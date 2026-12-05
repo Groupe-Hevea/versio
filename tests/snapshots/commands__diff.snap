@@ -1,0 +1,12 @@
+---
+source: tests/commands.rs
+expression: "sort_sections(&sb.versio(&[\"-l\", \"local\", \"diff\"]))"
+---
+Removed projects:
+  workflows : 1.0.0
+New projects:
+  gamma : 1.0.0
+Changed versions:
+  beta : 0.3.0 -> 0.4.0
+Unchanged versions:
+  alpha-action (was "alpha") : 0.1.0

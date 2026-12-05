@@ -1,0 +1,8 @@
+---
+source: tests/commands.rs
+expression: "sb.versio(&[\"-l\", \"local\", \"release\", \"--show-all\"])"
+---
+  workflows : untouched at 1.0.0
+  alpha : untouched at 0.1.0
+  beta : no change: already 0.3.0 -> 0.4.0
+Release complete.

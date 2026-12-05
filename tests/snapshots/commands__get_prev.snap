@@ -1,0 +1,5 @@
+---
+source: tests/commands.rs
+expression: "sb.versio(&[\"-l\", \"local\", \"get\", \"--prev\", \"-i\", \"1\"])"
+---
+alpha : 0.1.0

@@ -1,0 +1,34 @@
+---
+source: tests/commands.rs
+expression: snapshot_files(&sb)
+---
+=== Version.toml
+[package]
+version = "1.0.0"
+=== wf/main.yml
+steps:
+  - uses: ./actions/alpha # v0.1.0
+=== CHANGELOG.md
+## workflows
+<!-- ### VERSIO BEGIN CONTENT ### -->
+### 1.1.0
+- dep alpha
+
+<!-- ### VERSIO END CONTENT ### -->
+=== actions/alpha/Version.toml
+[package]
+version = "0.1.0"
+=== actions/alpha/README.md
+uses: acme/ci/actions/alpha@alpha/v0.1.0
+=== actions/alpha/CHANGELOG.md
+## alpha
+<!-- ### VERSIO BEGIN CONTENT ### -->
+### 0.2.0
+- minor: feat: alpha learns a trick
+
+<!-- ### VERSIO END CONTENT ### -->
+=== actions/beta/package.json
+{
+  "name": "beta",
+  "version": "0.3.0"
+}

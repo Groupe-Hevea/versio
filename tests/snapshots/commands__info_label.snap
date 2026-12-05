@@ -1,0 +1,5 @@
+---
+source: tests/commands.rs
+expression: "sb.versio(&[\"-l\", \"local\", \"info\", \"-l\", \"js\", \"-N\", \"-V\"])"
+---
+[{"name":"beta","version":"0.3.0"}]

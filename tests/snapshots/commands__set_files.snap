@@ -1,0 +1,24 @@
+---
+source: tests/commands.rs
+expression: snapshot_files(&sb)
+---
+=== Version.toml
+[package]
+version = "1.0.0"
+=== wf/main.yml
+steps:
+  - uses: ./actions/alpha # v0.1.0
+=== CHANGELOG.md
+<absent>
+=== actions/alpha/Version.toml
+[package]
+version = "0.1.0"
+=== actions/alpha/README.md
+uses: acme/ci/actions/alpha@alpha/v0.1.0
+=== actions/alpha/CHANGELOG.md
+<absent>
+=== actions/beta/package.json
+{
+  "name": "beta",
+  "version": "9.9.9"
+}

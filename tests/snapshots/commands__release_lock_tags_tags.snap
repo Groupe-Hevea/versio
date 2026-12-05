@@ -1,0 +1,8 @@
+---
+source: tests/commands.rs
+expression: sb.tags()
+---
+alpha/v0.1.0 -> chore: initial import
+beta/v0.3.0 -> chore: initial import
+v1.0.0 -> chore: initial import
+versio-prev -> feat: beta grows{"versions":{}}
