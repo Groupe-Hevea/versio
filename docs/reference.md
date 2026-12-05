@@ -713,7 +713,9 @@ Versio where in the file the version number is. You can use `xml:`,
 - Regex: If your version number is listed in a file that doesn't match
   one of the common types, you can instead supply a regex pattern: The
   first capturing group of the first match found in the file will be
-  used as the version. For example, if you have a file `version.md` that
+  used as the version. The pattern is checked when the config is read: a
+  pattern that doesn't compile, or has no capturing group, is refused
+  then. For example, if you have a file `version.md` that
   has the version number:
 
   ```markdown

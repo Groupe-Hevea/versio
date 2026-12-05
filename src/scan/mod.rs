@@ -29,8 +29,10 @@ pub trait Scanner {
   }
 }
 
-pub fn find_reg_data(data: &str, pattern: &str) -> Result<Mark> {
-  let pattern = Regex::new(pattern)?;
+pub fn find_reg_data(data: &str, pattern: &str) -> Result<Mark> { find_regex(data, &Regex::new(pattern)?) }
+
+/// The first capture group of `pattern` in `data`.
+pub fn find_regex(data: &str, pattern: &Regex) -> Result<Mark> {
   let found = pattern.captures(data).ok_or_else(|| bad!("No match for {}", pattern))?;
   let item = found.get(1).ok_or_else(|| bad!("No capture group in {}.", pattern))?;
   let value = item.as_str().to_string();

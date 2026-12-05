@@ -228,6 +228,8 @@ fn invalid_configs() {
     ("fractional index", location("{ file: f, json: [a, 1.5] }")),
     ("empty json parts", location("{ file: f, json: [] }")),
     ("empty toml parts", location("{ file: f, toml: [] }")),
+    ("bad pattern", location("{ file: f, pattern: \"v(\" }")),
+    ("pattern without a group", location("{ file: f, pattern: \"v[0-9.]+\" }")),
   ];
 
   let report: String = cases

@@ -150,23 +150,23 @@ impl JsonSchema for Parts {
 }
 
 impl TryFrom<RawLocation> for Location {
-  type Error = &'static str;
+  type Error = String;
 
-  fn try_from(raw: RawLocation) -> std::result::Result<Location, &'static str> {
+  fn try_from(raw: RawLocation) -> std::result::Result<Location, String> {
     let RawLocation { file, tags, json, yaml, toml, xml, pattern, format, optional, get, set } = raw;
     let optional = optional.unwrap_or(false);
     let picks = pattern.is_some() || json.is_some() || yaml.is_some() || toml.is_some() || xml.is_some();
 
     if optional && file.is_none() {
-      return Err("only 'file' locations can be optional");
+      return Err("only 'file' locations can be optional".into());
     }
 
     if let Some(file) = file {
       if tags.is_some() {
-        return Err("can't have both 'file' and 'tags' for location");
+        return Err("can't have both 'file' and 'tags' for location".into());
       }
       if get.is_some() || set.is_some() {
-        return Err("can't have both 'file' and 'get'/'set' for location");
+        return Err("can't have both 'file' and 'get'/'set' for location".into());
       }
       let scans = [
         json.map(|Parts(p)| Picker::Json(JsonScanner::build(p))),
@@ -177,33 +177,33 @@ impl TryFrom<RawLocation> for Location {
       let mut scans = scans.into_iter().flatten();
       let scan = scans.next();
       if scans.next().is_some() {
-        return Err("can't have more than one of 'json', 'yaml', 'toml' and 'xml' for location");
+        return Err("can't have more than one of 'json', 'yaml', 'toml' and 'xml' for location".into());
       }
       let picker = match (pattern, scan) {
-        (Some(_), Some(_)) => return Err("can't have both 'pattern' and parts field"),
-        (Some(pattern), None) => Picker::Line(LinePicker::new(pattern)),
+        (Some(_), Some(_)) => return Err("can't have both 'pattern' and parts field".into()),
+        (Some(pattern), None) => Picker::Line(LinePicker::new(&pattern).map_err(|e| format!("{:#}", e))?),
         (None, Some(scan)) => scan,
         (None, None) => Picker::File(FilePicker {})
       };
       Ok(Location::File(FileLocation { file, format, optional, picker }))
     } else if let Some(tags) = tags {
       if format.is_some() {
-        Err("can't have 'format' in 'tags' location")
+        Err("can't have 'format' in 'tags' location".into())
       } else if picks {
-        Err("can't have 'pattern' or parts field in 'tags' location")
+        Err("can't have 'pattern' or parts field in 'tags' location".into())
       } else if get.is_some() || set.is_some() {
-        Err("can't have both 'tags' and 'get'/'set' for location")
+        Err("can't have both 'tags' and 'get'/'set' for location".into())
       } else {
         Ok(Location::Tag(TagLocation { tags }))
       }
     } else if get.is_some() && set.is_some() && (picks || format.is_some()) {
-      Err("can't have 'pattern', parts field or 'format' in 'get'/'set' location")
+      Err("can't have 'pattern', parts field or 'format' in 'get'/'set' location".into())
     } else {
       match (get, set) {
         (Some(get), Some(set)) => Ok(Location::Cmd(get.trim().into(), set.trim().into())),
-        (Some(_), None) => Err("must have 'set' with 'get' for location"),
-        (None, Some(_)) => Err("must have 'get' with 'set' for location"),
-        (None, None) => Err("must have 'file', 'tags', or 'get'/'set' for location")
+        (Some(_), None) => Err("must have 'set' with 'get' for location".into()),
+        (None, Some(_)) => Err("must have 'get' with 'set' for location".into()),
+        (None, None) => Err("must have 'file', 'tags', or 'get'/'set' for location".into())
       }
     }
   }

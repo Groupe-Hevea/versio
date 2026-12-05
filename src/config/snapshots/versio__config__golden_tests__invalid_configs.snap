@@ -353,3 +353,19 @@ empty toml parts:
 4 |     tag_prefix: p
 5 |     version: { file: f, toml: [] }
   |                               ^ empty parts target: it must name at least one key or index
+bad pattern:
+  error: line 5 column 14: invalid pattern "v(": unclosed group
+ --> <input>:5:14
+  |
+3 |     id: 1
+4 |     tag_prefix: p
+5 |     version: { file: f, pattern: "v(" }
+  |              ^ invalid pattern "v(": unclosed group
+pattern without a group:
+  error: line 5 column 14: pattern "v[0-9.]+" has no capture group for the version
+ --> <input>:5:14
+  |
+3 |     id: 1
+4 |     tag_prefix: p
+5 |     version: { file: f, pattern: "v[0-9.]+" }
+  |              ^ pattern "v[0-9.]+" has no capture group for the version

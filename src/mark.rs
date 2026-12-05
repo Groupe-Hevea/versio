@@ -1,8 +1,11 @@
 //! Management of reading and writing marks to files.
 
 use crate::errors::Result;
-use crate::scan::{JsonScanner, Scanner, TomlScanner, XmlScanner, YamlScanner, find_reg_data};
+#[cfg(test)]
+use crate::scan::find_reg_data;
+use crate::scan::{JsonScanner, Scanner, TomlScanner, XmlScanner, YamlScanner, find_regex};
 use crate::version::Version;
+use regex::Regex;
 use std::path::{Path, PathBuf};
 
 #[derive(Clone, Debug)]
@@ -44,17 +47,36 @@ impl Picker {
   pub fn find(&self, data: &str) -> Result<Mark> { self.scanner().find_version(data) }
 }
 
-#[derive(Clone, Debug)]
+/// A version found by a regex pattern, compiled when the config is read: its first capture group is the version.
+#[derive(Clone)]
 pub struct LinePicker {
-  pattern: String
+  pattern: Regex
 }
 
 impl LinePicker {
-  pub fn new(pattern: String) -> LinePicker { LinePicker { pattern } }
+  pub fn new(pattern: &str) -> Result<LinePicker> {
+    // The error shows the pattern over several lines: its last one says what's wrong.
+    let pattern = Regex::new(pattern).map_err(|e| {
+      let message = e.to_string();
+      let why = message.lines().last().unwrap_or_default().trim_start_matches("error: ").to_string();
+      bad!("invalid pattern {:?}: {}", pattern, why)
+    })?;
+    if pattern.captures_len() < 2 {
+      bail!("pattern {:?} has no capture group for the version", pattern.as_str());
+    }
+    Ok(LinePicker { pattern })
+  }
+}
+
+/// As the pattern was written.
+impl std::fmt::Debug for LinePicker {
+  fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+    f.debug_struct("LinePicker").field("pattern", &self.pattern.as_str()).finish()
+  }
 }
 
 impl Scanner for LinePicker {
-  fn find(&self, data: &str) -> Result<Mark> { find_reg_data(data, &self.pattern) }
+  fn find(&self, data: &str) -> Result<Mark> { find_regex(data, &self.pattern) }
 }
 
 #[derive(Clone, Debug)]
