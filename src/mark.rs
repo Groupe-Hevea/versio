@@ -117,16 +117,27 @@ impl MarkedData {
   pub fn start(&self) -> usize { self.mark.start() }
 
   pub fn write_new_value(&mut self, new_val: &str) -> Result<()> {
-    self.set_value(new_val);
+    self.set_value(new_val)?;
     self.write()?;
     Ok(())
   }
 
-  fn set_value(&mut self, new_val: &str) {
+  /// Replaces the value in the data, where it was found: only if it is written there as it was read, not escaped nor
+  /// folded from several lines.
+  fn set_value(&mut self, new_val: &str) -> Result<()> {
     let st = self.start();
     let ed = st + self.value().len();
+    if self.data.get(st .. ed) != Some(self.value()) {
+      bail!(
+        "Can't write {} in {}: the value \"{}\" isn't written as is there, but escaped or over several lines.",
+        new_val,
+        self.writeable_path.to_string_lossy(),
+        self.value()
+      );
+    }
     self.data.replace_range(st .. ed, new_val);
     self.mark.set_value(new_val.to_string());
+    Ok(())
   }
 
   fn write(&self) -> Result<()> { Ok(std::fs::write(&self.writeable_path, &self.data)?) }
@@ -180,7 +191,28 @@ impl CharMark {
 
 #[cfg(test)]
 mod test {
-  use super::find_reg_data;
+  use super::{NamedData, Picker, find_reg_data};
+  use crate::scan::{JsonScanner, TomlScanner, YamlScanner};
+  use std::path::PathBuf;
+
+  /// A value read through escapes, or folded from several lines, isn't written as is in the file: replacing as many
+  /// bytes from where it starts would corrupt the file, or panic in the middle of a character.
+  #[test]
+  fn values_not_written_as_read_are_not_replaced() {
+    let cases = [
+      (Picker::Json(JsonScanner::new("version")), "{\"version\": \"1.\\u0032.3\"}"),
+      (Picker::Toml(TomlScanner::new("version")), "version = \"1.\\u0032.3\"\n"),
+      (Picker::Yaml(YamlScanner::new("version")), "version: \"1.\\x32.3\"\n"),
+      (Picker::Yaml(YamlScanner::new("version")), "version: |-\n  1.2\n  .3\n"),
+      (Picker::Yaml(YamlScanner::new("version")), "version: \"\u{e9}\u{e9}\n \u{e9}\"\n")
+    ];
+    for (picker, data) in cases {
+      let mut marked = picker.scan(NamedData::new(PathBuf::from("v"), data.to_string())).unwrap();
+      let err = marked.set_value("1.2.4").unwrap_err();
+      assert!(err.to_string().contains("isn't written as is"), "{:?}: {}", data, err);
+      assert_eq!(marked.data, data);
+    }
+  }
 
   #[test]
   fn test_find_reg() {
