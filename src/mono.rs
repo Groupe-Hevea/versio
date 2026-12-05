@@ -6,12 +6,13 @@ use crate::errors::Result;
 use crate::git::{Auth, CommitInfoBuf, FromTag, FromTagBuf, FullPr, GithubInfo, Repo};
 use crate::github::{Changes, changes, line_commits_head};
 use crate::prefs::{UserPrefs, read_env_prefs};
-use crate::state::{CommitArgs, CurrentState, OldTags, PrevFiles, PrevTagMessage, StateRead, StateWrite};
+use crate::snapshot::tags::find_old_tags;
+use crate::state::{CommitArgs, CurrentState, PrevFiles, StateRead, StateWrite};
 use crate::template::write_changelog;
 use crate::vcs::VcsState;
-use crate::version::{Size, Version};
+use crate::version::Size;
 use std::cmp::{Ordering, max};
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use tracing::trace;
 
@@ -600,123 +601,5 @@ impl<'r> Slicer<'r> {
       Slicer::Slice(fsc) => fsc.slice_to(id)?
     });
     Ok(())
-  }
-}
-
-fn find_old_tags<'s, I: Iterator<Item = &'s Project>>(projects: I, prev_tag: &str, repo: &Repo) -> Result<OldTags> {
-  let mut by_proj_oid = BTreeMap::new(); // Map<proj_id, Map<oid, Vec<tag>>>
-  let mut proj_ids = BTreeSet::new();
-
-  // The repository lists (and at remote levels, fetches) all tags once; each project only filters them.
-  for proj in projects {
-    proj_ids.insert(proj.id().clone());
-    for fnmatch in tag_fnmatches(proj) {
-      trace!("Searching tags for proj {} matching \"{}\".", proj.id(), fnmatch);
-      for (tag, oid) in repo.tags_matching(Some(fnmatch.as_str()))? {
-        let oid = oid.to_string();
-        trace!("Found proj {} tag {} at {}.", proj.id(), tag, oid);
-        let by_id = by_proj_oid.entry(proj.id().clone()).or_insert_with(|| (version_stem(proj), HashMap::new()));
-        by_id.1.entry(oid).or_insert_with(Vec::new).push(tag.to_string());
-      }
-    }
-  }
-
-  let mut current = BTreeMap::new();
-  for commit_oid in repo.commits_to_head(FromTag::new(prev_tag, true), false)?.map(|c| c.map(|c| c.id())) {
-    let commit_oid = commit_oid?;
-    by_proj_oid.retain(|proj_id, (stem, by_id)| {
-      let Some(tags) = by_id.remove(&commit_oid) else { return true };
-      let mut versions = tags_to_versions(stem, &tags);
-      versions.sort_unstable_by(|a, b| b.cmp(a));
-      match versions.into_iter().next() {
-        Some(version) => {
-          current.insert(proj_id.clone(), version.into_string());
-          false
-        }
-        // Only tags that look like versions without being one (`v1.2`): keep looking further back.
-        None => true
-      }
-    });
-  }
-
-  let prev = pull_from_annotation(repo, prev_tag)?;
-  fill_from_prev(&prev, &proj_ids, &mut current);
-
-  let old_tags = OldTags::new(current, prev);
-  trace!("Found old tags: {:?}", old_tags);
-  Ok(old_tags)
-}
-
-fn pull_from_annotation(repo: &Repo, prev_tag: &str) -> Result<BTreeMap<ProjectId, String>> {
-  repo
-    .annotation_of(prev_tag)
-    .map(|anno| {
-      // search for and exclude trailing signature
-      let clip = if let Some(p) = anno.find("\n-----BEGIN PGP SIGNATURE-----") { &anno[.. p] } else { anno.as_str() };
-      serde_json::from_str::<PrevTagMessage>(clip)
-    })
-    .transpose()
-    .map_err(|e| e.into())
-    .map(|o| o.unwrap_or_default().into_versions())
-}
-
-fn fill_from_prev(
-  prev: &BTreeMap<ProjectId, String>, proj_ids: &BTreeSet<ProjectId>, current: &mut BTreeMap<ProjectId, String>
-) {
-  for id in proj_ids {
-    if !current.contains_key(id)
-      && let Some(tag) = prev.get(id)
-    {
-      current.insert(id.clone(), tag.clone());
-    }
-  }
-}
-
-/// Construct a fnmatch pattern for a project that can be used to retrieve the project's tags.
-///
-/// This will return an empty iterator if the project doesn't have a tag_prefix. The resulting patterns are
-/// usable by both `Repository::tag_names` and as a git fetch refspec `refs/tags/{pattern}`.
-fn tag_fnmatches(proj: &Project) -> Vec<String> {
-  let majors_v: Vec<String> = match proj.tag_majors() {
-    Some(majors) => majors.iter().map(|major| format!("v{}.*", major)).collect(),
-    None => vec!["v*".to_string()]
-  };
-
-  let sep = proj.tag_prefix_separator();
-  match proj.tag_prefix().as_deref() {
-    None => Vec::new(),
-    Some("") => majors_v,
-    Some(pref) => majors_v.into_iter().map(|major_v| format!("{}{}{}", pref, sep, major_v)).collect()
-  }
-}
-
-/// What precedes the version number in the project's tags: `{prefix}{separator}v`, or `v` with an empty prefix.
-fn version_stem(proj: &Project) -> String {
-  match proj.tag_prefix().as_deref() {
-    None | Some("") => "v".to_string(),
-    Some(pref) => format!("{}{}v", pref, proj.tag_prefix_separator())
-  }
-}
-
-fn tags_to_versions(stem: &str, tags: &[String]) -> Vec<Version> {
-  tags.iter().filter_map(|tag| tag.strip_prefix(stem)).filter_map(|v| Version::parse(v).ok()).collect()
-}
-
-#[cfg(test)]
-mod test {
-  use super::tags_to_versions;
-  use crate::version::Version;
-
-  #[test]
-  fn versions_from_tags() {
-    let tags: Vec<String> = ["alpha--v1.2.3", "alpha--v1.2", "alpha--v2.0.0-rc", "beta--v9.9.9", "alpha--v1.10.0"]
-      .iter()
-      .map(|t| t.to_string())
-      .collect();
-    let versions = |stem, tags: &[String]| -> Vec<String> {
-      tags_to_versions(stem, tags).into_iter().map(Version::into_string).collect()
-    };
-    assert_eq!(versions("alpha--v", &tags), vec!["1.2.3", "1.10.0"]);
-    assert_eq!(versions("v", &["v0.1.0".to_string(), "x0.1.0".to_string()]), vec!["0.1.0"]);
   }
 }

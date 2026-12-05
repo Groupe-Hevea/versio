@@ -17,6 +17,7 @@ mod output;
 mod plan;
 mod prefs;
 mod shell;
+mod snapshot;
 mod state;
 mod template;
 mod version;
