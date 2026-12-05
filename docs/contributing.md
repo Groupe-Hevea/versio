@@ -53,6 +53,7 @@ versio
 │  ├─ prefs.rs, shell.rs, errors.rs  .  user preferences, shell commands,
 │  │                                    errors
 │  └─ lib.rs
+├─ bench/ . . . . . . . . . . . . . .  the benchmarks (see performance.md)
 ├─ fuzz/  . . . . . . . . . . . . . .  fuzz targets and their corpus
 │                                       (a cargo workspace of its own)
 ├─ tests
@@ -188,6 +189,12 @@ before committing it, and keep it small. The `fuzz` workflow runs every
 target each week, and uploads its crashes. The targets also build on
 stable, without the sanitizers: `task lint` runs clippy on them, so a
 pull request that breaks them fails at once.
+
+### Benchmarks
+
+`task bench:stress` and `task bench:smart` time a release build on generated
+monorepos, and tell whether two builds print the same: see
+[Performance](./performance.md), which records the numbers.
 
 ## Continuous integration
 

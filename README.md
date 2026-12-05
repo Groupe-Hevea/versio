@@ -183,6 +183,12 @@ Versio can read tags and commits that have been signed, and with the
 right configuration, will sign its own commits and tags. See the
 [Signing](./docs/signing.md) page for how to do this.
 
+### Large monorepos
+
+Versio plans thousands of projects, and hundreds of thousands of commits
+since the previous release. The [Performance](./docs/performance.md) page has
+the numbers, how to measure them, and what helps in CI.
+
 ## Troubleshooting
 
 There's a whole [Troubleshooting](./docs/troubleshooting.md) document
