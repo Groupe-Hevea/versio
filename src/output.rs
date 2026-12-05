@@ -2,14 +2,14 @@
 
 use crate::analyze::Analysis;
 use crate::commands::{InfoShow, failed_hashes};
-use crate::config::{Project, ProjectId, Size};
+use crate::config::{Project, ProjectId};
 use crate::errors::{Context as _, Result};
 use crate::github::Changes;
 use crate::mono::ChangelogEntry;
 use crate::mono::{Mono, Plan};
+use crate::plan::decide::{Decision, decide};
 use crate::state::StateRead;
 use crate::template::{construct_changelog_html, read_template};
-use crate::version::Version;
 use serde_json::json;
 use std::path::{Path, PathBuf};
 
@@ -348,20 +348,20 @@ impl PlanOutput {
         .with_context(|| format!("Unable to find project {} value.", id))?
         .ok_or_else(|| bad!("No such project {}.", id))?;
 
-      if let Some(prev_vers) = prev_vers {
-        if size.is_failure() {
+      // Unlike a release, the plan doesn't check the restrictions of a new project.
+      let released = match decide(*size, prev_vers.as_deref(), &curt_vers)? {
+        Decision::Fail => {
           println!("  ! Non-parseable conventional commits: {}", failed_hashes(plan));
-        } else if size != &Size::Empty {
-          let target = Version::parse(&prev_vers)?.bump(*size)?;
-          let curt = Version::parse(&curt_vers)?;
-          if curt < target {
-            if curt_proj.verify_restrictions(&target).is_err() {
-              println!("  ! Illegal size change for restricted project {}.", curt_proj.id());
-            }
-          } else if curt_proj.verify_restrictions(&curt).is_err() {
-            println!("  ! Illegal size change for restricted project {}.", curt_proj.id());
-          }
+          None
         }
+        Decision::Bump { target, .. } => Some(target),
+        Decision::Forward { current, .. } => Some(current),
+        Decision::Unchanged | Decision::New => None
+      };
+      if let Some(released) = released
+        && curt_proj.verify_restrictions(&released).is_err()
+      {
+        println!("  ! Illegal size change for restricted project {}.", curt_proj.id());
       }
 
       for entry in changelog.entries() {

@@ -1,0 +1,88 @@
+//! The new version of a project, from the size of its changes and its previous and current versions.
+
+use crate::config::Size;
+use crate::errors::Result;
+use crate::version::Version;
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum Decision<'a> {
+  /// The project wasn't touched: it keeps its current version.
+  Unchanged,
+  /// Some commits couldn't be sized.
+  Fail,
+  /// The project had no previous version: its current version is new.
+  New,
+  /// The current version is behind the bumped previous version: it moves to the target.
+  Bump { prev: &'a str, target: Version },
+  /// The current version is already at or past the bumped previous version: it stays, and is tagged as released.
+  Forward { prev: &'a str, current: Version, target: Version }
+}
+
+/// Decides how a project changes. Versions are only parsed when a bump needs them, so that `Unchanged`, `Fail` and
+/// `New` projects don't fail on a version that isn't `major.minor.patch`.
+pub fn decide<'a>(size: Size, prev: Option<&'a str>, curt: &str) -> Result<Decision<'a>> {
+  if size == Size::Empty {
+    return Ok(Decision::Unchanged);
+  }
+  let Some(prev) = prev else { return Ok(Decision::New) };
+  if size.is_failure() {
+    return Ok(Decision::Fail);
+  }
+
+  let target = Version::parse(prev)?.bump(size)?;
+  let current = Version::parse(curt)?;
+  Ok(if current < target { Decision::Bump { prev, target } } else { Decision::Forward { prev, current, target } })
+}
+
+#[cfg(test)]
+mod test {
+  use super::{Decision, decide};
+  use crate::config::Size;
+  use crate::version::Version;
+
+  fn v(s: &str) -> Version { Version::parse(s).unwrap() }
+
+  #[test]
+  fn decisions() {
+    let bump = |p, t| Decision::Bump { prev: p, target: v(t) };
+    let forward = |p, c, t| Decision::Forward { prev: p, current: v(c), target: v(t) };
+
+    let cases = [
+      (Size::Empty, Some("1.2.3"), "1.2.3", Decision::Unchanged),
+      (Size::Empty, None, "junk", Decision::Unchanged),
+      (Size::Empty, Some("junk"), "junk", Decision::Unchanged),
+      (Size::Fail, Some("1.2.3"), "1.2.3", Decision::Fail),
+      (Size::Fail, Some("junk"), "junk", Decision::Fail),
+      (Size::Fail, None, "1.2.3", Decision::New),
+      (Size::Major, None, "1.2.3", Decision::New),
+      (Size::Patch, None, "junk", Decision::New),
+      (Size::Major, Some("1.2.3"), "1.2.3", bump("1.2.3", "2.0.0")),
+      (Size::Minor, Some("1.2.3"), "1.2.3", bump("1.2.3", "1.3.0")),
+      (Size::Patch, Some("1.2.3"), "1.2.3", bump("1.2.3", "1.2.4")),
+      (Size::Patch, Some("1.2.3"), "0.9.0", bump("1.2.3", "1.2.4")),
+      (Size::Minor, Some("1.2.3"), "1.3.0", forward("1.2.3", "1.3.0", "1.3.0")),
+      (Size::Patch, Some("1.2.3"), "2.0.0", forward("1.2.3", "2.0.0", "1.2.4")),
+      (Size::None, Some("1.2.3"), "1.2.3", forward("1.2.3", "1.2.3", "1.2.3")),
+      (Size::None, Some("01.2.3"), "1.2.3", forward("01.2.3", "1.2.3", "1.2.3"))
+    ];
+
+    for (size, prev, curt, expected) in cases {
+      assert_eq!(decide(size, prev, curt).unwrap(), expected, "{} from {:?} to {}", size, prev, curt);
+    }
+  }
+
+  #[test]
+  fn forward_keeps_the_current_text() {
+    let Decision::Forward { current, target, .. } = decide(Size::None, Some("01.2.3"), "+1.2.3").unwrap() else {
+      panic!("not a forward")
+    };
+    assert_eq!((current.as_str(), target.as_str()), ("+1.2.3", "1.2.3"));
+  }
+
+  #[test]
+  fn unparseable_versions() {
+    let message = |size, prev, curt| format!("{:#}", decide(size, prev, curt).unwrap_err());
+    assert_eq!(message(Size::Patch, Some("1.2"), "1.2.3"), "Not a 3-part version: 1.2");
+    assert_eq!(message(Size::Patch, Some("1.2.3"), "x"), "Couldn't split x into parts: invalid digit found in string");
+  }
+}

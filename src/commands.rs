@@ -1,10 +1,11 @@
 //! The command-line options for the executable.
 
-use crate::config::{Config, ConfigFile, ProjectId, Size};
+use crate::config::{Config, ConfigFile, ProjectId};
 use crate::errors::{Context as _, Result};
 use crate::git::Repo;
 use crate::mono::{Mono, Plan};
 use crate::output::{Output, ProjLine};
+use crate::plan::decide::{Decision, decide};
 use crate::state::{CommitState, StateRead};
 use crate::template::read_template;
 use crate::vcs::{VcsLevel, VcsRange, VcsState};
@@ -276,40 +277,38 @@ pub async fn release(
       .with_context(|| format!("Unable to find project {} value.", id))?
       .ok_or_else(|| bad!("No such project {}.", id))?;
     let prev_vers = prev_vers?;
-    let new_vers = if size == &Size::Empty {
-      output.write_no_change(all, false, name.clone(), prev_vers.clone(), curt_vers.clone());
-      curt_vers
-    } else if let Some(prev_vers) = prev_vers {
-      if size.is_failure() {
-        bail!("Couldn't parse conventional commit(s): {}", failed_hashes(&plan));
+    let new_vers = match decide(*size, prev_vers.as_deref(), &curt_vers)? {
+      Decision::Unchanged => {
+        output.write_no_change(all, false, name.clone(), prev_vers.clone(), curt_vers.clone());
+        curt_vers
       }
-      let target = Version::parse(&prev_vers)?.bump(*size)?;
-      let curt = Version::parse(&curt_vers)?;
-
-      if curt < target {
+      Decision::Fail => bail!("Couldn't parse conventional commit(s): {}", failed_hashes(&plan)),
+      Decision::Bump { prev, target } => {
         proj.verify_restrictions(&target)?;
         mono.set_by_id(id, target.as_str())?;
-        output.write_changed(name.clone(), prev_vers.clone(), curt_vers.clone(), target.to_string());
+        output.write_changed(name.clone(), prev.to_string(), curt_vers.clone(), target.to_string());
         target.into_string()
-      } else {
-        proj.verify_restrictions(&curt)?;
+      }
+      Decision::Forward { prev, current, target } => {
+        proj.verify_restrictions(&current)?;
         if locktags {
-          output.write_no_change(all, true, name.clone(), Some(prev_vers.clone()), curt_vers.clone());
+          output.write_no_change(all, true, name.clone(), Some(prev.to_string()), curt_vers.clone());
         } else {
           mono.forward_by_id(id, &curt_vers)?;
-          output.write_forward(all, name.clone(), prev_vers.clone(), curt_vers.clone(), target.into_string());
+          output.write_forward(all, name.clone(), prev.to_string(), curt_vers.clone(), target.into_string());
         }
         curt_vers
       }
-    } else {
-      proj.verify_restrictions(&Version::parse(&curt_vers)?)?;
-      if locktags {
-        output.write_no_change(all, true, name.clone(), prev_vers.clone(), curt_vers.clone());
-      } else {
-        mono.forward_by_id(id, &curt_vers)?;
-        output.write_new(all, name.clone(), curt_vers.clone());
+      Decision::New => {
+        proj.verify_restrictions(&Version::parse(&curt_vers)?)?;
+        if locktags {
+          output.write_no_change(all, true, name.clone(), prev_vers.clone(), curt_vers.clone());
+        } else {
+          mono.forward_by_id(id, &curt_vers)?;
+          output.write_new(all, name.clone(), curt_vers.clone());
+        }
+        curt_vers
       }
-      curt_vers
     };
 
     if let Some(wrote) = mono.write_changelog(id, changelog, &new_vers).await? {
