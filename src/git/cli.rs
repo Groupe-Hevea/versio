@@ -2,7 +2,7 @@
 //! signing configuration applies), tagging, fast-forwarding the working tree and pushing.
 
 use crate::errors::{Context as _, Result};
-use std::ffi::OsStr;
+use std::ffi::{OsStr, OsString};
 use std::path::Path;
 use std::process::{Command, Output};
 use tracing::trace;
@@ -64,12 +64,19 @@ impl<'a> Git<'a> {
     cmd
   }
 
-  /// Stages changes to tracked files plus `extra` paths, and commits them if there's anything staged.
+  /// Stages changes to tracked files (but the `excluded` ones) plus `extra` paths, and commits them if there's
+  /// anything staged.
   ///
   /// Untracked files are left alone unless listed in `extra`: a release only commits what it changed. Client-side
   /// hooks are skipped, as a release commit only touches versions and changelogs.
-  pub fn commit(&self, message: &str, who: &Identity, extra: &[&Path]) -> Result<bool> {
-    self.check(self.command(), ["add", "--update", "--", "."])?;
+  pub fn commit(&self, message: &str, who: &Identity, extra: &[&Path], excluded: &[&Path]) -> Result<bool> {
+    let mut update: Vec<OsString> = ["add", "--update", "--", "."].map(OsString::from).into();
+    for path in excluded {
+      let mut pathspec = OsString::from(":(exclude)");
+      pathspec.push(path);
+      update.push(pathspec);
+    }
+    self.check(self.command(), update)?;
     let extra: Vec<&&Path> = extra.iter().filter(|p| self.workdir.join(p).exists()).collect();
     if !extra.is_empty() {
       let mut args: Vec<&OsStr> = vec!["add".as_ref(), "--".as_ref()];
@@ -97,6 +104,21 @@ impl<'a> Git<'a> {
         let cmd = Self::with_identity(self.command(), who);
         self.check(cmd, ["tag", "--force", "--annotate", "--message", msg, tag, target])?
       }
+    };
+    Ok(())
+  }
+
+  /// Points the current branch and the index back at `target`: the working tree keeps its changes.
+  pub fn reset(&self, target: &str) -> Result<()> {
+    self.check(self.command(), ["reset", "--quiet", target])?;
+    Ok(())
+  }
+
+  /// Points `refname` at `target`, or deletes it when there's none.
+  pub fn set_ref(&self, refname: &str, target: Option<&str>) -> Result<()> {
+    match target {
+      Some(target) => self.check(self.command(), ["update-ref", refname, target])?,
+      None => self.check(self.command(), ["update-ref", "-d", refname])?
     };
     Ok(())
   }

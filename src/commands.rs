@@ -279,10 +279,18 @@ pub fn resume(user_pref_vcs: Option<VcsRange>) -> Result<()> {
   let vcs = combine_vcs(user_pref_vcs, PREFER_SMART_NEED_LOCAL)?;
 
   let commit = paused::read()?;
-  // We must remove the pausefile before resuming, or else it will be committed.
-  remove_file(PAUSED_FILE)?;
   let repo = Repo::open(".", VcsState::writing(vcs.max()), commit.commit_config().clone())?;
-  if commit.resume(&repo)? {
+  let committed = match commit.resume(&repo) {
+    Ok(committed) => committed,
+    // Back to the paused state, with the paused file, so that the release can be resumed again, or aborted.
+    Err(e) => match repo.undo() {
+      Ok(()) => return Err(e.context("The release is still paused")),
+      Err(undo) => bail!("{:#}\nUndoing the local changes of the resume failed too: {:#}", e, undo)
+    }
+  };
+  // Only once the release is done: a failed resume can be tried again.
+  remove_file(PAUSED_FILE)?;
+  if committed {
     println!("Changes committed.");
   }
   println!("Release complete.");

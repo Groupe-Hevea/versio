@@ -116,13 +116,7 @@ fn rejected_push_publishes_nothing() {
   let remote_tags = sb.remote_tags();
 
   // The remote refuses to move versio-prev, as a concurrent release would make it do.
-  let hook = sb.remote.as_ref().unwrap().join("hooks/update");
-  std::fs::write(&hook, "#!/bin/sh\n[ \"$1\" = refs/tags/versio-prev ] && exit 1\nexit 0\n").unwrap();
-  #[cfg(unix)]
-  {
-    use std::os::unix::fs::PermissionsExt;
-    std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).unwrap();
-  }
+  sb.refuse_on_remote(Some("refs/tags/versio-prev"));
 
   let out = sb.run(&["-l", "remote", "release"]);
   assert!(!out.status.success(), "the release must fail");

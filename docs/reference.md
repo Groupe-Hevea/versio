@@ -206,7 +206,11 @@ along with their options and flags. You can always use `versio help` or
     which were paused from a previous `release --pause`. Any local file
     changes made after the `release --pause` will also be committed. You
     may supply a different VCS Level to this command than the original
-    `release --pause` command.
+    `release --pause` command. The `.versio-paused` file is never
+    committed, and is only deleted once the release is complete: if the
+    resume fails (say, the remote rejects the push), Versio undoes its
+    local commit and tags, so the release stays paused as it was, ready
+    for another `--resume` or an `--abort`.
   - `--abort` will simply delete the `.versio-paused` file from a
     previous `release --pause`, discarding any planned commits, tags,
     pushes. This command will *not* rollback any local changes made as

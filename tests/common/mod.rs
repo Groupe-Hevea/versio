@@ -178,5 +178,21 @@ impl Sandbox {
 
   pub fn remote_tags(&self) -> String { self.tags_in(self.remote.as_ref().expect("no remote")) }
 
+  /// Makes the remote refuse any update of `refname`, as when a concurrent release moved it; `None` lifts the refusal.
+  pub fn refuse_on_remote(&self, refname: Option<&str>) {
+    let hook = self.remote.as_ref().expect("no remote").join("hooks/update");
+    match refname {
+      None => fs::remove_file(&hook).unwrap(),
+      Some(refname) => {
+        fs::write(&hook, format!("#!/bin/sh\n[ \"$1\" = {} ] && exit 1\nexit 0\n", refname)).unwrap();
+        #[cfg(unix)]
+        {
+          use std::os::unix::fs::PermissionsExt;
+          fs::set_permissions(&hook, fs::Permissions::from_mode(0o755)).unwrap();
+        }
+      }
+    }
+  }
+
   pub fn log(&self) -> String { self.git(&["log", "--format=%s%n%b", "--name-status"]) }
 }

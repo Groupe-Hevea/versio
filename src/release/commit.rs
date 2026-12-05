@@ -1,5 +1,6 @@
 //! Committing, tagging and publishing a staged release.
 
+use super::paused::PAUSED_FILE;
 use crate::config::ProjectId;
 use crate::errors::Result;
 use crate::git::{CommitConfig, Repo};
@@ -43,7 +44,8 @@ impl CommitState {
     let committed = if self.did_write {
       trace!("Wrote files, so committing.");
       let written: Vec<&Path> = self.written.iter().map(|p| p.as_path()).collect();
-      repo.commit(&written)?
+      // The paused file of a resumed release stays until the release succeeds: it's not part of it.
+      repo.commit(&written, &[Path::new(PAUSED_FILE)])?
     } else {
       trace!("No files written, so not committing.");
       false

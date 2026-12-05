@@ -94,3 +94,48 @@ fn pause_then_abort() {
   sb.versio(&["-l", "local", "release"]);
   assert_ne!(sb.tags(), tags, "a new release can run");
 }
+
+/// A release paused at the remote level, whose resume has its push rejected: the resume leaves the release paused, and
+/// the repository as it was, so it can be retried or aborted. Returns what the paused repository looks like.
+fn rejected_resume(sb: &Sandbox) -> (String, String, String) {
+  seed(sb);
+  feature_work(sb);
+  sb.git(&["push", "-q", "origin", "main", "--tags"]);
+  sb.versio(&["-l", "remote", "release", "--pause", "commit"]);
+  let state = || (sb.git(&["rev-parse", "HEAD"]), sb.tags(), sb.git(&["status", "--porcelain"]));
+  let paused = state();
+
+  sb.refuse_on_remote(Some("refs/tags/versio-prev"));
+  let out = sb.run(&["-l", "remote", "release", "--resume"]);
+  assert!(!out.status.success(), "the push must be rejected");
+  let stderr = String::from_utf8_lossy(&out.stderr);
+  assert!(stderr.starts_with("Error: The release is still paused\n"), "{}", stderr);
+  assert!(sb.work.join(".versio-paused").exists(), "the release stays paused");
+  assert_eq!(state(), paused, "the failed resume leaves the repository as it was paused");
+  sb.refuse_on_remote(None);
+  paused
+}
+
+#[test]
+fn rejected_resume_can_be_retried() {
+  let sb = Sandbox::with_remote();
+  rejected_resume(&sb);
+
+  insta::assert_snapshot!("retried_resume_output", sb.versio(&["-l", "remote", "release", "--resume"]));
+  assert!(!sb.work.join(".versio-paused").exists());
+  assert_eq!(sb.git(&["status", "--porcelain"]), "", "resume must leave a clean tree");
+  assert_eq!(sb.git(&["rev-parse", "HEAD"]), sb.remote_git(&["rev-parse", "main"]), "branch pushed");
+  assert_eq!(sb.tags(), sb.remote_tags(), "tags pushed");
+  let committed = sb.git(&["show", "--name-only", "--format=", "HEAD"]);
+  assert!(!committed.contains(".versio-paused"), "{}", committed);
+}
+
+#[test]
+fn rejected_resume_can_be_aborted() {
+  let sb = Sandbox::with_remote();
+  let (head, tags, _) = rejected_resume(&sb);
+
+  sb.versio(&["-l", "remote", "release", "--abort"]);
+  assert!(!sb.work.join(".versio-paused").exists());
+  assert_eq!((sb.git(&["rev-parse", "HEAD"]), sb.tags()), (head, tags), "nothing is committed nor tagged");
+}
