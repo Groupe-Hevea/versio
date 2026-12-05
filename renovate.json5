@@ -9,7 +9,9 @@
   ],
   // This repository is a fork of chaaz/versio: the Renovate app skips forks unless told otherwise.
   forkProcessing: 'enabled',
-  dependencyDashboard: true,
+  dependencyDashboard: {
+    enabled: true,
+  },
   schedule: ['every weekend'],
   timezone: 'Europe/Paris',
 
