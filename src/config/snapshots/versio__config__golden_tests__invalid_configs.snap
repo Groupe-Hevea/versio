@@ -127,24 +127,24 @@ bad floating tag:
 floating tags without prefix:
   project 1 has floating_tags but no tag_prefix
 negative id:
-  error: line 3 column 5: invalid value: integer `-1`, expected a project id
- --> <input>:3:5
+  error: line 3 column 9: invalid project id -1
+ --> <input>:3:9
   |
 1 | projects:
 2 |   - name: p
 3 |     id: -1
-  |     ^ invalid value: integer `-1`, expected a project id
+  |         ^ invalid project id -1
 4 |     tag_prefix: p
 5 |     version: { file: f }
   |
 malformed id:
-  error: line 3 column 5: invalid value: string "1 [2", expected a project id
- --> <input>:3:5
+  error: line 3 column 9: invalid project id "1 [2"
+ --> <input>:3:9
   |
 1 | projects:
 2 |   - name: p
 3 |     id: "1 [2"
-  |     ^ invalid value: string "1 [2", expected a project id
+  |         ^ invalid project id "1 [2"
 4 |     tag_prefix: p
 5 |     version: { file: f }
   |

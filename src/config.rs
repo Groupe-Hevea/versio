@@ -31,7 +31,8 @@ use tracing::trace;
 
 pub const CONFIG_FILENAME: &str = ".versio.yaml";
 
-#[derive(Hash, Debug, Eq, PartialEq, Ord, PartialOrd, Clone)]
+#[derive(Hash, Debug, Eq, PartialEq, Ord, PartialOrd, Clone, Deserialize)]
+#[serde(try_from = "RawProjectId")]
 pub struct ProjectId {
   id: u32,
   majors: Vec<u32>
@@ -68,48 +69,37 @@ impl Serialize for ProjectId {
   }
 }
 
-impl<'de> Deserialize<'de> for ProjectId {
-  fn deserialize<D: Deserializer<'de>>(desr: D) -> std::result::Result<ProjectId, D::Error> {
-    struct ProjectIdVisitor;
+/// A project id as written in the config: a number, or a string such as `1 [2, 3]`, as written by `Display`.
+#[derive(Deserialize)]
+#[serde(untagged, expecting = "a project id must be a number, or a string such as \"1\" or \"1 [2, 3]\"")]
+enum RawProjectId {
+  Number(i64),
+  Text(String)
+}
 
-    type DeResult<E> = std::result::Result<ProjectId, E>;
+impl TryFrom<RawProjectId> for ProjectId {
+  type Error = String;
 
-    impl Visitor<'_> for ProjectIdVisitor {
-      type Value = ProjectId;
-
-      fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result { formatter.write_str("a project id") }
-
-      fn visit_i64<E: de::Error>(self, v: i64) -> DeResult<E> {
-        let id = u32::try_from(v).map_err(|_| E::invalid_value(Unexpected::Signed(v), &self))?;
-        Ok(ProjectId::from_id(id))
+  fn try_from(raw: RawProjectId) -> std::result::Result<ProjectId, String> {
+    match raw {
+      RawProjectId::Number(v) => {
+        u32::try_from(v).map(ProjectId::from_id).map_err(|_| format!("invalid project id {}", v))
       }
-
-      fn visit_u64<E: de::Error>(self, v: u64) -> DeResult<E> {
-        let id = u32::try_from(v).map_err(|_| E::invalid_value(Unexpected::Unsigned(v), &self))?;
-        Ok(ProjectId::from_id(id))
-      }
-
-      /// Either `1` or, for a major subdirectory, `1 [2, 3]` as written by `Display`.
-      fn visit_str<E: de::Error>(self, v: &str) -> DeResult<E> {
-        let invalid = || E::invalid_value(Unexpected::Str(v), &self);
-        let (id, majors) = match v.split_once(' ') {
-          Some((id, majors)) => (id, Some(majors)),
-          None => (v, None)
-        };
-        let id = id.parse().map_err(|_| invalid())?;
-        let Some(majors) = majors else { return Ok(ProjectId::from_id(id)) };
-        let majors = majors.strip_prefix('[').and_then(|m| m.strip_suffix(']')).ok_or_else(invalid)?;
-        let majors = majors
-          .split(',')
-          .map(|m| m.trim().parse())
-          .collect::<std::result::Result<Vec<u32>, _>>()
-          .map_err(|_| invalid())?;
-        Ok(ProjectId::new(id, majors))
-      }
+      RawProjectId::Text(v) => parse_project_id(&v).ok_or_else(|| format!("invalid project id \"{}\"", v))
     }
-
-    desr.deserialize_any(ProjectIdVisitor)
   }
+}
+
+fn parse_project_id(v: &str) -> Option<ProjectId> {
+  let (id, majors) = match v.split_once(' ') {
+    Some((id, majors)) => (id, Some(majors)),
+    None => (v, None)
+  };
+  let id = id.parse().ok()?;
+  let Some(majors) = majors else { return Some(ProjectId::from_id(id)) };
+  let majors = majors.strip_prefix('[')?.strip_suffix(']')?;
+  let majors = majors.split(',').map(|m| m.trim().parse()).collect::<std::result::Result<Vec<u32>, _>>().ok()?;
+  Some(ProjectId::new(id, majors))
 }
 
 impl JsonSchema for ProjectId {
