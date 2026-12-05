@@ -1378,68 +1378,60 @@ fn schema_labels(_gen: &mut SchemaGenerator) -> Schema {
   })
 }
 
-fn deser_sizes<'de, D: Deserializer<'de>>(desr: D) -> std::result::Result<HashMap<String, Size>, D::Error> {
-  struct MapVisitor;
+// The `sizes` section: the commit types (kinds) of each size, and whether to add the angular ones.
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct RawSizes {
+  use_angular: Option<bool>,
+  fail: Option<Vec<String>>,
+  major: Option<Vec<String>>,
+  minor: Option<Vec<String>>,
+  patch: Option<Vec<String>>,
+  none: Option<Vec<String>>,
+  empty: Option<Vec<String>>
+}
 
-  impl<'de> Visitor<'de> for MapVisitor {
-    type Value = HashMap<String, Size>;
-
-    fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result { formatter.write_str("a list of sizes") }
-
-    fn visit_map<M>(self, mut map: M) -> std::result::Result<Self::Value, M::Error>
-    where
-      M: MapAccess<'de>
-    {
-      let mut result = HashMap::new();
-      let mut using_angular = false;
-
-      while let Some(val) = map.next_key::<String>()? {
-        match val.as_str() {
-          val if Size::is_size(val) => {
-            let size = Size::from_str(val).unwrap();
-            let keys: Vec<String> = map.next_value()?;
-            for key in keys {
-              let key = key.to_lowercase();
-              if result.contains_key(&key) {
-                return Err(de::Error::custom(format!("Duplicated kind \"{}\".", key)));
-              }
-              result.insert(key, size);
-            }
-          }
-          "use_angular" => {
-            using_angular = map.next_value()?;
-          }
-          _ => return Err(de::Error::custom(format!("Unrecognized sizes key \"{}\".", val)))
+impl RawSizes {
+  /// Maps each kind, lowercased, to its size.
+  fn into_sizes(self) -> std::result::Result<HashMap<String, Size>, String> {
+    let mut result = HashMap::new();
+    let sizes = [
+      (Size::Fail, self.fail),
+      (Size::Major, self.major),
+      (Size::Minor, self.minor),
+      (Size::Patch, self.patch),
+      (Size::None, self.none),
+      (Size::Empty, self.empty)
+    ];
+    for (size, kinds) in sizes {
+      for kind in kinds.unwrap_or_default() {
+        let kind = kind.to_lowercase();
+        if result.contains_key(&kind) {
+          return Err(format!("Duplicated kind \"{}\".", kind));
         }
+        result.insert(kind, size);
       }
-
-      // Based on [angular.js](https://github.com/angular/angular.js/blob/master/DEVELOPERS.md#type) and
-      // [angular](https://github.com/angular/angular/blob/master/CONTRIBUTING.md#type)
-      if using_angular {
-        insert_angular(&mut result);
-      }
-
-      Ok(result)
     }
-  }
 
-  desr.deserialize_map(MapVisitor)
+    // Based on [angular.js](https://github.com/angular/angular.js/blob/master/DEVELOPERS.md#type) and
+    // [angular](https://github.com/angular/angular/blob/master/CONTRIBUTING.md#type)
+    if self.use_angular.unwrap_or(false) {
+      insert_angular(&mut result);
+    }
+
+    Ok(result)
+  }
+}
+
+fn deser_sizes<'de, D: Deserializer<'de>>(desr: D) -> std::result::Result<HashMap<String, Size>, D::Error> {
+  RawSizes::deserialize(desr)?.into_sizes().map_err(de::Error::custom)
 }
 
 fn schema_sizes(generator: &mut SchemaGenerator) -> Schema {
-  #[derive(JsonSchema)]
-  #[allow(dead_code)]
-  struct InnerSizes {
-    use_angular: Option<bool>,
-    fail: Option<Vec<String>>,
-    major: Option<Vec<String>>,
-    minor: Option<Vec<String>>,
-    patch: Option<Vec<String>>,
-    none: Option<Vec<String>>,
-    empty: Option<Vec<String>>
-  }
-
-  <InnerSizes>::json_schema(generator)
+  let mut schema = RawSizes::json_schema(generator);
+  // As before, the schema leaves the keys open, even though unknown ones are refused.
+  schema.remove("additionalProperties");
+  schema
 }
 
 fn insert_angular(result: &mut HashMap<String, Size>) {

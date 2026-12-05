@@ -182,12 +182,12 @@ duplicate kind:
 3 |   minor: [FEAT]
   |
 unknown sizes key:
-  error: line 2 column 3: Unrecognized sizes key "huge".
+  error: line 2 column 3: unknown field `huge`, expected one of use_angular, fail, major, minor, patch, none, empty
  --> <input>:2:3
   |
 1 | sizes:
 2 |   huge: [feat]
-  |   ^ Unrecognized sizes key "huge".
+  |   ^ unknown field `huge`, expected one of use_angular, fail, major, minor, patch, none, empty
 unknown size:
   error: line 2 column 10: expected sequence start
  --> <input>:2:10
