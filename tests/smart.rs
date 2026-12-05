@@ -66,15 +66,17 @@ fn missing_branch_with_a_stale_tracking_branch() {
     Landing::Squash("fix: beta (#13)")
   );
   let prs: HashMap<_, _> = alpha.into_iter().chain(beta).collect();
-  // The branch of #13 is gone from the remote, but a stale remote-tracking branch is left, here at the stray commit.
-  // Fetching the missing branch doesn't fail, so today the stale branch stands for the head of #13.
+  // The branch of #13 is gone from the remote, but a stale remote-tracking branch is left, here at the stray commit:
+  // it must not stand for the head of #13, which falls back to a best guess.
   sb.git(&["push", "-q", "origin", "main", "alpha-trick", "--tags"]);
   sb.git(&["update-ref", "refs/remotes/origin/beta-fix", stray.trim()]);
 
   let api = FakeApi::start(sb.remote.clone().unwrap(), prs);
   let env = [("GITHUB_GRAPHQL_URL", api.url.as_str()), ("GITHUB_TOKEN", "fake")];
 
-  insta::assert_snapshot!("missing_branch_plan", sb.versio_with(&["-l", "smart", "plan"], &env));
+  let plan = sb.versio_with(&["-l", "smart", "plan"], &env);
+  assert!(!plan.contains("beta strays"), "{}", plan);
+  insta::assert_snapshot!("missing_branch_plan", plan);
   insta::assert_snapshot!("missing_branch_changes", sb.versio_with(&["-l", "smart", "changes"], &env));
 }
 

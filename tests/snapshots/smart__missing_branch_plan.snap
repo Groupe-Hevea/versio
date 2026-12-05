@@ -1,12 +1,14 @@
 ---
 source: tests/smart.rs
-expression: "sb.versio_with(&[\"-l\", \"smart\", \"plan\"], &env)"
+expression: plan
 ---
 workflows : minor
   Depends on: alpha (1)
 alpha : minor
   PR 12 : minor
     * commit b2a1187 (minor) : feat: alpha learns a trick
-beta : minor
-  PR 13 : minor
-    * commit 087910c (minor) : feat: beta strays
+beta : patch
+  Other commits : patch
+    * commit 329bc37 (patch) : fix: beta (#13)
+  Unapplied PR 13
+      commit 329bc37 (fail) :

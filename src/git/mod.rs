@@ -237,7 +237,10 @@ impl Repo {
         self.verify_current().context("Can't start fetch.")?;
 
         let tracking = format!("refs/remotes/{}/{}", remote_name, spec);
-        fetch(repo, remote_name, &[&format!("+refs/heads/{}:{}", spec, tracking)])?;
+        let outcome = fetch(repo, remote_name, &[&format!("+refs/heads/{}:{}", spec, tracking)])?;
+        if !fetched_into(&outcome, &tracking) {
+          bail!("The remote has no branch {}.", spec);
+        }
         let oid = peel_to_commit_id(repo, &tracking)?;
 
         if branch_name.as_deref() == Some(spec) {
@@ -281,9 +284,9 @@ impl Repo {
     };
 
     for (spec, tracking) in wanted.iter().zip(&trackings) {
-      // A branch the remote doesn't have maps to nothing; its tracking branch may be a stale one.
-      let mapped = outcome.ref_map.mappings.iter().any(|m| m.local.as_ref().is_some_and(|local| local == tracking));
-      if mapped && let Ok(oid) = peel_to_commit_id(repo, tracking) {
+      if fetched_into(&outcome, tracking)
+        && let Ok(oid) = peel_to_commit_id(repo, tracking)
+      {
         self.fetches.borrow_mut().insert(spec.to_string(), oid);
       }
     }
@@ -665,6 +668,12 @@ fn fetch(repo: &gix::Repository, remote_name: &str, refspecs: &[&str]) -> Result
 
 /// The user and token of `GITHUB_USER` / `GITHUB_TOKEN`, which fetches and pushes both use when both are set (and
 /// not empty).
+/// Whether the fetch of `outcome` updated `local` from a ref the remote has: a branch the remote doesn't have maps to
+/// nothing, and the ref it would have updated may be a stale one.
+fn fetched_into(outcome: &gix::remote::fetch::Outcome, local: &str) -> bool {
+  outcome.ref_map.mappings.iter().any(|m| m.local.as_ref().is_some_and(|l| l == local))
+}
+
 fn env_credentials() -> Option<(String, String)> {
   credentials_from(std::env::var_os("GITHUB_USER"), std::env::var_os("GITHUB_TOKEN"))
 }
