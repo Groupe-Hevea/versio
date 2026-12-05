@@ -21,11 +21,6 @@
   // yanked or flagged by then. With "strict", no pull request is opened before that.
   minimumReleaseAge: '7 days',
   internalChecksFilter: 'strict',
-  // Major versions wait for an approval in the dependency dashboard, and never merge themselves.
-  major: {
-    dependencyDashboardApproval: true,
-    automerge: false,
-  },
 
   // Security fixes known to OSV (RustSec included) get a pull request at once, whatever the schedule or the age,
   // and merge themselves once CI is green. A fix: a release follows, so the fix reaches the binaries.
@@ -41,6 +36,8 @@
     enabled: true,
     schedule: ['every weekend'],
   },
+  // The aqua checksums workflow commits to Renovate's branches: Renovate goes on rebasing them all the same.
+  gitIgnoredAuthors: ['41898282+github-actions[bot]@users.noreply.github.com'],
   customManagers: [
     {
       // The Rust toolchain pinned for builds and CI.
@@ -64,18 +61,18 @@
       matchUpdateTypes: ['minor', 'patch'],
     },
     {
-      // Crates before 1.0 may break in a minor version: same treatment as a major one.
-      matchManagers: ['cargo'],
-      matchCurrentVersion: '/^0\\./',
-      matchUpdateTypes: ['minor'],
-      dependencyDashboardApproval: true,
+      // Updates that may break: every major version, and the minor versions of crates before 1.0. They wait together
+      // in a single pull request, which never merges itself: the code is adapted to them there, from time to time.
+      groupName: 'breaking updates',
+      matchUpdateTypes: ['major'],
       automerge: false,
     },
     {
-      // A bump of the aqua registry or of a tool needs `aqua update-checksum` (aqua/aqua-checksums.json): until then
-      // CI refuses the tool, so the pull request can't merge itself.
-      matchFileNames: ['aqua/**'],
-      prBodyNotes: ['Run `aqua update-checksum` and commit `aqua/aqua-checksums.json`: CI refuses tools without a checksum.'],
+      groupName: 'breaking updates',
+      matchManagers: ['cargo'],
+      matchCurrentVersion: '/^0\\./',
+      matchUpdateTypes: ['minor'],
+      automerge: false,
     },
   ],
 }

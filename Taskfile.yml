@@ -31,6 +31,14 @@ tasks:
     cmds:
       - cargo test --locked
 
+  # Updates merge themselves once CI is green: the tests have to cover the code they could break. The thresholds sit
+  # just under the coverage reached; raise them along with it.
+  coverage:
+    desc: Run the tests and check how much of the code they cover (`task coverage -- --html` writes a report)
+    cmds:
+      - rustup component add llvm-tools
+      - cargo llvm-cov --locked --fail-under-lines 93 --fail-under-regions 87 {{.CLI_ARGS}}
+
   deny:
     desc: Check advisories, licenses, banned or duplicate crates and sources
     cmds:
@@ -84,7 +92,7 @@ tasks:
     cmds:
       - task: lint
       - task: lint:workflows
-      - task: test
+      - task: coverage
       - task: deny
 
   # The release binaries are built with cargo-auditable, which embeds their dependency list in them: `cargo audit bin`

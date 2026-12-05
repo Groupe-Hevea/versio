@@ -111,6 +111,21 @@
       "algorithm": "sha256"
     },
     {
+      "id": "github_release/github.com/taiki-e/cargo-llvm-cov/v0.9.2/cargo-llvm-cov-aarch64-apple-darwin.tar.gz",
+      "checksum": "5CD0BF7DA3CCEDD8CFBD7BF4EAAD9083D3F1D47E6633E0C5FAB2AEAE3D1B2D2E",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/taiki-e/cargo-llvm-cov/v0.9.2/cargo-llvm-cov-aarch64-unknown-linux-musl.tar.gz",
+      "checksum": "DAB1BFD1F25F7FCD3D6FC6ABF9D71B40217A7A103E1DA88C1A23111960AA4A40",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/taiki-e/cargo-llvm-cov/v0.9.2/cargo-llvm-cov-x86_64-unknown-linux-musl.tar.gz",
+      "checksum": "8D863AB2DF1FB53D4F41052B3FA4627AC003D00C46A6388CE037D17472C504EF",
+      "algorithm": "sha256"
+    },
+    {
       "id": "github_release/github.com/zizmorcore/zizmor/v1.33.1/zizmor-aarch64-apple-darwin.tar.gz",
       "checksum": "68516D45723AAC36E9C87C47D56E8418009FCB919C6CEB44514D85B9D0C1C011",
       "algorithm": "sha256"

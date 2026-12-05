@@ -117,6 +117,10 @@ impl Sandbox {
       .env("GIT_COMMITTER_EMAIL", "fixture@example.com")
       .env("GIT_AUTHOR_DATE", FIXED_DATE)
       .env("GIT_COMMITTER_DATE", FIXED_DATE);
+    // Under `cargo llvm-cov`, the versio binary writes its coverage where this says, not into the sandbox.
+    if let Some(profile) = std::env::var_os("LLVM_PROFILE_FILE") {
+      cmd.env("LLVM_PROFILE_FILE", profile);
+    }
     cmd
   }
 
