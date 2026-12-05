@@ -14,5 +14,6 @@ mod github;
 mod mark;
 mod mono;
 mod output;
+mod shell;
 mod state;
 mod template;

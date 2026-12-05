@@ -7,6 +7,7 @@ use crate::mark::{FilePicker, LinePicker, Picker, ScanningPicker};
 use crate::mono::Changelog;
 use crate::output::ProjLine;
 use crate::scan::parts::{Part, deserialize_parts};
+use crate::shell::bash;
 use crate::state::{CurrentFiles, CurrentState, FilesRead, OldTags, PickPath, PrevFiles, PrevState, StateRead,
                    StateWrite};
 use crate::template::{construct_changelog_html, extract_old_content, read_template};
@@ -800,13 +801,7 @@ pub struct Hook {
 
 impl Hook {
   pub fn execute(&self, root: &Option<&String>) -> Result<()> {
-    use std::process::Command;
-
-    let mut command = Command::new("bash");
-    if let Some(root) = root {
-      command.current_dir(root);
-    }
-    let status = command.args(["-e", "-c", &self.cmd]).status()?;
+    let status = bash(&self.cmd, root.map(String::as_str), &[]).status()?;
     if !status.success() {
       bail!("Unable to run hook {}.", self.cmd);
     } else {
@@ -900,13 +895,7 @@ impl From<&str> for Getter {
 
 impl Getter {
   pub fn exec(&self, root: Option<&String>) -> Result<String> {
-    use std::process::Command;
-
-    let mut command = Command::new("bash");
-    if let Some(root) = root {
-      command.current_dir(root);
-    }
-    let output = command.args(["-e", "-c", &self.cmd]).output()?;
+    let output = bash(&self.cmd, root.map(String::as_str), &[]).output()?;
     if !output.status.success() {
       bail!("Unable to run getter {}.", &self.cmd);
     } else {

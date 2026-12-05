@@ -4,6 +4,7 @@ use crate::config::{CommitConfig, HookSet, ProjectId};
 use crate::errors::{Context as _, Result};
 use crate::git::{FromTagBuf, Repo, Slice};
 use crate::mark::{NamedData, Picker};
+use crate::shell::bash;
 use path_slash::{PathBufExt as _, PathExt as _};
 use regex::Regex;
 use serde::{Deserialize, Serialize};
@@ -399,15 +400,9 @@ impl SetCommand {
   pub fn new(cmd: String, val: String, root: Option<String>) -> SetCommand { SetCommand { cmd, val, root } }
 
   pub fn exec(&self) -> Result<()> {
-    use std::process::Command;
-
-    let mut command = Command::new("bash");
-    if let Some(root) = self.root.as_ref() {
-      command.current_dir(root);
-    }
     // The value goes in as `$1`, so the shell never parses it.
     let full_command = format!("{} \"$1\"", self.cmd);
-    let status = command.args(["-e", "-c", &full_command, "versio-set", &self.val]).status()?;
+    let status = bash(&full_command, self.root.as_deref(), &["versio-set", &self.val]).status()?;
     if !status.success() {
       bail!("Unable to run setter {}.", self.cmd);
     } else {
