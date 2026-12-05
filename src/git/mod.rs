@@ -639,10 +639,9 @@ fn fetch(repo: &gix::Repository, remote_name: &str, refspecs: &[&str]) -> Result
   }
   info!("Fetching {:?} from {}.", refspecs, remote_name);
 
-  let remote = repo
-    .find_remote(remote_name)?
-    .with_refspecs(refspecs.iter().copied(), Direction::Fetch)?
-    .with_fetch_tags(gix::remote::fetch::Tags::None);
+  // Exactly `refspecs`: `with_refspecs` would add them to those of the remote's configuration, fetching every branch.
+  let mut remote = repo.find_remote(remote_name)?.with_fetch_tags(gix::remote::fetch::Tags::None);
+  remote.replace_refspecs(refspecs.iter().copied(), Direction::Fetch)?;
   let mut connection = remote.connect(Direction::Fetch)?;
   if let Some((username, password)) = env_credentials() {
     connection = connection.with_credentials(move |action| match action {
