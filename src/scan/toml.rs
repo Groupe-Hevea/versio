@@ -3,10 +3,9 @@
 use crate::errors::Result;
 use crate::mark::Mark;
 use crate::scan::Scanner;
-#[cfg(test)]
-use crate::scan::parts::ToPart;
-use crate::scan::parts::{IntoPartVec, Part};
-use serde::de::{self, DeserializeSeed, Deserializer, IgnoredAny, MapAccess, SeqAccess, Unexpected, Visitor};
+use crate::scan::nth::NthElement;
+use crate::scan::parts::{Part, parse_path};
+use serde::de::DeserializeSeed;
 use toml::Spanned;
 
 #[derive(Clone, Debug)]
@@ -17,123 +16,25 @@ pub struct TomlScanner {
 impl TomlScanner {
   pub fn build(parts: Vec<Part>) -> TomlScanner { TomlScanner { target: parts } }
 
-  pub fn new(target: &str) -> TomlScanner { TomlScanner { target: target.into_part_vec() } }
-
-  #[cfg(test)]
-  pub fn from_parts(target: &[&dyn ToPart]) -> TomlScanner { TomlScanner { target: target.into_part_vec() } }
+  pub fn new(target: &str) -> TomlScanner { TomlScanner { target: parse_path(target) } }
 }
 
 impl Scanner for TomlScanner {
-  fn find(&self, data: &str) -> Result<Mark> { scan_toml(data, self.target.clone()) }
+  fn find(&self, data: &str) -> Result<Mark> { scan_toml(data, &self.target) }
 }
 
-fn scan_toml<P: IntoPartVec>(data: &str, loc: P) -> Result<Mark> {
-  let mut parts = loc.into_part_vec();
-  parts.reverse();
-
-  let value = pop(parts).deserialize(toml::Deserializer::parse(data)?)?;
+fn scan_toml(data: &str, parts: &[Part]) -> Result<Mark> {
+  let value: Spanned<String> = NthElement::new(parts).deserialize(toml::Deserializer::parse(data)?)?;
   let index = value.span().start;
 
   Ok(Mark::new(value.into_inner(), index + 1))
-}
-
-fn pop(mut parts: Vec<Part>) -> NthElement {
-  let part = parts.pop().unwrap();
-  NthElement::new(part, parts)
-}
-
-pub struct NthElement {
-  part: Part,
-  remains: Vec<Part>
-}
-
-impl NthElement {
-  pub fn new(part: Part, remains: Vec<Part>) -> NthElement { NthElement { part, remains } }
-}
-
-impl<'de> Visitor<'de> for NthElement {
-  type Value = Spanned<String>;
-
-  fn expecting(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
-    write!(formatter, "a part that is {:?}", self.part)
-  }
-
-  fn visit_map<V>(mut self, mut map: V) -> std::result::Result<Self::Value, V::Error>
-  where
-    V: MapAccess<'de>
-  {
-    let expected_key: String = match &self.part {
-      Part::Map(key) => key.clone(),
-      _ => return Err(de::Error::invalid_type(Unexpected::Map, &self))
-    };
-
-    let mut got_val: Option<Spanned<String>> = None;
-
-    while let Some(key) = map.next_key::<String>()? {
-      if key == expected_key {
-        let nth = if self.remains.is_empty() {
-          map.next_value()?
-        } else {
-          let next = pop(std::mem::take(&mut self.remains));
-          map.next_value_seed(next)?
-        };
-
-        got_val = Some(nth);
-        break;
-      } else {
-        map.next_value::<IgnoredAny>()?;
-      }
-    }
-
-    while let Some((IgnoredAny, IgnoredAny)) = map.next_entry()? {}
-
-    let ista = got_val.ok_or_else(|| de::Error::missing_field("<missing field>"))?;
-    Ok(ista)
-  }
-
-  fn visit_seq<V>(mut self, mut seq: V) -> std::result::Result<Self::Value, V::Error>
-  where
-    V: SeqAccess<'de>
-  {
-    let n = match &self.part {
-      Part::Seq(n) => *n,
-      _ => return Err(de::Error::invalid_type(Unexpected::Seq, &self))
-    };
-
-    for i in 0 .. n {
-      if seq.next_element::<IgnoredAny>()?.is_none() {
-        return Err(de::Error::invalid_length(i, &self));
-      }
-    }
-
-    let nth = if self.remains.is_empty() {
-      seq.next_element()?.ok_or_else(|| de::Error::invalid_length(n, &self))?
-    } else {
-      let next = pop(std::mem::take(&mut self.remains));
-      seq.next_element_seed(next)?.ok_or_else(|| de::Error::invalid_length(n, &self))?
-    };
-
-    while let Some(IgnoredAny) = seq.next_element()? {}
-
-    Ok(nth)
-  }
-}
-
-impl<'de> DeserializeSeed<'de> for NthElement {
-  type Value = Spanned<String>;
-
-  fn deserialize<D>(self, deserializer: D) -> std::result::Result<Self::Value, D::Error>
-  where
-    D: Deserializer<'de>
-  {
-    deserializer.deserialize_any(self)
-  }
 }
 
 #[cfg(test)]
 mod test {
   use super::TomlScanner;
   use crate::scan::Scanner;
+  use crate::scan::parts::Part;
 
   #[test]
   fn test_toml() {
@@ -172,7 +73,8 @@ thing = [ "thing2", "1.2.3" ]"#;
 [[0]]
 "the.version" = "1.2.3""#;
 
-    let mark = TomlScanner::from_parts(&[&"0", &0, &"the.version"]).find(doc).unwrap();
+    let mark =
+      TomlScanner::build(vec![Part::Map("0".into()), Part::Seq(0), Part::Map("the.version".into())]).find(doc).unwrap();
     assert_eq!("1.2.3", mark.value());
     assert_eq!(24, mark.start());
   }

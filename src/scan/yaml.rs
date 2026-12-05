@@ -3,9 +3,9 @@
 use crate::errors::{Error, Result};
 use crate::mark::{CharMark, Mark};
 use crate::scan::Scanner;
+use crate::scan::parts::Part;
 #[cfg(test)]
-use crate::scan::parts::ToPart;
-use crate::scan::parts::{IntoPartVec, Part};
+use crate::scan::parts::parse_path;
 use serde_saphyr::granit_parser::{Event, Parser, ScalarStyle, Span, TrySpannedEventReceiver};
 
 #[derive(Clone, Debug)]
@@ -17,21 +17,18 @@ impl YamlScanner {
   pub fn build(parts: Vec<Part>) -> YamlScanner { YamlScanner { target: parts } }
 
   #[cfg(test)]
-  pub fn new(target: &str) -> YamlScanner { YamlScanner { target: target.into_part_vec() } }
-
-  #[cfg(test)]
-  pub fn from_parts(target: &[&dyn ToPart]) -> YamlScanner { YamlScanner { target: target.into_part_vec() } }
+  pub fn new(target: &str) -> YamlScanner { YamlScanner { target: parse_path(target) } }
 }
 
 impl Scanner for YamlScanner {
   fn find(&self, data: &str) -> Result<Mark> {
-    let char_mark = scan_yaml(data, self.target.clone())?;
+    let char_mark = scan_yaml(data, &self.target)?;
     char_mark.into_byte_mark(data)
   }
 }
 
-fn scan_yaml<P: IntoPartVec>(data: &str, loc: P) -> Result<CharMark> {
-  let mut rcvr = Receiver::new(loc.into_part_vec());
+fn scan_yaml(data: &str, parts: &[Part]) -> Result<CharMark> {
+  let mut rcvr = Receiver::new(parts);
   let mut parser = Parser::new_from_str(data);
   match parser.try_load(&mut rcvr, false) {
     Ok(()) => (),
@@ -49,16 +46,16 @@ fn scan_yaml<P: IntoPartVec>(data: &str, loc: P) -> Result<CharMark> {
 #[derive(Debug)]
 struct Stop;
 
-struct Receiver {
-  parts: Vec<Part>,
+struct Receiver<'p> {
+  parts: &'p [Part],
   stack: Vec<Loc>,
   depth: usize,
   result: Option<CharMark>,
   error: Option<Error>
 }
 
-impl Receiver {
-  pub fn new(parts: Vec<Part>) -> Receiver {
+impl<'p> Receiver<'p> {
+  pub fn new(parts: &'p [Part]) -> Receiver<'p> {
     Receiver { parts, stack: Vec::new(), depth: 0, result: None, error: None }
   }
 
@@ -154,7 +151,7 @@ impl Receiver {
   }
 }
 
-impl<'input> TrySpannedEventReceiver<'input> for Receiver {
+impl<'input> TrySpannedEventReceiver<'input> for Receiver<'_> {
   type Error = Stop;
 
   fn on_event(&mut self, ev: Event<'input>, span: Span) -> std::result::Result<(), Stop> {
@@ -196,12 +193,13 @@ impl std::fmt::Display for Expect {
 mod test {
   use super::{YamlScanner, scan_yaml};
   use crate::scan::Scanner;
+  use crate::scan::parts::{Part, parse_path};
 
   #[test]
   fn test_yaml() {
     let doc = r#"version: 1.2.3"#;
 
-    let char_mark = scan_yaml(doc, "version").unwrap();
+    let char_mark = scan_yaml(doc, &parse_path("version")).unwrap();
     assert_eq!("1.2.3", char_mark.value());
     assert_eq!(9, char_mark.char_start());
   }
@@ -224,7 +222,7 @@ thing:
   - version: 1.2.3
   - this is long"#;
 
-    let char_mark = scan_yaml(doc, "thing.3.other_x").unwrap();
+    let char_mark = scan_yaml(doc, &parse_path("thing.3.other_x")).unwrap();
     assert_eq!("2.4.6", char_mark.value());
     assert_eq!(122, char_mark.char_start());
   }
@@ -259,7 +257,10 @@ package:
   0: { the.version: "0.0.6" }"#;
 
     // "package.0.the.version" doesn't work here.
-    let mark = YamlScanner::from_parts(&[&"package", &"0", &"the.version"]).find(doc).unwrap();
+    let mark =
+      YamlScanner::build(vec![Part::Map("package".into()), Part::Map("0".into()), Part::Map("the.version".into())])
+        .find(doc)
+        .unwrap();
     assert_eq!("0.0.6", mark.value());
     assert_eq!(31, mark.start());
   }

@@ -4,43 +4,14 @@ use serde::de::{self, Deserialize, Deserializer, Visitor};
 use serde::ser::{Serialize, Serializer};
 use std::fmt;
 
-pub trait IntoPartVec {
-  fn into_part_vec(self) -> Vec<Part>;
-}
+/// The parts of a dotted path such as `package.version`: the numbers index sequences, the rest are keys.
+pub fn parse_path(path: &str) -> Vec<Part> { path.split('.').map(parse_part).collect() }
 
-impl IntoPartVec for Vec<Part> {
-  fn into_part_vec(self) -> Vec<Part> { self }
-}
-
-impl IntoPartVec for &str {
-  fn into_part_vec(self) -> Vec<Part> { self.split('.').map(parse_part).collect() }
-}
-
-impl IntoPartVec for &[&dyn ToPart] {
-  fn into_part_vec(self) -> Vec<Part> { self.iter().map(|d| d.to_part()).collect() }
-}
-
-pub fn parse_part(part: &str) -> Part {
+fn parse_part(part: &str) -> Part {
   match part.parse() {
     Ok(i) => Part::Seq(i),
     Err(_) => Part::Map(part.to_string())
   }
-}
-
-pub trait ToPart {
-  fn to_part(&self) -> Part;
-}
-
-impl ToPart for str {
-  fn to_part(&self) -> Part { Part::Map(self.to_string()) }
-}
-
-impl ToPart for &str {
-  fn to_part(&self) -> Part { (*self).to_part() }
-}
-
-impl ToPart for usize {
-  fn to_part(&self) -> Part { Part::Seq(*self) }
 }
 
 #[derive(Clone, Debug)]
@@ -62,17 +33,11 @@ impl<'de> Deserialize<'de> for Part {
 
       fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result { formatter.write_str("a target part") }
 
-      fn visit_i8<E: de::Error>(self, v: i8) -> std::result::Result<Self::Value, E> { Ok(Part::Seq(v as usize)) }
-      fn visit_i16<E: de::Error>(self, v: i16) -> std::result::Result<Self::Value, E> { Ok(Part::Seq(v as usize)) }
-      fn visit_i32<E: de::Error>(self, v: i32) -> std::result::Result<Self::Value, E> { Ok(Part::Seq(v as usize)) }
+      // The narrower numbers come through these: serde forwards them by default.
       fn visit_i64<E: de::Error>(self, v: i64) -> std::result::Result<Self::Value, E> { Ok(Part::Seq(v as usize)) }
       fn visit_i128<E: de::Error>(self, v: i128) -> std::result::Result<Self::Value, E> { Ok(Part::Seq(v as usize)) }
-      fn visit_u8<E: de::Error>(self, v: u8) -> std::result::Result<Self::Value, E> { Ok(Part::Seq(v as usize)) }
-      fn visit_u16<E: de::Error>(self, v: u16) -> std::result::Result<Self::Value, E> { Ok(Part::Seq(v as usize)) }
-      fn visit_u32<E: de::Error>(self, v: u32) -> std::result::Result<Self::Value, E> { Ok(Part::Seq(v as usize)) }
       fn visit_u64<E: de::Error>(self, v: u64) -> std::result::Result<Self::Value, E> { Ok(Part::Seq(v as usize)) }
       fn visit_u128<E: de::Error>(self, v: u128) -> std::result::Result<Self::Value, E> { Ok(Part::Seq(v as usize)) }
-      fn visit_f32<E: de::Error>(self, v: f32) -> std::result::Result<Self::Value, E> { Ok(Part::Seq(v as usize)) }
       fn visit_f64<E: de::Error>(self, v: f64) -> std::result::Result<Self::Value, E> { Ok(Part::Seq(v as usize)) }
 
       fn visit_str<E: de::Error>(self, v: &str) -> std::result::Result<Self::Value, E> { Ok(Part::Map(v.to_string())) }

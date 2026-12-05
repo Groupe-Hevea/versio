@@ -6,7 +6,7 @@ use super::string_or::string_or_seq;
 use crate::errors::Result;
 use crate::mark::{FilePicker, LinePicker, Picker};
 use crate::release::staging::{PickPath, StateWrite};
-use crate::scan::parts::{IntoPartVec as _, Part};
+use crate::scan::parts::{Part, parse_path};
 use crate::scan::{JsonScanner, TomlScanner, XmlScanner, YamlScanner};
 use crate::shell::bash;
 use crate::snapshot::Files;
@@ -131,7 +131,7 @@ struct RawLocation {
 struct Parts(#[serde(deserialize_with = "deser_parts")] Vec<Part>);
 
 fn deser_parts<'de, D: Deserializer<'de>>(desr: D) -> std::result::Result<Vec<Part>, D::Error> {
-  string_or_seq(desr, "a parts target", |target| target.into_part_vec())
+  string_or_seq(desr, "a parts target", parse_path)
 }
 
 impl JsonSchema for Parts {
