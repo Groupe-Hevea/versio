@@ -241,6 +241,54 @@ release. [SECURITY.md](../SECURITY.md) explains how to verify them.
 If a build fails after the version was pushed, re-run the failed jobs:
 they build from the release tag.
 
+### First release
+
+A release starts from the `versio-prev` tag, which records the version
+of each project at the previous release. The fork has none yet, and
+only the deploy key may create tags: an admin creates it once, by hand.
+It goes on the last release of upstream, 0.8.5, so that the commits made
+since (the last upstream fix and the fork's work) make the first
+release.
+
+1. Let the admins create tags for a moment: add the repository admin
+   role (id 5) as bypass actor of the `release tags` ruleset, next to
+   the deploy key.
+
+   ```
+   $ ruleset=$(gh api repos/Groupe-Hevea/versio/rulesets --jq '.[] | select(.name == "release tags") | .id')
+   $ gh api -X PUT "repos/Groupe-Hevea/versio/rulesets/$ruleset" --input - <<'EOF'
+   {"bypass_actors": [
+     {"actor_id": null, "actor_type": "DeployKey", "bypass_mode": "always"},
+     {"actor_id": 5, "actor_type": "RepositoryRole", "bypass_mode": "always"}
+   ]}
+   EOF
+   ```
+
+2. Create the annotated tag on the last upstream release commit
+   (`build(deploy): Versio update versions`, version 0.8.5; `0` is the
+   id of the project in `.versio.yaml`), and push it:
+
+   ```
+   $ git fetch origin
+   $ git tag --annotate --message '{"versions":{"0":"0.8.5"}}' versio-prev 8279243
+   $ git push origin refs/tags/versio-prev
+   ```
+
+   `versio -l local release --dry-run` then plans the first release:
+   0.8.5 -> 1.0.0, as the fork has breaking changes.
+
+3. Remove the bypass at once:
+
+   ```
+   $ gh api -X PUT "repos/Groupe-Hevea/versio/rulesets/$ruleset" --input - <<'EOF'
+   {"bypass_actors": [{"actor_id": null, "actor_type": "DeployKey", "bypass_mode": "always"}]}
+   EOF
+   $ gh api "repos/Groupe-Hevea/versio/rulesets/$ruleset" --jq .bypass_actors
+   ```
+
+Then run the `release` workflow: from now on it moves `versio-prev`
+itself.
+
 To build the release binaries locally:
 
 ```
