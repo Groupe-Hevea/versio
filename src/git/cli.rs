@@ -13,6 +13,14 @@ use tracing::trace;
 const ENV_CREDENTIAL_HELPER: &str =
   "!f() { test \"$1\" = get || exit 0; echo \"username=$GITHUB_USER\"; echo \"password=$GITHUB_TOKEN\"; }; f";
 
+/// Why `git` couldn't run: only when it isn't found is it worth asking whether it is installed.
+fn unable_to_run(e: std::io::Error) -> anyhow::Error {
+  match e.kind() {
+    std::io::ErrorKind::NotFound => bad!("Unable to run `git`: is it installed and in the PATH?"),
+    _ => anyhow::Error::new(e).context("Unable to run `git`")
+  }
+}
+
 /// An identity to commit and tag with.
 pub struct Identity<'a> {
   pub name: &'a str,
@@ -40,8 +48,7 @@ impl<'a> Git<'a> {
   {
     cmd.args(args);
     trace!("Running {:?}", cmd);
-    let out = cmd.output().context("Unable to run `git`: is it installed and in the PATH?")?;
-    Ok(out)
+    cmd.output().map_err(unable_to_run)
   }
 
   fn check<I, S>(&self, cmd: Command, args: I) -> Result<String>
@@ -64,7 +71,7 @@ impl<'a> Git<'a> {
   {
     cmd.args(args).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
     trace!("Running {:?}", cmd);
-    let mut child = cmd.spawn().context("Unable to run `git`: is it installed and in the PATH?")?;
+    let mut child = cmd.spawn().map_err(unable_to_run)?;
     let mut stdin = child.stdin.take().expect("piped stdin");
     // Written apart from reading the output, so that neither waits on the other with a full pipe.
     let out = std::thread::scope(|scope| {
@@ -120,10 +127,10 @@ impl<'a> Git<'a> {
   }
 
   /// Points `tag` at `target`, as an annotated tag (signed per git config). Lightweight tags are only refs: see
-  /// `update_refs`.
+  /// `update_refs`. The message goes through the standard input: it can be longer than a command line.
   pub fn tag_annotated(&self, tag: &str, target: &str, message: &str, who: &Identity) -> Result<()> {
     let cmd = Self::with_identity(self.command(), who);
-    self.check(cmd, ["tag", "--force", "--annotate", "--message", message, tag, target])?;
+    self.check_input(cmd, ["tag", "--force", "--annotate", "--file=-", tag, target], message.as_bytes())?;
     Ok(())
   }
 
@@ -180,5 +187,52 @@ impl<'a> Git<'a> {
 
     self.check(cmd, &args).with_context(|| format!("Push to {} rejected; nothing was published", remote))?;
     Ok(())
+  }
+}
+
+#[cfg(test)]
+mod test {
+  use super::{Git, Identity, unable_to_run};
+  use std::path::Path;
+  use std::process::Command;
+
+  fn git(dir: &Path, args: &[&str]) -> String {
+    let out = Command::new("git").current_dir(dir).args(args).output().unwrap();
+    assert!(out.status.success(), "git {:?}: {}", args, String::from_utf8_lossy(&out.stderr));
+    String::from_utf8(out.stdout).unwrap()
+  }
+
+  /// A repository with one commit, whose own config leaves the user's signing setup out.
+  fn repo() -> tempfile::TempDir {
+    let dir = tempfile::TempDir::new().unwrap();
+    git(dir.path(), &["init", "-q"]);
+    for (key, value) in [("tag.gpgSign", "false"), ("tag.forceSignAnnotated", "false"), ("commit.gpgSign", "false")] {
+      git(dir.path(), &["config", key, value]);
+    }
+    let who = ["-c", "user.name=Test", "-c", "user.email=test@example.com"];
+    git(dir.path(), &[&who[..], &["commit", "-q", "--no-verify", "--allow-empty", "-m", "init"]].concat());
+    dir
+  }
+
+  /// The annotation of the previous release tag holds the version of every project: with thousands of them, it is
+  /// longer than a command line can be (128 KiB on Linux).
+  #[test]
+  fn long_annotations_make_a_tag() {
+    let dir = repo();
+    let versions: Vec<String> = (0 .. 10_000).map(|id| format!("\"{}\":\"1.2.3\"", id)).collect();
+    let message = format!("{{\"versions\":{{{}}}}}", versions.join(","));
+    assert!(message.len() > 128 * 1024);
+    let who = Identity { name: "Versio", email: "versio@example.com" };
+    Git::new(dir.path()).tag_annotated("prev", "HEAD", &message, &who).unwrap();
+    assert_eq!(git(dir.path(), &["tag", "-l", "--format=%(contents)", "prev"]).trim_end(), message);
+  }
+
+  #[test]
+  fn only_a_missing_git_is_said_not_installed() {
+    let message = |e| format!("{:#}", unable_to_run(e));
+    assert!(message(std::io::ErrorKind::NotFound.into()).contains("is it installed"));
+    // E2BIG, as for a command line too long.
+    let too_long = message(std::io::Error::from_raw_os_error(7));
+    assert!(too_long.starts_with("Unable to run `git`: ") && !too_long.contains("installed"), "{}", too_long);
   }
 }
