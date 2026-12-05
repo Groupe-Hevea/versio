@@ -39,13 +39,15 @@ impl Version {
   pub fn as_str(&self) -> &str { &self.raw }
   pub fn into_string(self) -> String { self.raw }
 
-  /// The version that follows this one after changes of the given size: `Size::Fail` has none.
+  /// The version that follows this one after changes of the given size: `Size::Fail` has none, nor a part that
+  /// would overflow.
   pub fn bump(&self, size: Size) -> Result<Version> {
     let [major, minor, patch] = self.parts;
+    let next = |part: u32| part.checked_add(1).ok_or_else(|| bad!("Can't bump the {} part of version {}.", size, self));
     let parts = match size {
-      Size::Major => [major + 1, 0, 0],
-      Size::Minor => [major, minor + 1, 0],
-      Size::Patch => [major, minor, patch + 1],
+      Size::Major => [next(major)?, 0, 0],
+      Size::Minor => [major, next(minor)?, 0],
+      Size::Patch => [major, minor, next(patch)?],
       Size::None | Size::Empty => self.parts,
       Size::Fail => bail!("Unparseable conventional commit encountered.")
     };
@@ -340,6 +342,17 @@ mod test {
         assert_eq!(new, old_version_sort(a, b), "{:?} vs {:?}", a, b);
       }
     }
+  }
+
+  #[test]
+  fn bump_overflow() {
+    let bump =
+      |v, size| Version::parse(v).unwrap().bump(size).map(Version::into_string).map_err(|e| format!("{:#}", e));
+    assert_eq!(bump("4294967295.0.0", Size::Major), Err("Can't bump the major part of version 4294967295.0.0.".into()));
+    assert_eq!(bump("1.4294967295.0", Size::Minor), Err("Can't bump the minor part of version 1.4294967295.0.".into()));
+    assert_eq!(bump("1.2.4294967295", Size::Patch), Err("Can't bump the patch part of version 1.2.4294967295.".into()));
+    assert_eq!(bump("1.2.4294967295", Size::Minor), Ok("1.3.0".into()));
+    assert_eq!(bump("4294967295.0.0", Size::None), Ok("4294967295.0.0".into()));
   }
 
   #[test]
