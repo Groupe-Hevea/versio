@@ -25,3 +25,20 @@ fn init_writes_a_valid_config() {
   insta::assert_snapshot!("init_show", sb.versio(&["-l", "none", "show"]));
   assert_eq!(sb.read(".gitignore"), "/target\n/.versio-paused", "no duplicate ignore line");
 }
+
+/// The root of a cargo workspace has no package, so no version: its members are the projects.
+#[test]
+fn init_skips_a_cargo_workspace_root() {
+  let sb = Sandbox::local();
+  sb.commit(
+    "chore: seed",
+    &[
+      ("Cargo.toml", "[workspace]\nmembers = [\"app\"]\n"),
+      ("app/Cargo.toml", "[package]\nname = \"app\"\nversion = \"0.3.0\"\n")
+    ]
+  );
+
+  sb.versio(&["-l", "none", "init"]);
+
+  assert_eq!(sb.versio(&["-l", "none", "show"]), "app : 0.3.0\n");
+}

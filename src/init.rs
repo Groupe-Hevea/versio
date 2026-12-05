@@ -47,7 +47,12 @@ fn find_project(name: &OsStr, file: &Path) -> Result<Option<ProjSummary>> {
   }
 
   if fname == "Cargo.toml" {
-    let name = extract_name(file, |d| TomlScanner::new("package.name").find(&d))?;
+    let data = std::fs::read_to_string(file)?;
+    // The root of a workspace may have no package, so no version: its members are the projects.
+    if !data.parse::<toml::Table>()?.contains_key("package") {
+      return Ok(None);
+    }
+    let name = TomlScanner::new("package.name").find(&data)?.value().to_string();
     let dir = file.parent().unwrap();
     let mut proj =
       ProjSummary::new_file(name, dir.to_slash_lossy(), "Cargo.toml", "toml", "package.version", &["cargo"]);
