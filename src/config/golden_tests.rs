@@ -145,6 +145,35 @@ fn last_format_key_wins() {
   assert_eq!(config.projects[0].version.picker().picker_type(), "toml");
 }
 
+/// YAML scalars that aren't strings (`1`, `true`) are read as strings where a string is expected, even in lists.
+#[test]
+fn scalars_are_read_as_strings() {
+  let config = r#"
+projects:
+  - name: p
+    id: 1
+    labels: [1, true]
+    changelog: { file: 1, template: true }
+    hooks: { post_write: 1 }
+    version: { get: 1, set: true }
+    also:
+      - { file: 2, json: [a, 0] }
+sizes:
+  major: [1, true]
+"#;
+  let config = ConfigFile::read(config).unwrap();
+  let project = &config.projects[0];
+  assert_eq!(project.labels, ["1", "true"]);
+  assert_eq!(
+    (project.changelog.as_ref().unwrap().file(), project.changelog.as_ref().unwrap().template()),
+    ("1", "true")
+  );
+  assert_eq!(project.hooks.hooks["post_write"].cmd, "1");
+  assert_eq!(format!("{:?}", project.version), r#"Cmd(Getter { cmd: "1" }, Setter { cmd: "true" })"#);
+  assert_eq!(project.also[0].picker().picker_type(), "json");
+  assert_eq!((config.sizes["1"], config.sizes["true"]), (Size::Major, Size::Major));
+}
+
 /// A minimal valid project, with `VERSION` replaced by the given location.
 const ONE_PROJECT: &str = "projects:\n  - name: p\n    id: 1\n    tag_prefix: p\n    version: VERSION\n";
 
