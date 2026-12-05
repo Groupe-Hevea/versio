@@ -1,0 +1,45 @@
+---
+source: tests/smart.rs
+expression: "sort_blocks(&sort_blocks(&changes, 6), 2)"
+---
+
+groups:
+  0: HEAD ([from versio-prev (else none)] -> 3b64c67ed78f9fa182636d2074e8c1ea01bedbdc)
+    commits:
+      3b64c67ed78f9fa182636d2074e8c1ea01bedbdc
+      4d70d52828ff4d48dcb80015d3bce5cfe7c06f47
+      8fe43f0921330c1f5b638b7da50ad57a1e60a4b3
+      962f46fa5aef91a7e9f011fc4b2fe7df741545bd
+      a3caadf0f8ad936cb7180873af45a9093e415c24
+      b2a118754e63ee802491d9e4698ac7bbdfae59dd
+    excludes:
+      4d70d52828ff4d48dcb80015d3bce5cfe7c06f47
+      8fe43f0921330c1f5b638b7da50ad57a1e60a4b3
+      962f46fa5aef91a7e9f011fc4b2fe7df741545bd
+      a3caadf0f8ad936cb7180873af45a9093e415c24
+  10: readme ([from 962f46fa5aef91a7e9f011fc4b2fe7df741545bd] -> c91df1d840649a5c6eb6ee70084ac7f648d05cd8)
+    commits:
+      c91df1d840649a5c6eb6ee70084ac7f648d05cd8
+    excludes:
+  11: alpha-edge ([from 8fe43f0921330c1f5b638b7da50ad57a1e60a4b3] -> 0cbb6650d3e2a48923a951cee2be51f6eaca1c51)
+    commits:
+      0cbb6650d3e2a48923a951cee2be51f6eaca1c51
+    excludes:
+  8: alpha-trick ([from 953eaa4fc1dc168405e01165493399ad77da6d46] -> b2a118754e63ee802491d9e4698ac7bbdfae59dd)
+    commits:
+      b2a118754e63ee802491d9e4698ac7bbdfae59dd
+    excludes:
+  9: beta-fix ([from 4d70d52828ff4d48dcb80015d3bce5cfe7c06f47] -> 7db3cb07c880e091a045434a3811451d356462e3)
+    commits:
+      7db3cb07c880e091a045434a3811451d356462e3
+      8f0264596c951fdb36e92c92740c842a9f8910d6
+    excludes:
+
+commits:
+  0cbb6650d3e2a48923a951cee2be51f6eaca1c51
+  3b64c67ed78f9fa182636d2074e8c1ea01bedbdc
+  7db3cb07c880e091a045434a3811451d356462e3
+  8f0264596c951fdb36e92c92740c842a9f8910d6
+  953eaa4fc1dc168405e01165493399ad77da6d46
+  b2a118754e63ee802491d9e4698ac7bbdfae59dd
+  c91df1d840649a5c6eb6ee70084ac7f648d05cd8
