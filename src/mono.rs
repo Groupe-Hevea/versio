@@ -3,8 +3,9 @@
 use crate::analyze::{Analysis, analyze};
 use crate::config::{Config, ConfigFile, Depends, Project, ProjectId};
 use crate::errors::Result;
-use crate::git::{Auth, CommitInfoBuf, FromTag, FromTagBuf, FullPr, GithubInfo, Repo};
-use crate::github::{Changes, changes, line_commits_head};
+use crate::git::{Auth, CommitInfoBuf, FromTagBuf, FullPr, GithubInfo, Repo};
+use crate::github::{Changes, changes};
+use crate::plan::last_commits::find_last_commits;
 use crate::prefs::{UserPrefs, read_env_prefs};
 use crate::snapshot::tags::find_old_tags;
 use crate::state::{CommitArgs, CurrentState, StateWrite};
@@ -194,31 +195,6 @@ impl Mono {
     let base = FromTagBuf::new(self.current.prev_tag().to_string(), true);
     changes(self.user_prefs.auth(), &self.repo, base, "HEAD".into()).await
   }
-}
-
-/// Find the last covering commit ID, if any, for each current project.
-fn find_last_commits(current: &Config<CurrentState>, repo: &Repo) -> Result<BTreeMap<ProjectId, String>> {
-  let mut last_commits = BTreeMap::new();
-
-  // Consider the in-line commits to determine the last commit (if any) for each project.
-  for commit in line_commits_head(repo, FromTag::new(current.prev_tag(), true))? {
-    let commit_id = commit.id().to_string();
-    let prev = ConfigFile::from_slice(repo.slice(FromTagBuf::new(commit_id.clone(), false)))?;
-    for path in commit.files() {
-      for prev_project in prev.projects() {
-        let proj_id = prev_project.id();
-        if current.get_project(proj_id).is_some()
-          && prev_project.does_cover(path)?
-          && !last_commits.contains_key(proj_id)
-        {
-          last_commits.insert(proj_id.clone(), commit_id.clone());
-        }
-      }
-    }
-  }
-
-  trace!("Found last commits: {:?}", last_commits);
-  Ok(last_commits)
 }
 
 fn pr_keyed_files(repo: &Repo, pr: &FullPr) -> Result<Vec<(String, String)>> {
