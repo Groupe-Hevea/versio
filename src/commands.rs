@@ -1,12 +1,12 @@
 //! The subcommands of the executable, each run on the monorepo opened at the VCS levels it needs.
 
 use crate::config::{ConfigFile, Ident, ProjectId};
-use crate::errors::{Context as _, Result};
+use crate::errors::Result;
 use crate::git::Repo;
 use crate::mono::{Mono, find_working_dir};
 pub use crate::output::InfoShow;
 use crate::output::{self, ReleaseEvent, ReleaseReport};
-use crate::plan::decide::{Decision, decide};
+use crate::plan::decide::{Decided, Decision};
 use crate::release::paused::{self, PAUSED_FILE};
 use crate::snapshot::{ProjLine, Snapshot};
 use crate::template::read_template;
@@ -183,29 +183,13 @@ pub async fn release(
 
   let mut report = ReleaseReport::new(all);
 
-  // The previous config borrows the monorepo, which the loop below alters: read the previous versions first, and
-  // raise their errors in the loop, in the same order as the current versions' errors.
-  let prev_versions: Vec<_> = {
-    let prev = mono.current().previous(mono.repo())?;
-    plan
-      .incrs()
-      .keys()
-      .map(|id| prev.get_value(id).with_context(|| format!("Unable to find prev {} value.", id)))
-      .collect()
-  };
-
+  let decisions = mono.decisions(&plan)?;
   let mut final_sizes = std::collections::BTreeMap::new();
-  for ((id, (size, changelog)), prev_vers) in plan.incrs().iter().zip(prev_versions) {
+  for ((id, (_, changelog)), decided) in plan.incrs().iter().zip(decisions) {
     let proj = mono.get_project(id)?;
     let name = proj.name().to_string();
 
-    let curt_vers = mono
-      .current()
-      .get_value(id)
-      .with_context(|| format!("Unable to find project {} value.", id))?
-      .ok_or_else(|| bad!("No such project {}.", id))?;
-    let prev_vers = prev_vers?;
-    let decision = decide(*size, prev_vers.as_deref(), &curt_vers)?;
+    let Decided { prev: prev_vers, curt: curt_vers, decision } = decided?;
     if let Some(released) = decision.released(&curt_vers)? {
       proj.verify_restrictions(&released)?;
     }

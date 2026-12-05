@@ -2,10 +2,10 @@
 
 use crate::analyze::Analysis;
 use crate::config::ProjectId;
-use crate::errors::{Context as _, Result};
+use crate::errors::Result;
 use crate::github::Changes;
 use crate::mono::Mono;
-use crate::plan::decide::{Decision, decide};
+use crate::plan::decide::{Decided, Decision};
 use crate::plan::model::{ChangelogEntry, LoggedPr, Plan};
 use crate::snapshot::ProjLine;
 use crate::template::{construct_changelog_html, read_template};
@@ -167,11 +167,10 @@ fn plan_incrs(plan: &Plan, mono: &Mono, only: Option<&ProjectId>) -> Result<Stri
     return Ok("(No projects)\n".to_string());
   }
 
-  let curt = mono.current();
-  let prev = curt.previous(mono.repo())?;
+  let decisions = mono.decisions(plan)?;
 
   let mut out = String::new();
-  for (id, (size, changelog)) in plan.incrs() {
+  for ((id, (size, changelog)), decided) in plan.incrs().iter().zip(decisions) {
     if let Some(only) = only
       && id != only
     {
@@ -181,13 +180,7 @@ fn plan_incrs(plan: &Plan, mono: &Mono, only: Option<&ProjectId>) -> Result<Stri
     let curt_proj = mono.get_project(id)?;
     writeln!(out, "{} : {}", curt_proj.name(), size).unwrap();
 
-    let prev_vers = prev.get_value(id).with_context(|| format!("Unable to find prev {} value.", id))?;
-    let curt_vers = curt
-      .get_value(id)
-      .with_context(|| format!("Unable to find project {} value.", id))?
-      .ok_or_else(|| bad!("No such project {}.", id))?;
-
-    let decision = decide(*size, prev_vers.as_deref(), &curt_vers)?;
+    let Decided { curt: curt_vers, decision, .. } = decided?;
     if decision == Decision::Fail {
       writeln!(out, "  ! Non-parseable conventional commits: {}", plan.failed_hashes()).unwrap();
     }
@@ -255,26 +248,20 @@ async fn template_plan(
 ) -> Result<String> {
   let template = read_template(template, Some(orig_dir), false).await?;
 
-  for (id, (size, changelog)) in plan.incrs() {
+  let decisions = mono.decisions(plan)?;
+
+  for ((id, (_, changelog)), decided) in plan.incrs().iter().zip(decisions) {
     if let Some(only) = only
       && id != only
     {
       continue;
     }
 
-    let curt = mono.current();
-    let curt_vers = curt
-      .get_value(id)
-      .with_context(|| format!("Unable to find project {} value.", id))?
-      .ok_or_else(|| bad!("No such project {}.", id))?;
-    let prev_vers =
-      curt.previous(mono.repo())?.get_value(id).with_context(|| format!("Unable to find prev {} value.", id))?;
-
     // The changelog of the version that the release would write it for.
-    let decision = decide(*size, prev_vers.as_deref(), &curt_vers)?;
+    let Decided { curt: curt_vers, decision, .. } = decided?;
     let new_vers = decision.released(&curt_vers)?.map(Version::into_string).unwrap_or(curt_vers);
 
-    let proj = curt.config().get_project(id).ok_or_else(|| bad!("No such project ID {}", id))?;
+    let proj = mono.current().config().get_project(id).ok_or_else(|| bad!("No such project ID {}", id))?;
     let proj = ProjLine::from_version(proj, new_vers);
 
     let html = construct_changelog_html(changelog, proj, "".to_string(), template)?;

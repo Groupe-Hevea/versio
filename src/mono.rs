@@ -2,10 +2,11 @@
 
 use crate::analyze::{Analysis, analyze};
 use crate::config::{ConfigFile, Project, ProjectId, find_root};
-use crate::errors::Result;
+use crate::errors::{Context as _, Result};
 use crate::git::{FromTagBuf, FullPr, Repo};
 use crate::github::{Changes, changes};
 use crate::plan::build::build_plan;
+use crate::plan::decide::{Decided, decide};
 use crate::plan::last_commits::find_last_commits;
 use crate::plan::model::{Changelog, Plan};
 use crate::prefs::{UserPrefs, read_env_prefs};
@@ -14,6 +15,7 @@ use crate::snapshot::tags::find_old_tags;
 use crate::snapshot::{ProjLine, Snapshot};
 use crate::template::{construct_changelog_html, read_template};
 use crate::vcs::{VcsLevel, VcsState};
+use crate::version::Size;
 use path_slash::PathBufExt as _;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -91,6 +93,27 @@ impl Mono {
       deps.write_values(&mut self.next, dproj.root(), val, dpid)?;
     }
     Ok(())
+  }
+
+  /// The decision of each project of `plan`, in its order, from one read of the previous release. Each project
+  /// keeps its own error, for a command that skips it.
+  pub fn decisions(&self, plan: &Plan) -> Result<Vec<Result<Decided>>> {
+    if plan.incrs().is_empty() {
+      return Ok(Vec::new());
+    }
+    let prev = self.current.previous(&self.repo)?;
+    Ok(plan.incrs().iter().map(|(id, (size, _))| self.decided(&prev, id, *size)).collect())
+  }
+
+  fn decided(&self, prev: &Snapshot, id: &ProjectId, size: Size) -> Result<Decided> {
+    let curt = self
+      .current
+      .get_value(id)
+      .with_context(|| format!("Unable to find project {} value.", id))?
+      .ok_or_else(|| bad!("No such project {}.", id))?;
+    let prev = prev.get_value(id).with_context(|| format!("Unable to find prev {} value.", id))?;
+    let decision = decide(size, prev.as_deref(), &curt)?;
+    Ok(Decided { prev, curt, decision })
   }
 
   pub fn diff(&self) -> Result<Analysis> {

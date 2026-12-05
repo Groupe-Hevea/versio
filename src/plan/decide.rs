@@ -4,7 +4,7 @@ use crate::errors::Result;
 use crate::version::{Size, Version};
 
 #[derive(Debug, PartialEq, Eq)]
-pub enum Decision<'a> {
+pub enum Decision {
   /// The project wasn't touched: it keeps its current version.
   Unchanged,
   /// Some commits couldn't be sized.
@@ -12,12 +12,19 @@ pub enum Decision<'a> {
   /// The project had no previous version: its current version is new.
   New,
   /// The current version is behind the bumped previous version: it moves to the target.
-  Bump { prev: &'a str, target: Version },
+  Bump { prev: String, target: Version },
   /// The current version is already at or past the bumped previous version: it stays, and is tagged as released.
-  Forward { prev: &'a str, current: Version, target: Version }
+  Forward { prev: String, current: Version, target: Version }
 }
 
-impl Decision<'_> {
+/// The decision of a project, with the versions it was made from.
+pub struct Decided {
+  pub prev: Option<String>,
+  pub curt: String,
+  pub decision: Decision
+}
+
+impl Decision {
   /// The version the project is released at, which its major restrictions must allow: none if it isn't released.
   pub fn released(&self, curt: &str) -> Result<Option<Version>> {
     Ok(match self {
@@ -31,7 +38,7 @@ impl Decision<'_> {
 
 /// Decides how a project changes. Versions are only parsed when a bump needs them, so that `Unchanged`, `Fail` and
 /// `New` projects don't fail on a version that isn't `major.minor.patch`.
-pub fn decide<'a>(size: Size, prev: Option<&'a str>, curt: &str) -> Result<Decision<'a>> {
+pub fn decide(size: Size, prev: Option<&str>, curt: &str) -> Result<Decision> {
   if size == Size::Empty {
     return Ok(Decision::Unchanged);
   }
@@ -42,6 +49,7 @@ pub fn decide<'a>(size: Size, prev: Option<&'a str>, curt: &str) -> Result<Decis
 
   let target = Version::parse(prev)?.bump(size)?;
   let current = Version::parse(curt)?;
+  let prev = prev.to_string();
   Ok(if current < target { Decision::Bump { prev, target } } else { Decision::Forward { prev, current, target } })
 }
 
@@ -55,8 +63,8 @@ mod test {
 
   #[test]
   fn decisions() {
-    let bump = |p, t| Decision::Bump { prev: p, target: v(t) };
-    let forward = |p, c, t| Decision::Forward { prev: p, current: v(c), target: v(t) };
+    let bump = |p: &str, t| Decision::Bump { prev: p.to_string(), target: v(t) };
+    let forward = |p: &str, c, t| Decision::Forward { prev: p.to_string(), current: v(c), target: v(t) };
 
     let cases = [
       (Size::Empty, Some("1.2.3"), "1.2.3", Decision::Unchanged),
