@@ -89,7 +89,7 @@ impl ConfigFile {
     Ok(config)
   }
 
-  fn read(data: &str) -> Result<ConfigFile> {
+  pub(crate) fn read(data: &str) -> Result<ConfigFile> {
     let file: ConfigFile = serde_saphyr::from_str(data)?;
     file.validate()?;
     Ok(file)

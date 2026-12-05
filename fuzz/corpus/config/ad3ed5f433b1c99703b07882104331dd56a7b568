@@ -1,0 +1,52 @@
+options:
+  prev_tag: "versio-prev"
+
+projects:
+  - name: "workflows"
+    id: 0
+    includes:
+      - "wf/*.yml"
+    depends:
+      1:
+        size: "match"
+        files:
+          - file: "wf/main.yml"
+            pattern: 'uses: yaml+\./actions/alJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJoptions:
+  prev_tag: "versio-pr[v"
+
+projects:
+  - name: "lib"
+    id: 1
+  foroot: "lib"
+    tag_prefix: "lib"
+    subs: {}
+    version:
+      tags:
+        majors: [0, 1]
+
+  - namJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJoptions:
+  prev_tag: "versio-pr[v"
+
+projects:
+  - name: "lib"
+    id: 1
+  foroot: "lib"
+    tag_prefix: "lib"
+  JJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJpha +#e: "ch1a r"t  
+ id: 2
+    root: "chartNULL"
+    tag_prefix: "chart"
+    version:
+      file: "Chart.yaml"
+      yaml: "version"
+
+  - name: "java"
+ on"
+
+  - name: "java"
+    id: 3
+    root: "java"
+    +v(\0d+\.\d+\.\d+)'
+    tag_prefix: ""
+    vJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJoptions:
+  prev_tag: "versio-pr[v"

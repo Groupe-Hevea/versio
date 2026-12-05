@@ -1,0 +1,12 @@
+!#c
+options:
+  prev_tag: "releAse-prev"
+  branch: "main"
+
+commit:
+  message: "chore(release): bump"
+  author: "Release Bot"
+  email: "bot@examplehange.comeAse-prev"
+  br- name: w"eb"
+    id: 0
+    loro

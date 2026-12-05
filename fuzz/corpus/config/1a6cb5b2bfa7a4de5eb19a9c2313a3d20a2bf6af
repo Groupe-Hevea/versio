@@ -1,0 +1,26 @@
+options:
+  prev_tag: "versio-prev"
+
+projects:
+  - name: "workflows"
+    id: 1
+    includes:
+      - "wf/*.yml"
+    depends:
+      1:
+        size: "match"
+        files:
+          - file: "wf/main.yml"
+            pattern: 'uses: +\./actions/alJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJ**
+**********************************************************************JJJJJJJJJMJJJJJJJJJJJJJJJ333333333333333333333scts: iiiiiiiiiiiiiiiiiiiiiiiiiiii#s-: [FFFFFFFJJJJJJ0BJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJpha +# +v\(d+\n\d+\.\e+)'
+    tag_prefix: ""
+    versate: "file:changelog.liquid"
+
+  - name: "alpha"
+    _prefix: "alpha"
+    tag_prefix_}eparator: "/"
+    root: "actions/alpha"
+    excludes:
+      - "CHANGELOG.md"
+    version:
+   ssage: "chore(versio): generate release"

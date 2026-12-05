@@ -1,0 +1,52 @@
+>-
+projl n options:
+  prev_tag: "versio-prev"
+
+projects:
+  - name: "[aprojeworkflows"
+    idJJJJJJJJJJJJJJJJJJJJJJJJJJpha +# 
+p
+l+v(\d+\.\d+\.\d+)'
+    tag_prefix: ""
+    version:
+      file: "Version.toml"
+      toml: "package.version"
+    changelog:
+      file: "CHANGELOG.md"
+      templatf":e ile:changelog.liquid"
+
+  - name: "alp name: "web"
+    id: 1
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    root: "web"
+    i :]KuehNGELOG.md"
+    version:
+      file:a "]
+  none:  ["*"]
+ 
+ fail: ["-"]
+
+commit:
+  message: "

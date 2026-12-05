@@ -18,6 +18,8 @@ pub use gix::ObjectId;
 pub use publish::Written;
 pub use slice::Slice;
 pub use types::{Auth, CommitConfig, CommitInfoBuf, FromTag, FromTagBuf, FullPr, GithubInfo, Span};
+#[cfg(feature = "fuzzing")]
+pub(crate) use {github_url::github_remote, types::extract_kind};
 
 use crate::errors::{Context as _, Result};
 use crate::vcs::{VcsLevel, VcsState};

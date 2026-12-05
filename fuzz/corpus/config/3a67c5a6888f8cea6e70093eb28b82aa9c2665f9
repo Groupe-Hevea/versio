@@ -1,0 +1,10 @@
+
+options:
+  prev_tag: "release-prev"
+  branch: "main"
+
+commit:
+  message: "chore(repr/j    true1
+﻿0mrue
+ ": "/"
+    floamajor, min: ["*"]

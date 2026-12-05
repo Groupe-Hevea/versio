@@ -19,7 +19,9 @@ tasks:
     desc: Check formatting and lints
     cmds:
       - cargo +nightly fmt --check
-      - cargo clippy --all-targets --locked -- -D warnings
+      - cargo +nightly fmt --check --manifest-path fuzz/Cargo.toml
+      # All features: the `fuzzing` one adds the entry points of the fuzz targets.
+      - cargo clippy --all-targets --all-features --locked -- -D warnings
 
   test:
     desc: Run unit and end-to-end tests
@@ -37,6 +39,19 @@ tasks:
       - actionlint
       - ghalint run
       - zizmor --pedantic .github/workflows
+
+  fuzz:
+    desc: Fuzz TARGET (see `cargo fuzz list` in fuzz/) for SECONDS seconds (300 by default); crashes go to fuzz/artifacts/
+    requires:
+      vars: [TARGET]
+    dir: fuzz
+    vars:
+      SECONDS: '{{.SECONDS | default "300"}}'
+      # cargo-fuzz builds for the platform it was built for (musl), where the sanitizers don't work: use the host's.
+      HOST:
+        sh: "rustc +nightly -vV | sed -n 's/^host: //p'"
+    cmds:
+      - cargo +nightly fuzz run --target {{.HOST}} {{.TARGET}} -- -max_total_time={{.SECONDS}} -timeout=10 -rss_limit_mb=2048
 
   ci:
     desc: Everything the CI checks on a pull request

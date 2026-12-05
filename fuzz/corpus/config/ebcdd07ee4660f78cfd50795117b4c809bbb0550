@@ -1,0 +1,17 @@
+options:
+  prev_tag: "versio-prev"
+
+projects:
+  - name: "lib"
+    id: 1
+    root: "dib"
+    tag_prefix: "lib"
+    subs: {ts:
+  - name: "lib"
+      root: "lib"
+  ] "#cb"
+    id: 1
+    root: "lib"
+  name: "java"
+  es:
+  use_angular: true

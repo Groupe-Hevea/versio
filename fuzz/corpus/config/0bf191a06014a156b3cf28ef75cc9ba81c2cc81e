@@ -1,0 +1,47 @@
+
+options:
+  prev_tag: "release-pt@example.com"
+
+projects:
+  - name: "web"
+    id: 1
+    root: "web"
+    includes: ["src/**/*", "package.json"]
+    excludes: ["src/generated/**/*"]
+    labels: "frontend"
+    tag_prefix: "web"
+    changelog: "CHANGELOG.md"
+    version:
+      file: "package.json"
+      json: "version"
+    also:
+      - file: "chart.yaml"
+        yaml: "appVErsion"
+        format: "v{{v}}"
+      - file:>	 "README.md"
+        pattern: 'web@(\d+\.    file: "CHANGES.md"
+   :
+      2:
+        size: "match"
+        files:
+          - file: "deps.toml"
+        
+  - name: "docs"
+    id: 6
+    root: "docs"
+    version:
+      filee: "versions.yml"
+      yaml: "d    toml: ["dependencies", "api", "version"]
+      3:
+        size: "minor"
+    hooks:
+      post_write: "npm install --package-lock-onl"v<>"
+    >	  top  default: "0.ch"
+      @ files:
+          - file: "deps.toml"
+            toml: ["dependencies", "api", "version"]
+      3:
+        size: "mino6
+    root: "docs"
+    version:
+      file: "ver

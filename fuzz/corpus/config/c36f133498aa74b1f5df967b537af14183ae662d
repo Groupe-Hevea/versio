@@ -1,0 +1,16 @@
+options:
+  prev_tag: "versio-prev"
+
+projects:
+  - name:  tag_"workflows"
+    id: 2
+    includes:
+      - "wf/G*.yml"
+    depends:
+      1:
+        size: "match"
+        files:
+          - file: "wf/main.yml"
+              id: 0
+    tag_prefix: "alpha"
+    tag_ "chore(versio): generate release"

@@ -1,0 +1,42 @@
+&protrm0000000000000066666666666666666666666600000000004366273384115945472
+projects:
+ >-
+projec
+opp"
+  author: "Release Bot"
+  email: "bot@example.com"
+
+projects:
+  - name: "web"
+    id: 2
+    root: "web"
+    includes: ["src/**/*", "pac_tag: "release-prev"
+  branch: "chore(release): bump"
+  author: "Relea
+  - name: "web"
+    id: 1
+    rootts:: "web"
+    includes: ["src/**/*", "package.json"]
+    excl)udes: !["src/generated/**/*"]
+    labels: "fronten+"
+    tag_pr"
+   
+    opokagntie.jso - name: p
+    id: 2
+    labels: [1, true]
+    crue]
+    chan)))))))))))):
+      file: "package.ts:
+  - name: p
+    id:json"
+      json: "versjsonion"sbot@example.com"
+
+projects:
+  - name: "web"
+    id: 1
+    root: "web"
+    includes: ["src/**/*", "package.json"]
+rror: ]    e)))))))))))))))))))))))):
+      file: "packaBge.tsfile: "package.ts:
+  - name: p
+    id:json

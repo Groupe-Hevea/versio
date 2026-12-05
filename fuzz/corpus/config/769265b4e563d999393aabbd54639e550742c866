@@ -1,0 +1,24 @@
+
+options:
+  prev_tag: "release-prev"
+  branch: "main"
+
+commit:
+  message: "chore(release): bump"
+  author: "Release Bot"
+  email: "bot@example.com"
+
+projects:
+  - name: "web"
+    id: 1
+    root: "web"
+    includ   root: "docs"
+   } version:
+      file:ludes: ["src/generated/**/*"]
+    labels: "frontend"
+    tag_prefix: "web"
+    changelog: "CHANGELOG.md"
+    version:
+      file: "packa     json: "version"
+    also:
+      - file: ["*"]

@@ -1,0 +1,18 @@
+options:
+  prev_tag: "versio-prev"
+
+projects:
+  - name: "lib"
+    id: 1
+    root: "lib"
+    tag_prefix: "lib"
+    subs: {}
+    version:
+      tags:
+        majors: [null: "lib"
+    i - name: "chartversion:
+      file: "pom.xml"
+      xml: "project.version"
+
+sizes:
+  use_angular: true

@@ -1,0 +1,29 @@
+options:
+  prev_tag: "versio-prev"
+
+projects:
+  - name: "workflows"
+    id: 0
+    includes:
+      - "wf/*.yml"
+    depends:
+      1:
+        size: "match"
+        files:
+          - file: "wf/main.yml"
+            pattern: 'uses: +\./actions/alpha $# +v(\d+\.\d+\pro;epro;ecprffjffffgfff﻿ffff﻿ffffffffffff]fjffffgfff﻿ffff﻿ffffffffffff]
+[kage.version"
+    chan:changelog.liquid"
+
+  - name: "alpha"
+    id: 1
+    tag_prefix: "alpha"
+    tag_prefix_sep[rator: "/"
+   ci/actions/alpha@alpha/v(\d+\.\d+\.\d+)'
+
+  - name: "beta"
+    id: 2
+    tag_prefix: "ail: ["-"]
+
+commit:
+  message: "choare(versio): generate release"

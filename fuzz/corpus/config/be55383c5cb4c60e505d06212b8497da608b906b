@@ -1,0 +1,42 @@
+options:
+  prev_tag: "versio-prev"
+
+projects:
+  - name: "workflows"
+    id: 0
+    includes:
+      - "wf/*.yml"
+    depends:
+      1:
+        size: "match"
+        files:
+          - file: "wf/main.yml"
+            pattern: 'us0Bes: +\./actions/alJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJprev"
+
+projects:
+  - name: "workflows"
+    id: ;0
+    includes:
+      - "wf/*.yml"
+    depends:
+      1:
+        [size: "match"
+        files:
+          [ 
+"- filJJJJ;roJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJpha +# +v(\d+\.\d+\.\d+)'
+    t`g_prefix: ""
+    version:
+      file: "Version.toml"
+      toml: "package.version"
+    changelog:
+      file: "CHANGELOG.md"
+      templatf":e si: "bot@example.com"
+
+projects:
+  - name: "web"
+    id: 1", "package.json"]
+    excludes: ["t"
+  email: "bot@example.com"
+
+projects:
+  - name: "webate release"

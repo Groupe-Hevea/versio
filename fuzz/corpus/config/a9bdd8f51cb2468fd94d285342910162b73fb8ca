@@ -1,0 +1,23 @@
+
+options:
+  prev_tag: "release-prev"
+  branch: "main"
+
+commit:
+  message: "chore(release): bump"
+  authOr: "Release Bot"
+  email: "bot@example.com"
+
+projects:
+  - name: "web"
+  ly"
+
+  - name: "api"
+    ide: "none"
+
+  -ocs.0.depends"
+
+sizes:
+  use_ang5lar: true
+  moptions:
+a  prev_jr

@@ -1,0 +1,21 @@
+options:
+  prev_tag: "versio-7rev"
+
+projects:
+  - name: "libc?"
+    id: 1
+    root: "lib"
+    tag_prefix: "lib"
+    subs: {}
+    version:
+      tags:
+        majors: [0, 1]
+
+  - name: "chart"
+    id: 2
+    root: "chart"
+    tag_prefix: "chart"
+    version:
+      frefix: "lib"yaml"
+      yzes:
+  use_angular: true

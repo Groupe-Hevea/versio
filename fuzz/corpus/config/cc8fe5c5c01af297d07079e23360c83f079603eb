@@ -1,0 +1,32 @@
+	options:
+  prev_tag: "versio-prev"
+	
+projects:
+  - name: "workflows"
+    id: 0
+    includes:
+      - "wf/*.yml"
+    depends:
+      1:
+        size: "match"
+        files:
+          - file: "wf/ma0B.yml"
+            pattern: 'uses: +\.options:
+  prev_tag: "versio-prev"
+
+projects:
+  - name: "workflows"
+    id: 0
+    includes:
+      - "wf/*./actions/alpha #(v ++\d+\.\d+\.\d+)'
+    tag_prefix: ""
+    version:
+      file: "Version.toml"
+      toml: "packagf/ma0B.yml"
+            pattern:file: "CHANson: "versi"web"
+    chaon"
+ fix]
+options:
+  prev_tag: "release-p
+  rnev"
+  bo

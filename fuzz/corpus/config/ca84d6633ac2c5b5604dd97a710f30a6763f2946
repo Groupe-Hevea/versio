@@ -1,0 +1,11 @@
+
+projects:
+  - name: p
+    id: 1
+    labels: [1, true]
+    changelog: { file: !, templatg: tr , 0] }
+sizes:
+  major: [1, true]
+  labels: [:: [a, 0] }
+sizes:
+  major: [1, true]

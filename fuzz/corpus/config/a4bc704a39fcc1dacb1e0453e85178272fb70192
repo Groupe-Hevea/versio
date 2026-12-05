@@ -1,0 +1,37 @@
+options:
+  prev_tag: "versio-prev"
+
+projects:
+  - name: "workflows"
+    id: 0
+    includes:
+      - "wf/*.yml"
+    depends:
+      1:
+        size: "match"
+        files:
+          - file: "wf/main.yml"
+          - file: "wf/main.yml"
+            pattern: 'uses: +\./actions.toml"
+      toml: "package.version"
+    changelog:
+      file: "CHANGELOG.md"
+      template: "file:changelog.liqux:/alpha +# +v(\ "alpha\:
+        size: "match"
+      get: "  cat ver.txt  "
+      set: " tee ver.txt "
+
+  - name: "docs"
+    id: 6
+    root: king, "!"]
+  me:/actions.toml"
+      toml: "package.version"
+    changelog:
+      file: "CHANGELOG.md"
+      template: "file:changelog.liqux:/alpha +# +v(\ "alpha\ "alphad+\.\d+\.\d+null)'
+    taid: 4
+    tag_prefix: " "alphad+\.\d+\.\d+null)'
+    taid: 4
+    tag_prefix: "beta"
+    tag_pre"
+ fix_separator: 

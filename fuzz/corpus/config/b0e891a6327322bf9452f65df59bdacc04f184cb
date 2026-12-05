@@ -1,0 +1,12 @@
+options:
+  prev_tag: "versio-prev"
+
+projects:
+  - name: "lib"
+    subs: {}
+    version:
+      tags:
+      - name: "lib"
+    id: 0
+    root: "lib"
+      tag_prix

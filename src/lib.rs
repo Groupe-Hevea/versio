@@ -9,6 +9,9 @@ pub mod cli;
 mod analyze;
 mod commands;
 mod config;
+#[cfg(feature = "fuzzing")]
+#[doc(hidden)]
+pub mod fuzzing;
 mod git;
 mod github;
 mod init;

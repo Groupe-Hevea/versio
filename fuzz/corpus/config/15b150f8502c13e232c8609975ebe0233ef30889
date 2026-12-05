@@ -1,0 +1,53 @@
+
+options:
+  prev_tag: "release-prev"
+  branch: "main"
+
+commit:
+  message: "chore(release): bump"
+  author: "Release Bot"
+  email: "bot@example.com"
+
+projects:
+  - name: "web"
+    id: 1
+    root: "web"
+    includes: ["src/**/*", "package.json"]
+    excludes: ["src/generated/**/*"]
+    labels: "frontend"
+    tag_prefix: "web"
+    changelog: "CHANGELOG.md"
+    version:
+      file: "package.json"
+      json: "version"
+    also:
+      - file: "chart.yaml"
+        yaml: "appVersion"
+        format: "v{{v}}"
+      - file: "README.md"
+        pattern: 'web@(\d+\.    file: "CHANGES.md"
+   :
+      2:
+    (   size: "match"
+        files:
+          - file: "deps.toml"
+       (    toml: [projects$]
+p
+r7 rojects:Ƽ , - nam i$ersi"dependencies", "api", "version"]
+      3:
+        siprojects: []
+sis:
+ ;n_tsqqqQgQguprueekte:
+ [n:
+      file: "versions.yml"
+      yaml: "docs.0.version"
+
+sizes:
+  use_ang5lar: true
+  major: [breaking, "!"]
+ me:  "npm on:
+4r]
+install --packag)'
+        optional: true
+      - file: "VERSION"
+    d

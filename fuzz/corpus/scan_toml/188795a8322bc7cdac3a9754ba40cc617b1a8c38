@@ -1,0 +1,3 @@
+version.thing.0.sv
+[version]
+"thing" = [ "2.4.6", { "v\rsion" = "1. 23" } ]

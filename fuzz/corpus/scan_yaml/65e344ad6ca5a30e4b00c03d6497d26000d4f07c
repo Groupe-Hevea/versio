@@ -1,0 +1,5 @@
+cage:
+!-g-:
+ !bool-
+ !bool-get(1st&:
+-  !hag

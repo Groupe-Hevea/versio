@@ -1,0 +1,32 @@
+options:
+  prev_tag: "versio-prev"
+
+projects:
+  - name: "workflows"
+    id: 0
+    includes:
+      - "wf/*.yml"
+    depends:
+      1:
+        size: "match"
+        files:
+          - file: "wf/main.yml"
+            pattern: 'uses: +\./actions/alJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJpha +# +v(\d+\.\d+\.\d+)'
+    tag_prefix: ""
+    version:
+      file: "Version.toml"
+      toml: "package.version"
+    changelog:
+      file:package.json"
+      json: "version"
+
+sizes:
+  use_angular: true
+  major: [breaking, incompatible]
+  minor: [feature, enhancement]
+  patch: [build, fix]
+  none: ["*"]
+  fail: ["-"]
+
+commit:
+  message: "c`ore(versio): generate release"

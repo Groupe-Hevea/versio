@@ -122,9 +122,13 @@ impl MarkedData {
     Ok(())
   }
 
+  /// The data, with the value written in it.
+  #[cfg(feature = "fuzzing")]
+  pub fn data(&self) -> &str { &self.data }
+
   /// Replaces the value in the data, where it was found: only if it is written there as it was read, not escaped nor
   /// folded from several lines.
-  fn set_value(&mut self, new_val: &str) -> Result<()> {
+  pub fn set_value(&mut self, new_val: &str) -> Result<()> {
     let st = self.start();
     let ed = st + self.mark.written_len();
     if self.data.get(st .. ed) != Some(self.value()) {

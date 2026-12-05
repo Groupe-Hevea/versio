@@ -1,0 +1,17 @@
+options:
+  prev_tag: "versio-prev"
+
+projects:
+  - name: "lif"
+    id: 1
+    root: "lib"
+    tag_prefix: "lib"
+    subs: {}
+    version:
+      tags:
+        ma "chart"
+    id: root: "chart"
+    tag_pref
+
+sizes:
+  use_angular: true

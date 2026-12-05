@@ -226,7 +226,7 @@ static BREAKING: LazyLock<Regex> = LazyLock::new(|| {
 ///
 /// The type can be one of the special characters "-" (no type found) or "!" ("BREAKING CHANGE:" or
 /// "BREAKING-CHANGE:" starting footer, or "!" after type/scope)
-pub(super) fn extract_kind(message: &str) -> String {
+pub(crate) fn extract_kind(message: &str) -> String {
   if BREAKING.is_match(message) {
     return "!".into();
   }

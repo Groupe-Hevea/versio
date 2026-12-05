@@ -1,0 +1,11 @@
+options:
+  prev_tag: "versio-prev"
+
+projects:
+  - name: "workflows"
+    id: ""
+    depends:
+      file: "Version.tom
+options:
+  prev_tag: l"
+  "release-prev"n"   id: 1

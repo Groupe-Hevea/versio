@@ -1,0 +1,10 @@
+[
+
+options:
+  prev_tag: *release-prev"
+  brAnch: "main"
+
+commit:
+  meed/**/*"]
+    labels: "fponprefix: "web"
+    chajors: [0, 1

@@ -1,0 +1,19 @@
+options:
+  prev_tag: "versio-prev"
+
+projects:
+  - name: "workflows"
+    id: 0
+    includes:
+      - "wf/*.yml"
+    depends:
+      1:
+        size: "match"
+        files:
+          - file: "wf/main.yml"
+            pattern: 'uses:0B\./actions/alph#  +a;v(\D+\.\d+\.\d+)'
+    tag_prefix: ""
+    version:
+      file: "Version.t
+optiosion:
+    chang  efill

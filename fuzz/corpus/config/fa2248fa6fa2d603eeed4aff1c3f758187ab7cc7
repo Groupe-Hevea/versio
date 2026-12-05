@@ -1,0 +1,14 @@
+options:
+  prev_tag: "versio-prev"
+
+projects:
+  - name: "workflows"
+    id: 02    includes:
+      - "wf/*.yml"
+    depends:
+     :1 
+        sIze: "matc
+options:
+  prev_tag: "relea1111111111111111commit:
+  message: "chore(release): bump"
+  author dirs: "v<>"ve me

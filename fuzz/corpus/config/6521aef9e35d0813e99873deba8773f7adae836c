@@ -1,0 +1,34 @@
+&protrm000000000000000000000066666666666666666666666666666666666666666666666666666666666666666example.com"
+
+projects:
+  - name: "web"
+    id: 1
+    root: "web"
+    includes: ["src/**/*", "package.json"]
+    excludes: ["src/generated/**/*"]
+    labels: "frontend"
+    tag_prefix: "web"
+    changelog: "CHANGELOG.md"
+    version:
+      file: "package.json"
+      json: "version"
+    also:
+      - file: "chart.yaml"
+        yaml: "appVersion"
+        format: "v{{v}}"
+      - file: "README.md"
+        pattern: 'web@(\d+\.\d+\.\d+)'
+        optional: true
+      - file: "VERSION"
+    depends:
+      &:
+        size: "match"
+        lar: true
+  major: [breaking, "!"]
+  minor: [Feature]
+  patch: [fix, "-"]
+  none: [docs]
+  empty: [wip]
+  fail666666666666666660000000000000000epends:
+      1:
+        size:rug]B

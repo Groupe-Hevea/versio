@@ -1,0 +1,14 @@
+
+options:
+  prev_tag: se-prev"
+  branch: "main"
+
+commit:
+  message: "chore(release): bump"
+? author: "Release Bot"
+  email: "bot@example.com"
+
+pr "web"
+    includes: ["src/**/*", "packa
+  use_tend"
+    tag_p 

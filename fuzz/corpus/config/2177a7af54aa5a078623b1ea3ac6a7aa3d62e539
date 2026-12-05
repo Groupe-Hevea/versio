@@ -1,0 +1,11 @@
+options:
+  prev_tag: "versio܏rojects: ݕ-prev"
+
+projects:
+  - name: "lib"
+    id: 1
+    root: "lib"
+    tag_prefix: "lib"
+    subs: ate: true }
+    hootag: "ar: true
+ [

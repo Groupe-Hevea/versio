@@ -1,0 +1,14 @@
+
+projects:
+  - name: p
+    id: +
+    labels: [2, true]
+    changelog: { plate: true }
+    hooks: { post_write: 0 }
+    version: { gappVersion"
+        format: "v{{v}}"
+      - file: "README.md"
+        pattern: 'web@(\d+\.\d+\.\d+)'
+        optional: true
+     also:
+          {le: 2, json  - 

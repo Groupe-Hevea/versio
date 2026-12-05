@@ -1,0 +1,22 @@
+options:
+  prev_tag: "versio-prev"
+
+projects:
+  - name: "lib"
+    id: 1
+    root: "lib"
+    tag_prefix: "lib"
+    subs: {: [projects: ]ksizea;z[gs:
+        ma:jors: [0,  ] -
+
+1 name: "chart"
+
+options:
+  prev_tag: "release-prev"
+  branch: "main"
+
+coms: [projessage: "chore(release): bump"
+  auth    id: 2
+    root: "chart"
+    tag_or: "Release Bot"
+  emaiplr

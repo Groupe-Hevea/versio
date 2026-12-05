@@ -1,0 +1,14 @@
+options:
+  prev_tag: "versio-prev"
+
+projects:
+  - name: "workfl																																																																														\.\d+)'
+    tag_prefix: ""
+    version:
+      file: "Version.toml"
+      toml: "package.version"
+    changelog:
+      file: "CHANG["t"
+  email: "bot@example.com"
+
+projee release"

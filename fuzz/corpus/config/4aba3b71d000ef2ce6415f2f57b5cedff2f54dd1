@@ -1,0 +1,34 @@
+
+options:
+  prev_tag: "release-p&irjsorev"
+  branch: "main"
+
+commit:
+  message: "chore(release): bump"
+  author: "Release Bot"
+  email: "bot@example.com"
+
+projects:
+  - name: "web"
+    id: 1
+    root: "web"
+    includes: ["src/**/*", "package.json"]
+    excludes: ["src/generated/**/*"]
+    labels: "frontend"
+    tag_prefix: "web"
+    changelog: "CHANGELOG.md"
+    version:
+      file: "package.json"
+      json: "version"
+    also:
+      - file: "chart.yaml"
+    
+  - name: p
+    id: 1
+    labels: [1, yrue]
+    changelog: { file: 1, template: true }
+    hooks: { post_write: 1 }
+    version: { get: 1, ADME.md"
+        pattern: 'web@(\d+\.\d+ne]
+\.\d+)'
+  

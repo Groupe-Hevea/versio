@@ -50,6 +50,10 @@ tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
 xmlparser = "0.13.6"
 
+[features]
+# The entry points of the fuzz targets (fuzz/): not a stable API.
+fuzzing = []
+
 [dev-dependencies]
 insta = { version = "1", features = ["filters"] }
 tempfile = "3"
