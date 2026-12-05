@@ -204,9 +204,8 @@ fn find_remote_name(repo: &gix::Repository, branch_name: &Option<String>) -> Res
 fn find_github_info(repo: &gix::Repository, remote_name: &str, auth: &Option<Auth>) -> Result<GithubInfo> {
   let remote = repo.find_remote(remote_name)?;
   let url = remote.url(Direction::Fetch).ok_or_else(|| bad!("Remote {} has no url.", remote_name))?;
-  let path = url.path.to_str_lossy();
-  let (owner, name) = github_url::owner_repo(url.host(), &path)
-    .ok_or_else(|| bad!("Can't find github in remote url {}", url.to_bstring()))?;
+  let (owner, name) =
+    github_url::github_remote(url).ok_or_else(|| bad!("Can't find github in remote url {}", url.to_bstring()))?;
   let token = auth.as_ref().and_then(|auth| auth.github_token().clone());
   Ok(GithubInfo::new(owner, name, token))
 }

@@ -57,16 +57,16 @@ pub fn find_old_tags<'s, I: Iterator<Item = &'s Project>>(projects: I, prev_tag:
 }
 
 fn pull_from_annotation(repo: &Repo, prev_tag: &str) -> Result<BTreeMap<ProjectId, String>> {
-  repo
-    .annotation_of(prev_tag)
-    .map(|anno| {
-      // search for and exclude trailing signature
-      let clip = if let Some(p) = anno.find("\n-----BEGIN PGP SIGNATURE-----") { &anno[.. p] } else { anno.as_str() };
-      serde_json::from_str::<PrevTagMessage>(clip)
-    })
-    .transpose()
-    .map_err(|e| e.into())
-    .map(|o| o.unwrap_or_default().into_versions())
+  match repo.annotation_of(prev_tag) {
+    Some(anno) => parse_annotation(&anno),
+    None => Ok(BTreeMap::new())
+  }
+}
+
+/// The versions in the annotation of the previous release tag, before the signature that may follow them.
+pub fn parse_annotation(anno: &str) -> Result<BTreeMap<ProjectId, String>> {
+  let clip = anno.find("\n-----BEGIN PGP SIGNATURE-----").map_or(anno, |p| &anno[.. p]);
+  Ok(serde_json::from_str::<PrevTagMessage>(clip)?.into_versions())
 }
 
 fn fill_from_prev(

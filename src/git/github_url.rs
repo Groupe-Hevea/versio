@@ -1,10 +1,15 @@
 //! Recognizes GitHub remotes, whatever form their URL takes.
 
+use gix::bstr::ByteSlice as _;
+
+/// The `(owner, repository)` of a GitHub remote.
+pub fn github_remote(url: &gix::Url) -> Option<(String, String)> { owner_repo(url.host(), &url.path.to_str_lossy()) }
+
 /// The `(owner, repository)` of a GitHub remote, given the host and path of its URL.
 ///
 /// Handles the path shapes git produces for `https://`, `ssh://` and scp-like (`git@github.com:o/r`) URLs, with or
 /// without a trailing `.git` or `/`.
-pub fn owner_repo(host: Option<&str>, path: &str) -> Option<(String, String)> {
+fn owner_repo(host: Option<&str>, path: &str) -> Option<(String, String)> {
   if !host.is_some_and(|h| h.eq_ignore_ascii_case("github.com")) {
     return None;
   }
@@ -19,11 +24,10 @@ pub fn owner_repo(host: Option<&str>, path: &str) -> Option<(String, String)> {
 
 #[cfg(test)]
 mod test {
-  use super::owner_repo;
+  use super::github_remote;
 
   fn parse(url: &str) -> Option<(String, String)> {
-    let url = gix::url::parse(gix::bstr::BStr::new(url)).expect("valid url");
-    owner_repo(url.host(), &url.path.to_string())
+    github_remote(&gix::url::parse(gix::bstr::BStr::new(url)).expect("valid url"))
   }
 
   fn some(owner: &str, repo: &str) -> Option<(String, String)> { Some((owner.into(), repo.into())) }
