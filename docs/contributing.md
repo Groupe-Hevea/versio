@@ -53,6 +53,8 @@ versio
 │  ├─ prefs.rs, shell.rs, errors.rs  .  user preferences, shell commands,
 │  │                                    errors
 │  └─ lib.rs
+├─ fuzz/  . . . . . . . . . . . . . .  fuzz targets and their corpus
+│                                       (a cargo workspace of its own)
 ├─ tests
 │  ├─ common/  . . . . . . . . . . . .  end-to-end test harness (Sandbox)
 │  ├─ fixtures/  . . . . . . . . . . .  configs and files of the scenarios
@@ -156,6 +158,34 @@ tests (`tests/*.rs`) build throwaway git repositories, run the
 `versio` binary in them and compare the outcome with the snapshots in
 `tests/snapshots` ([insta](https://insta.rs/)): review any snapshot
 change carefully before accepting it.
+
+### Fuzzing
+
+The `fuzz/` directory holds [cargo-fuzz](https://rust-fuzz.github.io/book/cargo-fuzz.html)
+targets: the four scanners (`scan_json`, `scan_yaml`, `scan_toml`,
+`scan_xml`: a path, a newline, then the file), `.versio.yaml` reading
+(`config`), versions (`version`), conventional commit types
+(`commit_kind`), GitHub remote URLs (`github_remote`), the annotation of
+the previous release tag (`prev_annotation`) and the builtin changelog
+templates (`changelog`). Besides not panicking, each checks invariants:
+a scanner's release replaces exactly the value it found, a bumped
+version is greater, and so on. They reach versio through the
+`fuzzing` feature, which is not part of its API.
+
+cargo-fuzz comes from aqua; it needs the nightly toolchain:
+
+```
+$ rustup toolchain install nightly
+$ task fuzz TARGET=scan_yaml SECONDS=600
+```
+
+A crash is saved in `fuzz/artifacts/<target>/`. Shrink it with
+`cargo +nightly fuzz tmin <target> <file>` (in `fuzz/`, with the
+`--target` that `task fuzz` uses), add it as a unit test next to the
+code it breaks, then fix it. A run adds what it finds to
+`fuzz/corpus/<target>/`: shrink the corpus with `cargo +nightly fuzz cmin`
+before committing it, and keep it small. The `fuzz` workflow runs every
+target each week, and uploads its crashes.
 
 ## Continuous integration
 
