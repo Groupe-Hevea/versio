@@ -109,13 +109,13 @@ bad labels:
 6 |     labels: { a: b }
   |             ^ invalid type: map, expected a string or list
 bad relative size:
-  error: line 6 column 21: invalid value: string "huge", expected a relative size
- --> <input>:6:21
+  error: line 6 column 27: unknown relative size "huge", expected one of match, major, minor, patch, none
+ --> <input>:6:27
   |
 4 |     tag_prefix: p
 5 |     version: { file: f }
 6 |     depends: { 2: { size: huge } }
-  |                     ^ invalid value: string "huge", expected a relative size
+  |                           ^ unknown relative size "huge", expected one of match, major, minor, patch, none
 bad floating tag:
   error: line 6 column 21: unknown variant `patch`, expected one of major, minor
  --> <input>:6:21

@@ -705,36 +705,25 @@ impl Depends {
 
 fn default_relative_size() -> RelativeSize { RelativeSize::Match }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Deserialize)]
+#[serde(try_from = "String")]
 pub enum RelativeSize {
   Match,
   Exact(Size)
 }
 
-impl<'de> Deserialize<'de> for RelativeSize {
-  fn deserialize<D: Deserializer<'de>>(desr: D) -> std::result::Result<RelativeSize, D::Error> {
-    struct StrVisitor;
+impl TryFrom<String> for RelativeSize {
+  type Error = String;
 
-    type DeResult<E> = std::result::Result<RelativeSize, E>;
-
-    impl Visitor<'_> for StrVisitor {
-      type Value = RelativeSize;
-
-      fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result { formatter.write_str("a relative size") }
-
-      fn visit_str<E: de::Error>(self, v: &str) -> DeResult<E> {
-        match v {
-          "match" => Ok(RelativeSize::Match),
-          "major" => Ok(RelativeSize::Exact(Size::Major)),
-          "minor" => Ok(RelativeSize::Exact(Size::Minor)),
-          "patch" => Ok(RelativeSize::Exact(Size::Patch)),
-          "none" => Ok(RelativeSize::Exact(Size::None)),
-          _ => Err(E::invalid_value(Unexpected::Str(v), &self))
-        }
-      }
+  fn try_from(v: String) -> std::result::Result<RelativeSize, String> {
+    match v.as_str() {
+      "match" => Ok(RelativeSize::Match),
+      "major" => Ok(RelativeSize::Exact(Size::Major)),
+      "minor" => Ok(RelativeSize::Exact(Size::Minor)),
+      "patch" => Ok(RelativeSize::Exact(Size::Patch)),
+      "none" => Ok(RelativeSize::Exact(Size::None)),
+      _ => Err(format!("unknown relative size \"{}\", expected one of match, major, minor, patch, none", v))
     }
-
-    desr.deserialize_str(StrVisitor)
   }
 }
 
