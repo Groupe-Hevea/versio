@@ -545,6 +545,10 @@ file. Or, provide just the "file" property, and Versio will assume
 version number makes up the file contents in their entirety (See "File
 parsing" below).
 
+Wherever it is found, a version is three numbers separated by dots, each
+made of ASCII digits only and no greater than 4294967295: `1.2.3` and
+`01.2.3` are versions, `+1.2.3`, `v1.2.3` and `1.2.3-rc` are not.
+
 #### Tagging scheme
 
 If you are using VCS tagging to track your project version number (which

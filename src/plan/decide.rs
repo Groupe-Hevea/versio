@@ -92,10 +92,10 @@ mod test {
 
   #[test]
   fn forward_keeps_the_current_text() {
-    let Decision::Forward { current, target, .. } = decide(Size::None, Some("01.2.3"), "+1.2.3").unwrap() else {
+    let Decision::Forward { current, target, .. } = decide(Size::None, Some("1.2.3"), "01.2.3").unwrap() else {
       panic!("not a forward")
     };
-    assert_eq!((current.as_str(), target.as_str()), ("+1.2.3", "1.2.3"));
+    assert_eq!((current.as_str(), target.as_str()), ("01.2.3", "1.2.3"));
   }
 
   #[test]

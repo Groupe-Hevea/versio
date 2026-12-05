@@ -2,11 +2,8 @@
 
 use crate::errors::Result;
 use crate::scan::{JsonScanner, Scanner, TomlScanner, XmlScanner, YamlScanner, find_reg_data};
-use regex::Regex;
+use crate::version::Version;
 use std::path::{Path, PathBuf};
-use std::sync::LazyLock;
-
-static VERSION: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\A\d+\.\d+\.\d+\z").unwrap());
 
 #[derive(Clone, Debug)]
 pub enum Picker {
@@ -123,10 +120,7 @@ impl Mark {
   pub fn new(value: String, byte_start: usize) -> Mark { Mark { value, byte_start } }
 
   pub fn validate_version(&self) -> Result<()> {
-    if !VERSION.is_match(&self.value) {
-      bail!("Value \"{}\" is not a version.", self.value);
-    }
-
+    Version::parse(&self.value).map_err(|_| bad!("Value \"{}\" is not a version.", self.value))?;
     Ok(())
   }
 
