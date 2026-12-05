@@ -216,9 +216,13 @@ only the release workflow creates, moves or deletes tags.
   `--pedantic`) checks all of this.
 - The tools come from [aqua](https://aquaproj.github.io/), which checks
   every download against `aqua/aqua-checksums.json` and refuses one with no
-  checksum. After changing a tool's version in `aqua/imports/` (a Renovate
-  pull request included), run `aqua update-checksum` and commit the
-  result, or CI fails.
+  checksum. After changing a tool's version in `aqua/imports/` or the
+  version of the aqua registry, a Renovate pull request included, run
+  `aqua update-checksum` and commit the result, or CI fails.
+- Renovate types its updates of the cargo dependencies, and its
+  vulnerability alerts, as `fix`: the release workflow then publishes a
+  release with them. The updates of the tools (aqua, GitHub Actions)
+  stay `build`, as they don't change the binaries.
 - `cargo deny` checks advisories, licenses and sources of the
   dependencies; the code itself forbids `unsafe`.
 - The `scorecard` workflow runs the [OpenSSF
