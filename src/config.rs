@@ -926,14 +926,10 @@ impl Location {
 struct RawLocation {
   file: Option<String>,
   tags: Option<TagSpec>,
-  #[serde(default, deserialize_with = "deser_some_parts")]
-  json: Option<Vec<Part>>,
-  #[serde(default, deserialize_with = "deser_some_parts")]
-  yaml: Option<Vec<Part>>,
-  #[serde(default, deserialize_with = "deser_some_parts")]
-  toml: Option<Vec<Part>>,
-  #[serde(default, deserialize_with = "deser_some_parts")]
-  xml: Option<Vec<Part>>,
+  json: Option<Parts>,
+  yaml: Option<Parts>,
+  toml: Option<Parts>,
+  xml: Option<Parts>,
   pattern: Option<String>,
   format: Option<String>,
   optional: Option<bool>,
@@ -941,9 +937,10 @@ struct RawLocation {
   set: Option<String>
 }
 
-fn deser_some_parts<'de, D: Deserializer<'de>>(desr: D) -> std::result::Result<Option<Vec<Part>>, D::Error> {
-  deserialize_parts(desr).map(Some)
-}
+/// The parts of a file to scan for the version, such as `package.version` or `[package, version]`.
+#[derive(Deserialize)]
+#[serde(transparent)]
+struct Parts(#[serde(deserialize_with = "deserialize_parts")] Vec<Part>);
 
 impl TryFrom<RawLocation> for Location {
   type Error = &'static str;
@@ -964,10 +961,10 @@ impl TryFrom<RawLocation> for Location {
         return Err("cant have both 'file' and 'get'/'set' for location");
       }
       let scans = [
-        json.map(|p| Picker::Json(ScanningPicker::new(p))),
-        yaml.map(|p| Picker::Yaml(ScanningPicker::new(p))),
-        toml.map(|p| Picker::Toml(ScanningPicker::new(p))),
-        xml.map(|p| Picker::Xml(ScanningPicker::new(p)))
+        json.map(|Parts(p)| Picker::Json(ScanningPicker::new(p))),
+        yaml.map(|Parts(p)| Picker::Yaml(ScanningPicker::new(p))),
+        toml.map(|Parts(p)| Picker::Toml(ScanningPicker::new(p))),
+        xml.map(|Parts(p)| Picker::Xml(ScanningPicker::new(p)))
       ];
       let mut scans = scans.into_iter().flatten();
       let scan = scans.next();
