@@ -145,8 +145,13 @@ impl CharMark {
   #[cfg(test)]
   pub fn char_start(&self) -> usize { self.char_start }
 
+  /// The mark with its position in bytes: it may start at the very end of `data`, as an empty value there does.
   pub fn into_byte_mark(self, data: &str) -> Result<Mark> {
-    let start = data.char_indices().nth(self.char_start).unwrap().0;
+    let start = match data.char_indices().nth(self.char_start) {
+      Some((start, _)) => start,
+      None if self.char_start == data.chars().count() => data.len(),
+      None => bail!("Value \"{}\" starts past the end of the file.", self.value)
+    };
     Ok(Mark::new(self.value, start))
   }
 }

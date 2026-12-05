@@ -278,10 +278,8 @@ package:
     }
   }
 
-  // An empty value that starts exactly where the file ends panics in `CharMark::into_byte_mark`: see B4 in the
-  // restructuring plan, which turns it into an error.
+  /// An empty value that starts exactly where the file ends used to panic.
   #[test]
-  #[ignore = "panics until B4"]
   fn test_yaml_empty_value_at_the_end_of_the_file() {
     assert!(YamlScanner::new("1").find_version("- 1.2.3\n-").is_err());
   }
