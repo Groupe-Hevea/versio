@@ -51,7 +51,8 @@ fn scan_xml(data: &str, target: &[Part]) -> Result<Mark> {
           bail!("Couldn't find version in XML: still expecting {:?}", reversed(parts));
         }
       }
-      Token::Text { text } if on_target => {
+      // The text of an element inside the target isn't the target's.
+      Token::Text { text } if on_target && extra_depth == 0 => {
         return Ok(Mark::new(text.as_str().into(), text.start()));
       }
       _ => ()
@@ -106,6 +107,16 @@ mod test {
     let mark = XmlScanner::build(vec![Part::Map("_0".into()), Part::Map("the.version".into())]).find(doc).unwrap();
     assert_eq!("1.2.3", mark.value());
     assert_eq!(21, mark.start());
+  }
+
+  /// The text of the target is its own, not the one of an element inside it.
+  #[test]
+  fn test_xml_text_of_a_child_is_not_the_value() {
+    let doc = "<project><version><x>9.9.9</x>1.2.3</version></project>";
+    let mark = XmlScanner::new("project.version").find(doc).unwrap();
+    assert_eq!((mark.value(), mark.start()), ("1.2.3", 30));
+
+    assert!(XmlScanner::new("project.version").find("<project><version><x>9.9.9</x></version></project>").is_err());
   }
 
   #[test]
