@@ -139,3 +139,14 @@ fn rejected_resume_can_be_aborted() {
   assert!(!sb.work.join(".versio-paused").exists());
   assert_eq!((sb.git(&["rev-parse", "HEAD"]), sb.tags()), (head, tags), "nothing is committed nor tagged");
 }
+
+/// From a subdirectory, resume and abort find the paused file at the root of the repository.
+#[test]
+fn resume_and_abort_from_a_subdirectory() {
+  for command in ["--resume", "--abort"] {
+    let sb = paused();
+    let out = sb.run_in("actions/alpha", &["-l", "local", "release", command], &[]);
+    assert!(out.status.success(), "{}: {}", command, String::from_utf8_lossy(&out.stderr));
+    assert!(!sb.work.join(".versio-paused").exists(), "{}", command);
+  }
+}

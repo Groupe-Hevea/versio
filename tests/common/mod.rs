@@ -145,8 +145,11 @@ impl Sandbox {
 
   pub fn run(&self, args: &[&str]) -> Output { self.run_with(args, &[]) }
 
-  pub fn run_with(&self, args: &[&str], env: &[(&str, &str)]) -> Output {
-    let mut cmd = self.base_cmd(env!("CARGO_BIN_EXE_versio"), &self.work);
+  pub fn run_with(&self, args: &[&str], env: &[(&str, &str)]) -> Output { self.run_in(".", args, env) }
+
+  /// Runs versio from `dir`, relative to the working tree.
+  pub fn run_in(&self, dir: &str, args: &[&str], env: &[(&str, &str)]) -> Output {
+    let mut cmd = self.base_cmd(env!("CARGO_BIN_EXE_versio"), &self.work.join(dir));
     cmd.env("RUST_LOG", "off").envs(env.iter().copied()).args(args).output().expect("versio")
   }
 
