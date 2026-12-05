@@ -117,3 +117,17 @@ fn new_project_outside_its_majors() {
   let stderr = String::from_utf8_lossy(&out.stderr);
   assert!(stderr.contains("Illegal version 10.0.0 for restricted project \"1\" with majors [1]."), "{}", stderr);
 }
+
+/// A reading command reads the working tree as it is: an untracked major subdirectory shows up as a project. A
+/// release refuses it, as it would commit it.
+#[test]
+fn untracked_major_is_read_but_not_released() {
+  let sb = Sandbox::local();
+  seed(&sb);
+  sb.write("lib/v3/src.txt", "lib v3\n");
+
+  let show = sb.versio(&["-l", "local", "show", "--wide"]);
+  assert!(show.contains("lib/v3"), "{}", show);
+  let out = sb.run(&["-l", "local", "release"]);
+  assert!(String::from_utf8_lossy(&out.stderr).contains("lib/v3/src.txt is untracked"));
+}
