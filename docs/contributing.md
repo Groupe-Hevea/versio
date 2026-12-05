@@ -161,7 +161,7 @@ tests (`tests/*.rs`) build throwaway git repositories, run the
 change carefully before accepting it.
 
 `task coverage` runs them with [cargo-llvm-cov](https://github.com/taiki-e/cargo-llvm-cov),
-and fails when they cover less than 93% of the lines or 87% of the
+and fails when they cover less than 95% of the lines or 89% of the
 regions: dependency updates merge themselves once CI is green, so the
 tests must reach the code an update could break. Raise the thresholds
 when the coverage goes up; `task coverage -- --html` shows what the

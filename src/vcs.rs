@@ -93,6 +93,34 @@ mod test {
   use super::{VcsLevel, VcsRange};
 
   #[test]
+  fn empty_ranges_are_reported() {
+    let empty = VcsRange::new(VcsLevel::Remote, VcsLevel::Local);
+    assert!(empty.is_empty());
+    let full = VcsRange::full();
+    let err = VcsRange::detect_and_combine(&empty, &full).unwrap_err();
+    assert!(err.to_string().contains("Preferred VCS"), "{err}");
+    let err = VcsRange::detect_and_combine(&full, &empty).unwrap_err();
+    assert!(err.to_string().contains("Required VCS"), "{err}");
+  }
+
+  #[test]
+  fn preferred_below_required_is_reported() {
+    let pref = VcsRange::exact(VcsLevel::None);
+    let reqd = VcsRange::new(VcsLevel::Local, VcsLevel::Smart);
+    let err = VcsRange::detect_and_combine(&pref, &reqd).unwrap_err();
+    assert!(err.to_string().contains("less than required"), "{err}");
+  }
+
+  #[test]
+  fn ranges_intersect() {
+    let a = VcsRange::new(VcsLevel::None, VcsLevel::Remote);
+    let b = VcsRange::new(VcsLevel::Local, VcsLevel::Smart);
+    let both = a.intersect(&b);
+    assert_eq!((both.min(), both.max()), (VcsLevel::Local, VcsLevel::Remote));
+    assert!(VcsLevel::Local.is_local() && !VcsLevel::Remote.is_local());
+  }
+
+  #[test]
   fn preferred_above_required_is_reported() {
     let pref = VcsRange::exact(VcsLevel::Smart);
     let reqd = VcsRange::new(VcsLevel::None, VcsLevel::Local);

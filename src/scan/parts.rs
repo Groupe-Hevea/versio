@@ -73,3 +73,43 @@ impl Serialize for Part {
     }
   }
 }
+
+#[cfg(test)]
+mod test {
+  use super::{Part, is_match_str, parse_path};
+
+  fn part(json: &str) -> Result<Part, String> { serde_json::from_str(json).map_err(|e| e.to_string()) }
+
+  #[test]
+  fn paths_split_into_keys_and_indexes() {
+    let parts = parse_path("tool.versions.2.number");
+    let shown: Vec<_> = parts.iter().map(|p| format!("{:?}", p)).collect();
+    assert_eq!(shown, ["Map(\"tool\")", "Map(\"versions\")", "Seq(2)", "Map(\"number\")"]);
+    assert!(is_match_str("tool", parts.first()));
+    assert!(!is_match_str("2", parts.get(2)), "an index is no key");
+    assert!(!is_match_str("tool", None));
+  }
+
+  #[test]
+  fn parts_read_from_config() {
+    assert!(matches!(part("\"version\""), Ok(Part::Map(k)) if k == "version"));
+    assert!(matches!(part("3"), Ok(Part::Seq(3))));
+    assert!(matches!(part("3.0"), Ok(Part::Seq(3))), "a whole float is an index");
+    assert!(matches!(part("18446744073709551615"), Ok(Part::Seq(n)) if n == usize::MAX));
+  }
+
+  #[test]
+  fn bad_indexes_are_refused() {
+    assert!(part("-1").unwrap_err().contains("invalid index -1: an index can't be negative"));
+    assert!(part("1.5").unwrap_err().contains("invalid index 1.5: an index is a whole number"));
+    assert!(part("1e40").unwrap_err().contains("too large"));
+    assert!(part("-1e40").unwrap_err().contains("can't be negative"));
+    assert!(part("true").unwrap_err().contains("expected a target part"));
+  }
+
+  #[test]
+  fn parts_write_back_as_they_were_read() {
+    let parts = vec![Part::Map("a".into()), Part::Seq(1)];
+    assert_eq!(serde_json::to_string(&parts).unwrap(), r#"["a",1]"#);
+  }
+}

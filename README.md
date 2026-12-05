@@ -94,7 +94,7 @@ maintained. Compared with upstream 0.8.5, it:
 ## Quality and security
 
 - Every pull request is linted, tested on Linux and macOS with at least
-  93% of the lines covered, audited with `cargo deny`, and builds every
+  95% of the lines covered, audited with `cargo deny`, and builds every
   published binary. The parsers and templates are fuzzed every week.
 - Releases are built from the sources alone, with no cache, and published
   on immutable GitHub releases with `SHA256SUMS`, a build provenance
