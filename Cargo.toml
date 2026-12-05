@@ -57,6 +57,8 @@ fuzzing = []
 
 [dev-dependencies]
 insta = { version = "1", features = ["filters"] }
+# A TLS server for the tests of templates fetched over https; the same rustls as reqwest's.
+rustls = { version = "0.23.48", default-features = false, features = ["aws_lc_rs", "std"] }
 tempfile = "3"
 
 [lib]
