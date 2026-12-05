@@ -5,6 +5,8 @@ on:
   pull_request:
   push:
     branches: [main]
+  # Started by the aqua checksums workflow, after it pushed to a Renovate pull request.
+  workflow_dispatch:
 
 permissions: {}
 
