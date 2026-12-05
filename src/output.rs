@@ -7,7 +7,7 @@ use crate::github::Changes;
 use crate::mono::Mono;
 use crate::plan::decide::{Decision, decide};
 use crate::plan::model::{ChangelogEntry, Plan};
-use crate::snapshot::StateRead;
+use crate::snapshot::Snapshot;
 use crate::template::{construct_changelog_html, read_template};
 use serde_json::json;
 use std::path::{Path, PathBuf};
@@ -150,26 +150,17 @@ pub struct ProjLine {
 }
 
 impl ProjLine {
-  pub fn from<S: StateRead>(p: &Project, read: &S) -> Result<ProjLine> {
-    let id = p.id();
-    let name = p.name().to_string();
-    let version = p.get_value(read)?;
-    let tag_prefix = p.tag_prefix().clone();
-    let tag_prefix_separator = p.tag_prefix_separator().to_string();
-    let full_version = p.full_version(&version);
-    let root = p.root().cloned();
-    Ok(ProjLine { id: id.clone(), name, tag_prefix, tag_prefix_separator, version, full_version, root })
-  }
+  /// The line of a project, at its version in `snap`.
+  pub fn from(p: &Project, snap: &Snapshot) -> Result<ProjLine> { Ok(ProjLine::from_version(p, snap.version(p)?)) }
 
-  pub fn from_version(p: &Project, vers: String) -> Result<ProjLine> {
-    let id = p.id();
+  pub fn from_version(p: &Project, version: String) -> ProjLine {
+    let id = p.id().clone();
     let name = p.name().to_string();
-    let version = vers;
     let tag_prefix = p.tag_prefix().clone();
     let tag_prefix_separator = p.tag_prefix_separator().to_string();
     let full_version = p.full_version(&version);
     let root = p.root().cloned();
-    Ok(ProjLine { id: id.clone(), name, tag_prefix, tag_prefix_separator, version, full_version, root })
+    ProjLine { id, name, tag_prefix, tag_prefix_separator, version, full_version, root }
   }
 }
 
@@ -340,8 +331,8 @@ impl PlanOutput {
       return Ok(());
     }
 
-    let curt_config = mono.config();
-    let prev_config = curt_config.slice_to_prev(mono.repo())?;
+    let curt = mono.current();
+    let prev = curt.previous(mono.repo())?;
 
     for (id, (size, changelog)) in plan.incrs() {
       if let Some(self_id) = self.id.as_ref()
@@ -353,8 +344,8 @@ impl PlanOutput {
       let curt_proj = mono.get_project(id)?;
       println!("{} : {}", curt_proj.name(), size);
 
-      let prev_vers = prev_config.get_value(id).with_context(|| format!("Unable to find prev {} value.", id))?;
-      let curt_vers = curt_config
+      let prev_vers = prev.get_value(id).with_context(|| format!("Unable to find prev {} value.", id))?;
+      let curt_vers = curt
         .get_value(id)
         .with_context(|| format!("Unable to find project {} value.", id))?
         .ok_or_else(|| bad!("No such project {}.", id))?;
@@ -444,14 +435,14 @@ impl PlanOutput {
         continue;
       }
 
-      let curt_config = mono.config();
-      let curt_vers = curt_config
+      let curt = mono.current();
+      let curt_vers = curt
         .get_value(id)
         .with_context(|| format!("Unable to find project {} value.", id))?
         .ok_or_else(|| bad!("No such project {}.", id))?;
 
-      let proj = curt_config.get_project(id).ok_or_else(|| bad!("No such project ID {}", id))?;
-      let proj = ProjLine::from_version(proj, curt_vers.clone())?;
+      let proj = curt.config().get_project(id).ok_or_else(|| bad!("No such project ID {}", id))?;
+      let proj = ProjLine::from_version(proj, curt_vers.clone());
 
       let html = construct_changelog_html(changelog, proj, &curt_vers, "".to_string(), template)?;
       println!("{}", html);

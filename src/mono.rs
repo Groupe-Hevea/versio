@@ -1,7 +1,7 @@
 //! A monorepo can read and alter the current state of all projects.
 
 use crate::analyze::{Analysis, analyze};
-use crate::config::{Config, ConfigFile, Project, ProjectId};
+use crate::config::{ConfigFile, Project, ProjectId};
 use crate::errors::Result;
 use crate::git::{FromTagBuf, FullPr, Repo};
 use crate::github::{Changes, changes};
@@ -10,7 +10,7 @@ use crate::plan::last_commits::find_last_commits;
 use crate::plan::model::{Changelog, Plan};
 use crate::prefs::{UserPrefs, read_env_prefs};
 use crate::release::staging::{CommitArgs, StateWrite};
-use crate::snapshot::CurrentState;
+use crate::snapshot::Snapshot;
 use crate::snapshot::tags::find_old_tags;
 use crate::template::write_changelog;
 use crate::vcs::VcsState;
@@ -19,7 +19,7 @@ use std::path::{Path, PathBuf};
 use tracing::trace;
 
 pub struct Mono {
-  current: Config<CurrentState>,
+  current: Snapshot<'static>,
   next: StateWrite,
   last_commits: BTreeMap<ProjectId, String>,
   repo: Repo,
@@ -39,10 +39,8 @@ impl Mono {
     let repo = Repo::open(dir.as_ref(), vcs, file.commit_config().clone())?;
     let projects = file.projects().iter();
     let old_tags = find_old_tags(projects, file.prev_tag(), &repo)?;
-    let state = CurrentState::new(root, old_tags);
-    let current = Config::new(state, file);
-
-    let last_commits = find_last_commits(&current, &repo)?;
+    let last_commits = find_last_commits(&file, &repo)?;
+    let current = Snapshot::current(root, file, old_tags);
     let next = StateWrite::new();
     let user_prefs = read_env_prefs()?;
 
@@ -53,12 +51,12 @@ impl Mono {
     match self.repo.branch_name() {
       Ok(branch_name) => {
         if let Some(branch_name) = branch_name {
-          if let Some(cfg_name) = self.current.branch() {
+          if let Some(cfg_name) = self.current.config().branch() {
             if branch_name != cfg_name { Err((cfg_name.clone(), branch_name.clone())) } else { Ok(()) }
           } else {
             Ok(())
           }
-        } else if let Some(cfg_name) = self.current.branch() {
+        } else if let Some(cfg_name) = self.current.config().branch() {
           Err((cfg_name.clone(), "((No branch))".to_string()))
         } else {
           Ok(())
@@ -74,24 +72,27 @@ impl Mono {
     self.next.commit(
       &self.repo,
       CommitArgs::new(
-        self.current.prev_tag(),
+        self.current.config().prev_tag(),
         &self.last_commits,
         self.current.old_tags().current(),
         advance_prev,
-        &self.current.hooks(),
+        &self.current.config().hooks(),
         pause
       )
     )
   }
 
   pub fn get_project(&self, id: &ProjectId) -> Result<&Project> {
-    self.current.get_project(id).ok_or_else(|| bad!("No such project {}", id))
+    self.current.config().get_project(id).ok_or_else(|| bad!("No such project {}", id))
   }
 
   pub fn write_chains(&mut self, ids: &[(ProjectId, ProjectId)], vers: &BTreeMap<ProjectId, String>) -> Result<()> {
     for (id, dpid) in ids {
-      let dproj =
-        self.current.get_project(dpid).ok_or_else(|| bad!("No such dependent {} project for {}.", dpid, id))?;
+      let dproj = self
+        .current
+        .config()
+        .get_project(dpid)
+        .ok_or_else(|| bad!("No such dependent {} project for {}.", dpid, id))?;
       let deps = dproj.depends().get(id).ok_or_else(|| bad!("No such depends {} in project {}.", id, dpid))?;
       let val = vers.get(id).ok_or_else(|| bad!("No new value for {}.", id))?;
       deps.write_values(&mut self.next, dproj.root(), val, dpid)?;
@@ -100,15 +101,15 @@ impl Mono {
   }
 
   pub fn diff(&self) -> Result<Analysis> {
-    let prev_config = self.current.slice_to_prev(&self.repo)?;
+    let prev = self.current.previous(&self.repo)?;
 
     let curt_annotate = self.current.annotate()?;
-    let prev_annotate = prev_config.annotate()?;
+    let prev_annotate = prev.annotate()?;
 
     Ok(analyze(prev_annotate, curt_annotate))
   }
 
-  pub fn config(&self) -> &Config<CurrentState> { &self.current }
+  pub fn current(&self) -> &Snapshot<'static> { &self.current }
   pub fn repo(&self) -> &Repo { &self.repo }
 
   pub fn set_by_id(&mut self, id: &ProjectId, val: &str) -> Result<()> {
@@ -116,17 +117,17 @@ impl Mono {
   }
 
   pub fn set_by_name(&mut self, name: &str, val: &str) -> Result<()> {
-    let id = self.current.find_unique(name)?.clone();
+    let id = self.current.config().find_unique(name)?.clone();
     self.set_by_id(&id, val)
   }
 
   pub fn set_by_exact_name(&mut self, name: &str, val: &str) -> Result<()> {
-    let id = self.current.find_exact(name)?.clone();
+    let id = self.current.config().find_exact(name)?.clone();
     self.set_by_id(&id, val)
   }
 
   pub fn set_by_only(&mut self, val: &str) -> Result<()> {
-    let [solo] = self.current.projects() else { bail!("No solo project.") };
+    let [solo] = self.current.config().projects() else { bail!("No solo project.") };
     let id = solo.id().clone();
     self.set_by_id(&id, val)
   }
@@ -138,7 +139,7 @@ impl Mono {
   pub async fn write_changelog(
     &mut self, id: &ProjectId, changelog: &Changelog, new_vers: &str
   ) -> Result<Option<PathBuf>> {
-    let proj = self.current.get_project(id).ok_or_else(|| bad!("No such project {}", id))?;
+    let proj = self.current.config().get_project(id).ok_or_else(|| bad!("No such project {}", id))?;
     write_changelog(proj, &mut self.next, changelog, new_vers).await
   }
 
@@ -146,16 +147,11 @@ impl Mono {
   where
     F: FnOnce(&Project, &mut StateWrite) -> Result<T>
   {
-    let proj = self.current.get_project(id).ok_or_else(|| bad!("No such project {}", id))?;
+    let proj = self.current.config().get_project(id).ok_or_else(|| bad!("No such project {}", id))?;
     f(proj, &mut self.next)
   }
 
-  pub fn check(&self) -> Result<()> {
-    for project in self.current.projects() {
-      project.check(self.current.state_read())?;
-    }
-    Ok(())
-  }
+  pub fn check(&self) -> Result<()> { self.current.check() }
 
   pub async fn keyed_files(&self) -> Result<Vec<(String, String)>> {
     let changes = self.changes().await?;
@@ -170,11 +166,11 @@ impl Mono {
 
   pub async fn build_plan(&self) -> Result<Plan> {
     let changes = self.changes().await?;
-    build_plan(&self.repo, self.current.file(), self.user_prefs.auth(), &changes)
+    build_plan(&self.repo, self.current.config(), self.user_prefs.auth(), &changes)
   }
 
   pub async fn changes(&self) -> Result<Changes> {
-    let base = FromTagBuf::new(self.current.prev_tag().to_string(), true);
+    let base = FromTagBuf::new(self.current.config().prev_tag().to_string(), true);
     changes(self.user_prefs.auth(), &self.repo, base, "HEAD".into()).await
   }
 }

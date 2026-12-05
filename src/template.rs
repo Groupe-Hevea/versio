@@ -23,7 +23,7 @@ pub async fn write_changelog(
     let tmpl = read_template(template, proj.root().map(PathBuf::from_slash).as_deref(), true).await?;
     write.write_file(
       log_path.clone(),
-      construct_changelog_html(cl, ProjLine::from_version(proj, new_vers.to_string())?, new_vers, old_content, tmpl)?,
+      construct_changelog_html(cl, ProjLine::from_version(proj, new_vers.to_string()), new_vers, old_content, tmpl)?,
       proj.id(),
       true
     )?;

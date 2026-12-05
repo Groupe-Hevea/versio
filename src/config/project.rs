@@ -3,10 +3,10 @@
 use super::hooks::HookSet;
 use super::id::ProjectId;
 use super::location::Location;
-use crate::analyze::AnnotatedMark;
 use crate::errors::{Context as _, Result};
 use crate::release::staging::StateWrite;
-use crate::snapshot::{FilesRead, StateRead};
+use crate::snapshot::Files;
+use crate::snapshot::tags::OldTags;
 use crate::version::{RelativeSize, Size, Version};
 use glob::{MatchOptions, Pattern, glob_with};
 use path_slash::PathBufExt as _;
@@ -57,10 +57,6 @@ impl Project {
   pub fn root(&self) -> Option<&String> { self.root.as_ref().filter(|&r| r != ".") }
   pub fn hooks(&self) -> &HookSet { &self.hooks }
   pub fn labels(&self) -> &[String] { &self.labels }
-
-  pub(super) fn annotate<S: StateRead>(&self, state: &S) -> Result<AnnotatedMark> {
-    Ok(AnnotatedMark::new(self.id.clone(), self.name.clone(), self.get_value(state)?))
-  }
 
   pub fn verify_restrictions(&self, vers: &Version) -> Result<()> {
     if let Some(tag_majors) = self.tag_majors()
@@ -127,9 +123,9 @@ impl Project {
     })
   }
 
-  pub fn check<S: StateRead>(&self, state: &S) -> Result<()> {
+  pub fn check(&self, files: &Files, tags: &OldTags) -> Result<()> {
     // Check that we can find the given mark.
-    self.get_value(state)?;
+    self.get_value(files, tags)?;
 
     self.check_excludes()?;
 
@@ -162,8 +158,8 @@ impl Project {
     Ok(())
   }
 
-  pub fn get_value<S: StateRead>(&self, read: &S) -> Result<String> {
-    self.version.read_value(read, self.root(), self.id())
+  pub fn get_value(&self, files: &Files, tags: &OldTags) -> Result<String> {
+    self.version.read_value(files, tags, self.root(), self.id())
   }
 
   pub fn set_value(&self, write: &mut StateWrite, vers: &str) -> Result<()> {
@@ -211,8 +207,8 @@ impl Project {
     }
   }
 
-  pub(super) fn expand<R: FilesRead>(self, read: &R) -> Result<Vec<Project>> {
-    if let Some(subs) = self.read_subs(read)? {
+  pub(super) fn expand(self, files: &Files) -> Result<Vec<Project>> {
+    if let Some(subs) = self.read_subs(files)? {
       Ok(
         subs
           .into_iter()
@@ -240,10 +236,10 @@ impl Project {
     }
   }
 
-  fn read_subs<R: FilesRead>(&self, read: &R) -> Result<Option<Vec<SubExtent>>> {
+  fn read_subs(&self, files: &Files) -> Result<Option<Vec<SubExtent>>> {
     if let Some(subs) = &self.subs {
       let pattern = format!("^{}$", escape(subs.dirs()).replace("<>", "([0-9]+)"));
-      let dirs = read.subdirs(self.root(), &pattern)?;
+      let dirs = files.subdirs(self.root(), &pattern)?;
       let regex = Regex::new(&pattern)?;
       let extents: Vec<_> = dirs
         .iter()

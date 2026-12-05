@@ -1,119 +1,106 @@
-//! What versio reads of the projects: their files, now or at a past commit, and the versions in their tags.
+//! What versio reads of the projects: their config, their files and the versions in their tags, either now or at
+//! the previous release.
 
 pub mod tags;
 
-use crate::config::ProjectId;
+use crate::analyze::AnnotatedMark;
+use crate::config::{ConfigFile, Project, ProjectId};
 use crate::errors::{Context as _, Result};
-use crate::git::Slice;
+use crate::git::{FromTagBuf, Repo, Slice};
 use path_slash::{PathBufExt as _, PathExt as _};
 use regex::Regex;
 use std::path::{Path, PathBuf};
 use tags::OldTags;
 
-pub trait StateRead: FilesRead {
-  fn latest_tag(&self, proj: &ProjectId) -> Option<&String>;
+/// The config of the projects, with the files and tags their versions are read from.
+pub struct Snapshot<'r> {
+  files: Files<'r>,
+  tags: OldTags,
+  config: ConfigFile
 }
 
-impl<S: StateRead> StateRead for &S {
-  fn latest_tag(&self, proj: &ProjectId) -> Option<&String> { <S as StateRead>::latest_tag(*self, proj) }
-}
-
-pub trait FilesRead {
-  fn has_file(&self, path: &Path) -> Result<bool>;
-  fn read_file(&self, path: &Path) -> Result<String>;
-  fn subdirs(&self, root: Option<&String>, regex: &str) -> Result<Vec<String>>;
-}
-
-impl<F: FilesRead> FilesRead for &F {
-  fn has_file(&self, path: &Path) -> Result<bool> { <F as FilesRead>::has_file(*self, path) }
-  fn read_file(&self, path: &Path) -> Result<String> { <F as FilesRead>::read_file(*self, path) }
-  fn subdirs(&self, root: Option<&String>, regex: &str) -> Result<Vec<String>> {
-    <F as FilesRead>::subdirs(*self, root, regex)
+impl Snapshot<'_> {
+  /// The projects as they are in the working tree `root`.
+  pub fn current(root: PathBuf, config: ConfigFile, tags: OldTags) -> Snapshot<'static> {
+    Snapshot { files: Files::Worktree(root), tags, config }
   }
-}
 
-pub struct CurrentState {
-  files: CurrentFiles,
-  tags: OldTags
-}
+  /// The projects at the previous release, as its commit and its tag annotation have them.
+  pub fn previous<'r>(&self, repo: &'r Repo) -> Result<Snapshot<'r>> {
+    let spec = FromTagBuf::new(self.config.prev_tag().to_string(), true);
+    let files = Files::Commit(repo.slice(spec));
+    let config = ConfigFile::from_files(&files)?;
+    Ok(Snapshot { files, tags: self.tags.previous(), config })
+  }
 
-impl FilesRead for CurrentState {
-  fn has_file(&self, path: &Path) -> Result<bool> { self.files.has_file(path) }
-  fn read_file(&self, path: &Path) -> Result<String> { self.files.read_file(path) }
-  fn subdirs(&self, root: Option<&String>, regex: &str) -> Result<Vec<String>> { self.files.subdirs(root, regex) }
-}
-
-impl StateRead for CurrentState {
-  fn latest_tag(&self, proj: &ProjectId) -> Option<&String> { self.tags.latest(proj) }
-}
-
-impl CurrentState {
-  pub fn new(root: PathBuf, tags: OldTags) -> CurrentState { CurrentState { files: CurrentFiles::new(root), tags } }
+  pub fn config(&self) -> &ConfigFile { &self.config }
   pub fn old_tags(&self) -> &OldTags { &self.tags }
-}
 
-pub struct CurrentFiles {
-  root: PathBuf
-}
+  /// The version of a project.
+  pub fn version(&self, proj: &Project) -> Result<String> { proj.get_value(&self.files, &self.tags) }
 
-impl FilesRead for CurrentFiles {
-  fn has_file(&self, path: &Path) -> Result<bool> { Ok(self.root.join(path).exists()) }
-  fn read_file(&self, path: &Path) -> Result<String> { Ok(std::fs::read_to_string(self.root.join(path))?) }
+  /// The version of the project `id`, if there is such a project.
+  pub fn get_value(&self, id: &ProjectId) -> Result<Option<String>> {
+    self.config.get_project(id).map(|proj| self.version(proj)).transpose()
+  }
 
-  fn subdirs(&self, root: Option<&String>, regex: &str) -> Result<Vec<String>> {
-    let filter = Regex::new(regex)?;
-    let root = root.map(|s| s.as_str()).unwrap_or(".");
+  pub fn annotate(&self) -> Result<Vec<AnnotatedMark>> {
     self
-      .root
-      .join(PathBuf::from_slash(root))
-      .read_dir()?
-      .filter_map(|e| e.map(|e| e.file_name().into_string().ok()).transpose())
-      .filter(|n| n.as_ref().map(|n| filter.is_match(n)).unwrap_or(true))
-      .map(|r| r.map_err(|e| e.into()))
+      .config
+      .projects()
+      .iter()
+      .map(|p| Ok(AnnotatedMark::new(p.id().clone(), p.name().into(), self.version(p)?)))
       .collect()
   }
+
+  pub fn check(&self) -> Result<()> {
+    for project in self.config.projects() {
+      project.check(&self.files, &self.tags)?;
+    }
+    Ok(())
+  }
 }
 
-impl CurrentFiles {
-  pub fn new(root: PathBuf) -> CurrentFiles { CurrentFiles { root } }
+/// The files of the projects: in the working tree, or at a commit.
+pub enum Files<'r> {
+  Worktree(PathBuf),
+  Commit(Slice<'r>)
 }
 
-pub struct PrevState<'r> {
-  files: PrevFiles<'r>,
-  tags: OldTags
-}
+impl Files<'_> {
+  pub fn has_file(&self, path: &Path) -> Result<bool> {
+    match self {
+      Files::Worktree(root) => Ok(root.join(path).exists()),
+      Files::Commit(slice) => slice.has_blob(&path.to_slash_lossy())
+    }
+  }
 
-impl FilesRead for PrevState<'_> {
-  fn has_file(&self, path: &Path) -> Result<bool> { self.files.has_file(path) }
-  fn read_file(&self, path: &Path) -> Result<String> { self.files.read_file(path) }
-  fn subdirs(&self, root: Option<&String>, regex: &str) -> Result<Vec<String>> { self.files.subdirs(root, regex) }
-}
+  pub fn read_file(&self, path: &Path) -> Result<String> {
+    match self {
+      Files::Worktree(root) => Ok(std::fs::read_to_string(root.join(path))?),
+      Files::Commit(slice) => {
+        let path = path.to_slash_lossy();
+        let blob = slice.blob(&path)?;
+        String::from_utf8(blob).with_context(|| format!("Not UTF8 content: {}", path))
+      }
+    }
+  }
 
-impl StateRead for PrevState<'_> {
-  fn latest_tag(&self, proj: &ProjectId) -> Option<&String> { self.tags.latest(proj) }
-}
-
-impl<'r> PrevState<'r> {
-  pub fn new(slice: Slice<'r>, tags: OldTags) -> Self { Self { files: PrevFiles::new(slice), tags } }
-}
-
-pub struct PrevFiles<'r> {
-  slice: Slice<'r>
-}
-
-impl FilesRead for PrevFiles<'_> {
-  fn has_file(&self, path: &Path) -> Result<bool> { self.slice.has_blob(&path.to_slash_lossy()) }
-  fn read_file(&self, path: &Path) -> Result<String> { read_from_slice(&self.slice, path) }
-
-  fn subdirs(&self, root: Option<&String>, regex: &str) -> Result<Vec<String>> { self.slice.subdirs(root, regex) }
-}
-
-impl<'r> PrevFiles<'r> {
-  pub fn new(slice: Slice<'r>) -> Self { Self { slice } }
-}
-
-fn read_from_slice<P: AsRef<Path>>(slice: &Slice, path: P) -> Result<String> {
-  let path = path.as_ref().to_slash_lossy();
-  let blob = slice.blob(&path)?;
-  String::from_utf8(blob).with_context(|| format!("Not UTF8 content: {}", path))
+  /// The names of the entries of the directory `root` (the top if `None`) that match `regex`.
+  pub fn subdirs(&self, root: Option<&String>, regex: &str) -> Result<Vec<String>> {
+    match self {
+      Files::Worktree(top) => {
+        let filter = Regex::new(regex)?;
+        let root = root.map(|s| s.as_str()).unwrap_or(".");
+        top
+          .join(PathBuf::from_slash(root))
+          .read_dir()?
+          .filter_map(|e| e.map(|e| e.file_name().into_string().ok()).transpose())
+          .filter(|n| n.as_ref().map(|n| filter.is_match(n)).unwrap_or(true))
+          .map(|r| r.map_err(|e| e.into()))
+          .collect()
+      }
+      Files::Commit(slice) => slice.subdirs(root, regex)
+    }
+  }
 }

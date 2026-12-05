@@ -1,6 +1,6 @@
 //! The command-line options for the executable.
 
-use crate::config::{Config, ConfigFile, ProjectId};
+use crate::config::{ConfigFile, ProjectId};
 use crate::errors::{Context as _, Result};
 use crate::git::Repo;
 use crate::mono::Mono;
@@ -8,7 +8,7 @@ pub use crate::output::InfoShow;
 use crate::output::{Output, ProjLine};
 use crate::plan::decide::{Decision, decide};
 use crate::release::paused::{self, PAUSED_FILE};
-use crate::snapshot::StateRead;
+use crate::snapshot::Snapshot;
 use crate::template::read_template;
 use crate::vcs::{VcsLevel, VcsRange, VcsState};
 use crate::version::Version;
@@ -66,34 +66,32 @@ pub fn get(
   let mono = with_opts(pref_vcs, VcsLevel::None, VcsLevel::Local, VcsLevel::None, VcsLevel::Smart, ignore_current)?;
 
   if prev {
-    get_using_cfg(&mono.config().slice_to_prev(mono.repo())?, wide, versonly, id, name)
+    get_using(&mono.current().previous(mono.repo())?, wide, versonly, id, name)
   } else {
-    get_using_cfg(mono.config(), wide, versonly, id, name)
+    get_using(mono.current(), wide, versonly, id, name)
   }
 }
 
-fn get_using_cfg<R: StateRead>(
-  cfg: &Config<R>, wide: bool, versonly: bool, id: Option<&u32>, name: &NameMatch
-) -> Result<()> {
+fn get_using(snap: &Snapshot, wide: bool, versonly: bool, id: Option<&u32>, name: &NameMatch) -> Result<()> {
   let output = Output::default();
   let mut output = output.projects(wide, versonly);
 
   let ensure = || bad!("No such project.");
 
-  let reader = cfg.state_read();
+  let cfg = snap.config();
   if let Some(id) = id {
     let id = ProjectId::from_id(*id);
-    output.write_project(ProjLine::from(cfg.get_project(&id).ok_or_else(ensure)?, reader)?)?;
+    output.write_project(ProjLine::from(cfg.get_project(&id).ok_or_else(ensure)?, snap)?)?;
   } else if let NameMatch::Partial(name) = name {
     let id = cfg.find_unique(name)?;
-    output.write_project(ProjLine::from(cfg.get_project(id).ok_or_else(ensure)?, reader)?)?;
+    output.write_project(ProjLine::from(cfg.get_project(id).ok_or_else(ensure)?, snap)?)?;
   } else if let NameMatch::Exact(name) = name {
     let id = cfg.find_exact(name)?;
-    output.write_project(ProjLine::from(cfg.get_project(id).ok_or_else(ensure)?, reader)?)?;
+    output.write_project(ProjLine::from(cfg.get_project(id).ok_or_else(ensure)?, snap)?)?;
   } else {
     let [solo] = cfg.projects() else { bail!("No solo project.") };
     let id = solo.id();
-    output.write_project(ProjLine::from(cfg.get_project(id).ok_or_else(ensure)?, reader)?)?;
+    output.write_project(ProjLine::from(cfg.get_project(id).ok_or_else(ensure)?, snap)?)?;
   }
 
   output.commit()
@@ -102,18 +100,13 @@ fn get_using_cfg<R: StateRead>(
 pub fn show(pref_vcs: Option<VcsRange>, wide: bool, prev: bool, ignore_current: bool) -> Result<()> {
   let mono = with_opts(pref_vcs, VcsLevel::None, VcsLevel::Local, VcsLevel::None, VcsLevel::Smart, ignore_current)?;
 
-  if prev {
-    show_using_cfg(&mono.config().slice_to_prev(mono.repo())?, wide)
-  } else {
-    show_using_cfg(mono.config(), wide)
-  }
+  if prev { show_using(&mono.current().previous(mono.repo())?, wide) } else { show_using(mono.current(), wide) }
 }
 
-fn show_using_cfg<R: StateRead>(cfg: &Config<R>, wide: bool) -> Result<()> {
+fn show_using(snap: &Snapshot, wide: bool) -> Result<()> {
   let output = Output::default();
   let mut output = output.projects(wide, false);
-  let reader = cfg.state_read();
-  output.write_projects(cfg.projects().iter().map(|p| ProjLine::from(p, reader)))?;
+  output.write_projects(snap.config().projects().iter().map(|p| ProjLine::from(p, snap)))?;
   output.commit()
 }
 
@@ -196,11 +189,11 @@ pub fn info(
   let all = show.pick_all;
   let mut output = output.info(show);
 
-  let cfg = mono.config();
-  let reader = cfg.state_read();
+  let snap = mono.current();
+  let cfg = snap.config();
 
   if all {
-    output.write_projects(cfg.projects().iter().map(|p| ProjLine::from(p, reader)))?;
+    output.write_projects(cfg.projects().iter().map(|p| ProjLine::from(p, snap)))?;
   } else {
     output.write_projects(
       cfg
@@ -212,7 +205,7 @@ pub fn info(
             || exacts.iter().any(|e| e == p.name())
             || p.labels().iter().any(|l| labels.iter().any(|ll| ll == l))
         })
-        .map(|p| ProjLine::from(p, reader))
+        .map(|p| ProjLine::from(p, snap))
     )?;
   }
 
@@ -247,11 +240,11 @@ pub async fn release(
   // The previous config borrows the monorepo, which the loop below alters: read the previous versions first, and
   // raise their errors in the loop, in the same order as the current versions' errors.
   let prev_versions: Vec<_> = {
-    let prev_config = mono.config().slice_to_prev(mono.repo())?;
+    let prev = mono.current().previous(mono.repo())?;
     plan
       .incrs()
       .keys()
-      .map(|id| prev_config.get_value(id).with_context(|| format!("Unable to find prev {} value.", id)))
+      .map(|id| prev.get_value(id).with_context(|| format!("Unable to find prev {} value.", id)))
       .collect()
   };
 
@@ -261,7 +254,7 @@ pub async fn release(
     let name = proj.name().to_string();
 
     let curt_vers = mono
-      .config()
+      .current()
       .get_value(id)
       .with_context(|| format!("Unable to find project {} value.", id))?
       .ok_or_else(|| bad!("No such project {}.", id))?;

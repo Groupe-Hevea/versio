@@ -10,11 +10,9 @@ pub use hooks::HookSet;
 pub use id::ProjectId;
 pub use project::{Depends, Project};
 
-use crate::analyze::AnnotatedMark;
 use crate::errors::Result;
-use crate::git::{CommitConfig, FromTagBuf, Repo, Slice};
-use crate::snapshot::tags::OldTags;
-use crate::snapshot::{CurrentFiles, CurrentState, FilesRead, PrevFiles, PrevState, StateRead};
+use crate::git::{CommitConfig, Slice};
+use crate::snapshot::Files;
 use crate::version::Size;
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -23,72 +21,6 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 
 pub const CONFIG_FILENAME: &str = ".versio.yaml";
-
-pub struct Config<S: StateRead> {
-  state: S,
-  file: ConfigFile
-}
-
-impl Config<CurrentState> {
-  pub fn prev_tag(&self) -> &str { self.file.prev_tag() }
-
-  pub fn slice_to_prev<'r>(&self, repo: &'r Repo) -> Result<Config<PrevState<'r>>> {
-    let spec = FromTagBuf::new(self.prev_tag().to_string(), true);
-    let old_tags = self.state.old_tags().slice_to_prev()?;
-    let prev_state = PrevState::new(repo.slice(spec), old_tags);
-    Config::from_state(prev_state)
-  }
-
-  pub fn old_tags(&self) -> &OldTags { self.state.old_tags() }
-
-  pub fn hooks(&self) -> BTreeMap<ProjectId, (Option<&String>, &HookSet)> { self.file.hooks() }
-}
-
-impl<S: StateRead> Config<S> {
-  pub fn new(state: S, file: ConfigFile) -> Config<S> { Config { state, file } }
-
-  pub fn from_state(state: S) -> Result<Config<S>> {
-    let file = ConfigFile::from_read(&state)?;
-    Ok(Config::new(state, file))
-  }
-
-  pub fn file(&self) -> &ConfigFile { &self.file }
-  pub fn state_read(&self) -> &S { &self.state }
-  pub fn projects(&self) -> &[Project] { self.file.projects() }
-  pub fn get_project(&self, id: &ProjectId) -> Option<&Project> { self.file.get_project(id) }
-  pub fn branch(&self) -> &Option<String> { self.file.branch() }
-
-  pub fn find_unique(&self, name: &str) -> Result<&ProjectId> {
-    let mut iter = self.file.projects.iter().filter(|p| p.name.contains(name)).map(|p| p.id());
-    let id = iter.next().ok_or_else(|| bad!("No project named {}", name))?;
-    if iter.next().is_some() {
-      bail!("Multiple projects with name {}", name);
-    }
-    Ok(id)
-  }
-
-  pub fn find_exact(&self, name: &str) -> Result<&ProjectId> {
-    let mut iter = self.file.projects.iter().filter(|p| p.name == name).map(|p| p.id());
-    let id = iter.next().ok_or_else(|| bad!("No project named {name}"))?;
-    if iter.next().is_some() {
-      bail!("Multiple projects with name {name}");
-    }
-    Ok(id)
-  }
-
-  pub fn annotate(&self) -> Result<Vec<AnnotatedMark>> {
-    self.file.projects.iter().map(|p| p.annotate(&self.state)).collect()
-  }
-
-  pub fn get_value(&self, id: &ProjectId) -> Result<Option<String>> { self.do_project_read(id, |p, s| p.get_value(s)) }
-
-  fn do_project_read<F, T>(&self, id: &ProjectId, f: F) -> Result<Option<T>>
-  where
-    F: FnOnce(&Project, &S) -> Result<T>
-  {
-    self.get_project(id).map(|proj| f(proj, &self.state)).transpose()
-  }
-}
 
 #[derive(Deserialize, JsonSchema, Debug)]
 pub struct ConfigFile {
@@ -117,19 +49,18 @@ impl Default for ConfigFile {
 }
 
 impl ConfigFile {
-  pub fn from_read<R: FilesRead>(read: &R) -> Result<ConfigFile> {
-    if !read.has_file(CONFIG_FILENAME.as_ref())? {
+  pub fn from_files(files: &Files) -> Result<ConfigFile> {
+    if !files.has_file(CONFIG_FILENAME.as_ref())? {
       return Ok(Default::default());
     }
-    ConfigFile::read(&read.read_file(CONFIG_FILENAME.as_ref())?)?.expand(read)
+    ConfigFile::read(&files.read_file(CONFIG_FILENAME.as_ref())?)?.expand(files)
   }
 
   /// The config as it is in `slice`, such as at a past commit.
-  pub fn from_slice(slice: Slice<'_>) -> Result<ConfigFile> { ConfigFile::from_read(&PrevFiles::new(slice)) }
+  pub fn from_slice(slice: Slice<'_>) -> Result<ConfigFile> { ConfigFile::from_files(&Files::Commit(slice)) }
 
   pub fn from_dir<P: AsRef<Path>>(p: P) -> Result<ConfigFile> {
-    let files = CurrentFiles::new(p.as_ref().to_path_buf());
-    ConfigFile::from_read(&files)
+    ConfigFile::from_files(&Files::Worktree(p.as_ref().to_path_buf()))
   }
 
   fn read(data: &str) -> Result<ConfigFile> {
@@ -138,10 +69,10 @@ impl ConfigFile {
     Ok(file)
   }
 
-  fn expand<R: FilesRead>(self, read: &R) -> Result<ConfigFile> {
+  fn expand(self, files: &Files) -> Result<ConfigFile> {
     let mut projects = Vec::new();
     for project in self.projects {
-      projects.extend(project.expand(read)?);
+      projects.extend(project.expand(files)?);
     }
 
     Ok(ConfigFile { projects, ..self })
@@ -152,6 +83,24 @@ impl ConfigFile {
   pub fn get_project(&self, id: &ProjectId) -> Option<&Project> { self.projects.iter().find(|p| p.id() == id) }
   pub fn sizes(&self) -> &HashMap<String, Size> { &self.sizes }
   pub fn branch(&self) -> &Option<String> { self.options.branch() }
+
+  pub fn find_unique(&self, name: &str) -> Result<&ProjectId> {
+    let mut iter = self.projects.iter().filter(|p| p.name.contains(name)).map(|p| p.id());
+    let id = iter.next().ok_or_else(|| bad!("No project named {}", name))?;
+    if iter.next().is_some() {
+      bail!("Multiple projects with name {}", name);
+    }
+    Ok(id)
+  }
+
+  pub fn find_exact(&self, name: &str) -> Result<&ProjectId> {
+    let mut iter = self.projects.iter().filter(|p| p.name == name).map(|p| p.id());
+    let id = iter.next().ok_or_else(|| bad!("No project named {name}"))?;
+    if iter.next().is_some() {
+      bail!("Multiple projects with name {name}");
+    }
+    Ok(id)
+  }
 
   pub fn hooks(&self) -> BTreeMap<ProjectId, (Option<&String>, &HookSet)> {
     self.projects.iter().map(|p| (p.id().clone(), (p.root(), p.hooks()))).collect()

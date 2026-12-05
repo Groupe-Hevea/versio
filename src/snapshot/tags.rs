@@ -121,7 +121,8 @@ impl OldTags {
   pub fn latest(&self, proj: &ProjectId) -> Option<&String> { self.current.get(proj) }
   pub fn current(&self) -> &BTreeMap<ProjectId, String> { &self.current }
 
-  pub fn slice_to_prev(&self) -> Result<OldTags> { Ok(OldTags::new(self.prev.clone(), BTreeMap::new())) }
+  /// The versions at the previous release, from its tag annotation.
+  pub fn previous(&self) -> OldTags { OldTags::new(self.prev.clone(), BTreeMap::new()) }
 }
 
 /// The annotation of the previous release tag: the version of each project at that release.

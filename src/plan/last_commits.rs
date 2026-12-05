@@ -1,15 +1,14 @@
 //! The last commit of each project, which its new tag points at when the release doesn't change its files.
 
-use crate::config::{Config, ConfigFile, ProjectId};
+use crate::config::{ConfigFile, ProjectId};
 use crate::errors::Result;
 use crate::git::{FromTag, FromTagBuf, Repo};
 use crate::github::line_commits_head;
-use crate::snapshot::CurrentState;
 use std::collections::BTreeMap;
 use tracing::trace;
 
 /// Find the last covering commit ID, if any, for each current project.
-pub fn find_last_commits(current: &Config<CurrentState>, repo: &Repo) -> Result<BTreeMap<ProjectId, String>> {
+pub fn find_last_commits(current: &ConfigFile, repo: &Repo) -> Result<BTreeMap<ProjectId, String>> {
   let mut last_commits = BTreeMap::new();
 
   // Consider the in-line commits to determine the last commit (if any) for each project.

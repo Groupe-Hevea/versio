@@ -6,7 +6,8 @@ use crate::mark::{FilePicker, LinePicker, Picker, ScanningPicker};
 use crate::release::staging::{PickPath, StateWrite};
 use crate::scan::parts::{Part, deserialize_parts};
 use crate::shell::bash;
-use crate::snapshot::StateRead;
+use crate::snapshot::Files;
+use crate::snapshot::tags::OldTags;
 use liquid::ParserBuilder;
 use path_slash::PathBufExt as _;
 use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
@@ -81,10 +82,10 @@ impl Location {
     }
   }
 
-  pub fn read_value<S: StateRead>(&self, read: &S, root: Option<&String>, proj: &ProjectId) -> Result<String> {
+  pub fn read_value(&self, files: &Files, tags: &OldTags, root: Option<&String>, proj: &ProjectId) -> Result<String> {
     match self {
-      Location::File(l) => l.read_value(read, root),
-      Location::Tag(l) => Ok(l.read_value(read, proj)),
+      Location::File(l) => l.read_value(files, root),
+      Location::Tag(l) => Ok(l.read_value(tags, proj)),
       Location::Cmd(getter, _) => getter.exec(root)
     }
   }
@@ -209,8 +210,8 @@ pub(super) struct TagLocation {
 impl TagLocation {
   pub fn majors(&self) -> Option<&[u32]> { self.tags.majors() }
 
-  fn read_value<S: StateRead>(&self, read: &S, proj: &ProjectId) -> String {
-    read.latest_tag(proj).cloned().unwrap_or_else(|| self.tags.default_value())
+  fn read_value(&self, tags: &OldTags, proj: &ProjectId) -> String {
+    tags.latest(proj).cloned().unwrap_or_else(|| self.tags.default_value())
   }
 }
 
@@ -280,9 +281,9 @@ impl FileLocation {
     }
   }
 
-  pub fn read_value<S: StateRead>(&self, read: &S, root: Option<&String>) -> Result<String> {
+  pub fn read_value(&self, files: &Files, root: Option<&String>) -> Result<String> {
     let file = self.rooted(root);
-    let data: String = read.read_file(&file)?;
+    let data: String = files.read_file(&file)?;
     self.picker.find(&data).map(|m| m.into_value())
   }
 
