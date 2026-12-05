@@ -12,48 +12,35 @@ use crate::template::{construct_changelog_html, read_template};
 use serde_json::json;
 use std::path::{Path, PathBuf};
 
+#[derive(Default)]
 pub struct Output {}
 
-impl Default for Output {
-  fn default() -> Output { Output::new() }
-}
-
 impl Output {
-  pub fn new() -> Output { Output {} }
-  pub fn check(&self) -> CheckOutput { CheckOutput::new() }
+  pub fn check(&self) -> CheckOutput { CheckOutput::default() }
   pub fn projects(&self, wide: bool, vers_only: bool) -> ProjOutput { ProjOutput::new(wide, vers_only) }
   pub fn info(&self, show: InfoShow) -> ProjOutput { ProjOutput::info(show) }
-  pub fn diff(&self) -> DiffOutput { DiffOutput::new() }
-  pub fn files(&self) -> FilesOutput { FilesOutput::new() }
-  pub fn changes(&self) -> ChangesOutput { ChangesOutput::new() }
-  pub fn plan(&self) -> PlanOutput { PlanOutput::new() }
-  pub fn release(&self) -> ReleaseOutput { ReleaseOutput::new() }
-  pub fn resume(&self) -> ResumeOutput { ResumeOutput::new() }
+  pub fn diff(&self) -> DiffOutput { DiffOutput::default() }
+  pub fn files(&self) -> FilesOutput { FilesOutput::default() }
+  pub fn changes(&self) -> ChangesOutput { ChangesOutput::default() }
+  pub fn plan(&self) -> PlanOutput { PlanOutput::default() }
+  pub fn release(&self) -> ReleaseOutput { ReleaseOutput::default() }
+  pub fn resume(&self) -> ResumeOutput { ResumeOutput::default() }
 }
 
+#[derive(Default)]
 pub struct CheckOutput {}
 
-impl Default for CheckOutput {
-  fn default() -> CheckOutput { CheckOutput::new() }
-}
-
 impl CheckOutput {
-  pub fn new() -> CheckOutput { CheckOutput {} }
-
   pub fn commit(&mut self) -> Result<()> {
     println!("Check complete.");
     Ok(())
   }
 }
 
+#[derive(Default)]
 pub struct ResumeOutput {}
 
-impl Default for ResumeOutput {
-  fn default() -> ResumeOutput { ResumeOutput::new() }
-}
-
 impl ResumeOutput {
-  pub fn new() -> ResumeOutput { ResumeOutput {} }
   pub fn write_commit(&mut self) {
     println!("Changes committed.");
   }
@@ -74,7 +61,7 @@ pub struct ProjOutput {
 
 impl ProjOutput {
   pub fn new(wide: bool, vers_only: bool) -> ProjOutput {
-    ProjOutput { show: InfoShow::new(), info_only: false, wide, vers_only, proj_lines: Vec::new() }
+    ProjOutput { show: InfoShow::default(), info_only: false, wide, vers_only, proj_lines: Vec::new() }
   }
 
   pub fn info(show: InfoShow) -> ProjOutput {
@@ -102,22 +89,22 @@ impl ProjOutput {
           .map(|line| {
             let root = line.root.as_deref().unwrap_or(".");
             let mut val = json!({});
-            if self.show.name() {
+            if self.show.show_name {
               val["name"] = json!(line.name);
             }
-            if self.show.root() {
+            if self.show.show_root {
               val["root"] = json!(root);
             }
-            if self.show.id() {
+            if self.show.show_id {
               val["id"] = json!(line.id);
             }
-            if self.show.full_version() {
+            if self.show.show_full_version {
               val["full_version"] = json!(line.full_version);
             }
-            if self.show.tag_prefix() {
+            if self.show.show_tag_prefix {
               val["tag_prefix"] = json!(line.tag_prefix);
             }
-            if self.show.version() {
+            if self.show.show_version {
               val["version"] = json!(line.version);
             }
             val
@@ -174,17 +161,12 @@ impl ProjLine {
   }
 }
 
+#[derive(Default)]
 pub struct DiffOutput {
   analysis: Option<Analysis>
 }
 
-impl Default for DiffOutput {
-  fn default() -> DiffOutput { DiffOutput::new() }
-}
-
 impl DiffOutput {
-  pub fn new() -> DiffOutput { DiffOutput { analysis: None } }
-
   pub fn write_analysis(&mut self, analysis: Analysis) -> Result<()> {
     self.analysis = Some(analysis);
     Ok(())
@@ -244,17 +226,12 @@ fn println_analysis(analysis: &Analysis) {
   }
 }
 
+#[derive(Default)]
 pub struct FilesOutput {
   files: Vec<(String, String)>
 }
 
-impl Default for FilesOutput {
-  fn default() -> FilesOutput { FilesOutput::new() }
-}
-
 impl FilesOutput {
-  pub fn new() -> FilesOutput { FilesOutput { files: Vec::new() } }
-
   pub fn write_files(&mut self, files: Vec<(String, String)>) { self.files = files; }
 
   pub fn commit(&mut self) -> Result<()> {
@@ -265,17 +242,12 @@ impl FilesOutput {
   }
 }
 
+#[derive(Default)]
 pub struct ChangesOutput {
   changes: Option<Changes>
 }
 
-impl Default for ChangesOutput {
-  fn default() -> ChangesOutput { ChangesOutput::new() }
-}
-
 impl ChangesOutput {
-  pub fn new() -> ChangesOutput { ChangesOutput { changes: None } }
-
   pub fn write_changes(&mut self, changes: Changes) -> Result<()> {
     self.changes = Some(changes);
     Ok(())
@@ -311,6 +283,7 @@ fn println_changes(changes: &Changes) {
   }
 }
 
+#[derive(Default)]
 pub struct PlanOutput {
   plan: Option<Plan>,
   id: Option<ProjectId>,
@@ -318,13 +291,7 @@ pub struct PlanOutput {
   orig_dir: Option<PathBuf>
 }
 
-impl Default for PlanOutput {
-  fn default() -> PlanOutput { PlanOutput::new() }
-}
-
 impl PlanOutput {
-  pub fn new() -> PlanOutput { PlanOutput { plan: None, id: None, template: None, orig_dir: None } }
-
   pub fn write_plan(
     &mut self, plan: Plan, id: Option<ProjectId>, template: Option<&str>, orig_dir: &Path
   ) -> Result<()> {
@@ -481,17 +448,12 @@ impl PlanOutput {
   }
 }
 
+#[derive(Default)]
 pub struct ReleaseOutput {
   result: ReleaseResult
 }
 
-impl Default for ReleaseOutput {
-  fn default() -> ReleaseOutput { ReleaseOutput::new() }
-}
-
 impl ReleaseOutput {
-  pub fn new() -> ReleaseOutput { ReleaseOutput { result: ReleaseResult::Empty } }
-
   pub fn write_empty(&mut self) -> Result<()> {
     self.result = ReleaseResult::Empty;
     Ok(())
@@ -521,7 +483,9 @@ impl ReleaseOutput {
   pub fn commit(&mut self) { self.result.commit(); }
 }
 
+#[derive(Default)]
 enum ReleaseResult {
+  #[default]
   Empty,
   Wrote(WroteReleases)
 }
@@ -551,7 +515,7 @@ impl ReleaseResult {
   fn append(&mut self, ev: ReleaseEvent) {
     match self {
       ReleaseResult::Empty => {
-        let mut releases = WroteReleases::new();
+        let mut releases = WroteReleases::default();
         releases.push(ev);
         *self = ReleaseResult::Wrote(releases);
       }
@@ -569,12 +533,12 @@ impl ReleaseResult {
   }
 }
 
+#[derive(Default)]
 struct WroteReleases {
   events: Vec<ReleaseEvent>
 }
 
 impl WroteReleases {
-  pub fn new() -> WroteReleases { WroteReleases { events: Vec::new() } }
   pub fn push(&mut self, path: ReleaseEvent) { self.events.push(path); }
 
   pub fn commit(&mut self) {

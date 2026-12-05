@@ -49,7 +49,7 @@ impl EarlyInfo {
 
 pub fn check(pref_vcs: Option<VcsRange>, ignore_current: bool) -> Result<()> {
   let mono = with_opts(pref_vcs, VcsLevel::None, VcsLevel::Local, VcsLevel::None, VcsLevel::Smart, ignore_current)?;
-  let output = Output::new();
+  let output = Output::default();
   let mut output = output.check();
 
   mono.check()?;
@@ -72,7 +72,7 @@ pub fn get(
 fn get_using_cfg<R: StateRead>(
   cfg: &Config<R>, wide: bool, versonly: bool, id: Option<&u32>, name: &NameMatch
 ) -> Result<()> {
-  let output = Output::new();
+  let output = Output::default();
   let mut output = output.projects(wide, versonly);
 
   let ensure = || bad!("No such project.");
@@ -107,7 +107,7 @@ pub fn show(pref_vcs: Option<VcsRange>, wide: bool, prev: bool, ignore_current: 
 }
 
 fn show_using_cfg<R: StateRead>(cfg: &Config<R>, wide: bool) -> Result<()> {
-  let output = Output::new();
+  let output = Output::default();
   let mut output = output.projects(wide, false);
   let reader = cfg.state_read();
   output.write_projects(cfg.projects().iter().map(|p| ProjLine::from(p, reader)))?;
@@ -134,7 +134,7 @@ pub fn set(pref_vcs: Option<VcsRange>, id: Option<&u32>, name: &NameMatch, value
 
 pub fn diff(pref_vcs: Option<VcsRange>, ignore_current: bool) -> Result<()> {
   let mono = with_opts(pref_vcs, VcsLevel::None, VcsLevel::Local, VcsLevel::Local, VcsLevel::Smart, ignore_current)?;
-  let output = Output::new();
+  let output = Output::default();
   let mut output = output.diff();
 
   let analysis = mono.diff()?;
@@ -145,7 +145,7 @@ pub fn diff(pref_vcs: Option<VcsRange>, ignore_current: bool) -> Result<()> {
 
 pub async fn files(pref_vcs: Option<VcsRange>, ignore_current: bool) -> Result<()> {
   let mono = with_opts(pref_vcs, VcsLevel::None, VcsLevel::Smart, VcsLevel::Local, VcsLevel::Smart, ignore_current)?;
-  let output = Output::new();
+  let output = Output::default();
   let mut output = output.files();
 
   output.write_files(mono.keyed_files().await?);
@@ -154,7 +154,7 @@ pub async fn files(pref_vcs: Option<VcsRange>, ignore_current: bool) -> Result<(
 
 pub async fn changes(pref_vcs: Option<VcsRange>, ignore_current: bool) -> Result<()> {
   let mono = with_opts(pref_vcs, VcsLevel::None, VcsLevel::Smart, VcsLevel::Local, VcsLevel::Smart, ignore_current)?;
-  let output = Output::new();
+  let output = Output::default();
   let mut output = output.changes();
 
   output.write_changes(mono.changes().await?)?;
@@ -166,7 +166,7 @@ pub async fn plan(
   early_info: &EarlyInfo, pref_vcs: Option<VcsRange>, id: Option<&u32>, template: Option<&str>, ignore_current: bool
 ) -> Result<()> {
   let mono = with_opts(pref_vcs, VcsLevel::None, VcsLevel::Smart, VcsLevel::Local, VcsLevel::Smart, ignore_current)?;
-  let output = Output::new();
+  let output = Output::default();
   let mut output = output.plan();
   let plan = mono.build_plan().await?;
   let id = id.map(|i| ProjectId::from_id(*i));
@@ -189,8 +189,8 @@ pub fn info(
 ) -> Result<()> {
   let ids = ids.iter().map(|i| ProjectId::from_id(*i)).collect::<Vec<_>>();
   let mono = with_opts(pref_vcs, VcsLevel::None, VcsLevel::Smart, VcsLevel::None, VcsLevel::Smart, ignore_current)?;
-  let output = Output::new();
-  let all = show.all();
+  let output = Output::default();
+  let all = show.pick_all;
   let mut output = output.info(show);
 
   let cfg = mono.config();
@@ -223,82 +223,23 @@ pub fn schema() -> Result<()> {
   Ok(())
 }
 
+/// Which projects `info` picks, and which of their fields it shows.
+#[derive(Default)]
 pub struct InfoShow {
-  pick_all: bool,
-  show_id: bool,
-  show_root: bool,
-  show_name: bool,
-  show_tag_prefix: bool,
-  show_full_version: bool,
-  show_version: bool
-}
-
-impl Default for InfoShow {
-  fn default() -> InfoShow { InfoShow::new() }
-}
-
-impl InfoShow {
-  pub fn new() -> InfoShow {
-    InfoShow {
-      pick_all: false,
-      show_id: false,
-      show_root: false,
-      show_name: false,
-      show_version: false,
-      show_tag_prefix: false,
-      show_full_version: false
-    }
-  }
-
-  pub fn all(&self) -> bool { self.pick_all }
-  pub fn id(&self) -> bool { self.show_id }
-  pub fn name(&self) -> bool { self.show_name }
-  pub fn root(&self) -> bool { self.show_root }
-  pub fn tag_prefix(&self) -> bool { self.show_tag_prefix }
-  pub fn full_version(&self) -> bool { self.show_full_version }
-  pub fn version(&self) -> bool { self.show_version }
-
-  pub fn pick_all(mut self, v: bool) -> InfoShow {
-    self.pick_all = v;
-    self
-  }
-
-  pub fn show_id(mut self, v: bool) -> InfoShow {
-    self.show_id = v;
-    self
-  }
-
-  pub fn show_name(mut self, v: bool) -> InfoShow {
-    self.show_name = v;
-    self
-  }
-
-  pub fn show_root(mut self, v: bool) -> InfoShow {
-    self.show_root = v;
-    self
-  }
-
-  pub fn show_tag_prefix(mut self, v: bool) -> InfoShow {
-    self.show_tag_prefix = v;
-    self
-  }
-
-  pub fn show_full_version(mut self, v: bool) -> InfoShow {
-    self.show_full_version = v;
-    self
-  }
-
-  pub fn show_version(mut self, v: bool) -> InfoShow {
-    self.show_version = v;
-    self
-  }
+  pub pick_all: bool,
+  pub show_id: bool,
+  pub show_root: bool,
+  pub show_name: bool,
+  pub show_tag_prefix: bool,
+  pub show_full_version: bool,
+  pub show_version: bool
 }
 
 pub async fn release(
   pref_vcs: Option<VcsRange>, all: bool, dry: &Engagement, locktags: bool, pause: bool
 ) -> Result<()> {
   let mut mono = build(pref_vcs, VcsLevel::None, VcsLevel::Smart, VcsLevel::Local, VcsLevel::Smart)?;
-  let output = Output::new();
+  let output = Output::default();
   let mut output = output.release();
   let plan = mono.build_plan().await?;
 
@@ -395,7 +336,7 @@ pub async fn release(
 
 pub fn resume(user_pref_vcs: Option<VcsRange>) -> Result<()> {
   let vcs = combine_vcs(user_pref_vcs, VcsLevel::None, VcsLevel::Smart, VcsLevel::Local, VcsLevel::Smart)?;
-  let output = Output::new();
+  let output = Output::default();
   let mut output = output.resume();
 
   let mut commit: CommitState = {

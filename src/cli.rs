@@ -323,14 +323,15 @@ pub async fn execute(early_info: &EarlyInfo) -> Result<()> {
       show_version,
       show_tag_prefix
     } => {
-      let show = InfoShow::new()
-        .pick_all(*all)
-        .show_name(*show_name || *show_all)
-        .show_root(*show_root || *show_all)
-        .show_id(*show_id || *show_all)
-        .show_full_version(*show_full_version || *show_all)
-        .show_version(*show_version || *show_all)
-        .show_tag_prefix(*show_tag_prefix || *show_all);
+      let show = InfoShow {
+        pick_all: *all,
+        show_name: *show_name || *show_all,
+        show_root: *show_root || *show_all,
+        show_id: *show_id || *show_all,
+        show_full_version: *show_full_version || *show_all,
+        show_version: *show_version || *show_all,
+        show_tag_prefix: *show_tag_prefix || *show_all
+      };
 
       info(pref_vcs, id, name, exact, label, show, no_current)?
     }
