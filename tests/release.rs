@@ -218,6 +218,36 @@ fn rejected_push_publishes_nothing() {
   assert_eq!(sb.remote_tags(), remote_tags, "no tag must be published");
 }
 
+/// Someone else moves versio-prev on the remote while the release runs, after it fetched the tags: the lease on
+/// versio-prev makes the remote reject the push, nothing is published, and the repository is left as it was.
+#[test]
+fn concurrent_move_of_the_prev_tag_rejects_the_push() {
+  let sb = Sandbox::with_remote();
+  seed(&sb);
+  let remote = sb.remote.as_ref().unwrap().to_str().unwrap().to_string();
+  // The hook runs between the fetch and the push: it moves versio-prev on the remote, as a concurrent release would.
+  let hook = format!(
+    "    root: \"actions/beta\"\n    hooks:\n      post_write: \"git -C {} tag -f versio-prev main\"\n",
+    remote
+  );
+  let config = CONFIG.replace("    root: \"actions/beta\"\n", &hook);
+  sb.commit("chore: add a hook", &[(".versio.yaml", &config)]);
+  feature_work(&sb);
+  sb.git(&["push", "-q", "origin", "main", "--tags"]);
+  let remote_head = sb.remote_git(&["rev-parse", "main"]);
+  let local = || (sb.git(&["rev-parse", "HEAD"]), sb.tags(), sb.git(&["status", "--porcelain"]));
+  let before = local();
+
+  let out = sb.run(&["-l", "remote", "release"]);
+  assert!(!out.status.success(), "the release must fail");
+  let stderr = String::from_utf8_lossy(&out.stderr);
+  assert!(stderr.contains("refs/tags/versio-prev:refs/tags/versio-prev\t[rejected] (stale info)"), "{}", stderr);
+  assert_eq!(sb.remote_git(&["rev-parse", "main"]), remote_head, "branch must not move");
+  assert_eq!(sb.remote_git(&["rev-parse", "versio-prev"]), remote_head, "versio-prev stays where the other moved it");
+  assert_eq!(sb.remote_git(&["tag", "--list", "beta/*"]), "beta/v0.3.0\n", "no new tag must be published");
+  assert_eq!(local(), before, "the failed release leaves the repository as it was");
+}
+
 /// A release whose push is rejected leaves the repository as it found it, so that it can simply run again.
 #[test]
 fn rejected_push_can_run_again() {
