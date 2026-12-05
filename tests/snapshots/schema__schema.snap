@@ -171,9 +171,12 @@ expression: "sb.versio(&[\"schema\"])"
     },
     "HookSet": {
       "type": "object",
-      "additionalProperties": {
-        "$ref": "#/$defs/Hook"
-      }
+      "properties": {
+        "post_write": {
+          "$ref": "#/$defs/Hook"
+        }
+      },
+      "additionalProperties": false
     },
     "Location": {
       "type": "object",
