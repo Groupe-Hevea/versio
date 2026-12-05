@@ -1,6 +1,12 @@
 ---
 # aqua - Declarative CLI Version Manager
 # https://aquaproj.github.io/
+# Every download is checked against aqua-checksums.json: run `aqua update-checksum` after changing a version.
+checksum:
+  enabled: true
+  require_checksum: true
+  # Where aqua runs: CI on Linux and on macOS arm64 (cargo-deny ships no macOS x86_64 build).
+  supported_envs: [linux, darwin/arm64]
 registries:
   - type: standard
     ref: v4.596.0 # renovate: depName=aquaproj/aqua-registry
