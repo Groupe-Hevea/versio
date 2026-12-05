@@ -6,6 +6,7 @@ use crate::scan::Scanner;
 use crate::scan::nth::NthElement;
 use crate::scan::parts::{Part, parse_path};
 use serde::de::DeserializeSeed;
+use std::ops::Range;
 use toml::Spanned;
 
 #[derive(Clone, Debug)]
@@ -25,21 +26,21 @@ impl Scanner for TomlScanner {
 
 fn scan_toml(data: &str, parts: &[Part]) -> Result<Mark> {
   let value: Spanned<String> = NthElement::new(parts).deserialize(toml::Deserializer::parse(data)?)?;
-  let index = content_start(data, value.span().start);
+  let content = content(data, value.span());
 
-  Ok(Mark::new(value.into_inner(), index))
+  Ok(Mark::written(value.into_inner(), content.start, content.len()))
 }
 
-/// Where the content of the string written at `at` starts: after its quote, or after the three quotes of a multi-line
-/// string and the newline that TOML drops when it follows them.
-fn content_start(data: &str, at: usize) -> usize {
-  let token = data.get(at ..).unwrap_or_default();
+/// Where the content of the string written over `span` is: inside its quotes, or inside the three quotes of a
+/// multi-line string, after the newline that TOML drops when it follows them.
+fn content(data: &str, span: Range<usize>) -> Range<usize> {
+  let token = data.get(span.clone()).unwrap_or_default();
   if !(token.starts_with("\"\"\"") || token.starts_with("'''")) {
-    return at + 1;
+    return span.start + 1 .. span.end.saturating_sub(1);
   }
-  let content = &token[3 ..];
-  let newline = ["\n", "\r\n"].into_iter().find(|nl| content.starts_with(nl)).map_or(0, str::len);
-  at + 3 + newline
+  let after = &token[3 ..];
+  let newline = ["\n", "\r\n"].into_iter().find(|nl| after.starts_with(nl)).map_or(0, str::len);
+  span.start + 3 + newline .. span.end.saturating_sub(3)
 }
 
 #[cfg(test)]

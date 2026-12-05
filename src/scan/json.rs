@@ -28,9 +28,9 @@ fn scan_json(data: &str, parts: &[Part]) -> Result<Mark> {
   let raw: &RawValue = NthElement::new(parts).deserialize(&mut deserializer)?;
   let value: String = serde_json::from_str(raw.get())?;
 
-  // The raw value is a slice of `data`: the string starts after its opening quote.
+  // The raw value is a slice of `data`: the string is written between its quotes.
   let index = raw.get().as_ptr() as usize - data.as_ptr() as usize + 1;
-  Ok(Mark::new(value, index))
+  Ok(Mark::written(value, index, raw.get().len() - 2))
 }
 
 #[cfg(test)]

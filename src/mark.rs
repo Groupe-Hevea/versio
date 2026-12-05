@@ -126,7 +126,7 @@ impl MarkedData {
   /// folded from several lines.
   fn set_value(&mut self, new_val: &str) -> Result<()> {
     let st = self.start();
-    let ed = st + self.value().len();
+    let ed = st + self.mark.written_len();
     if self.data.get(st .. ed) != Some(self.value()) {
       bail!(
         "Can't write {} in {}: the value \"{}\" isn't written as is there, but escaped or over several lines.",
@@ -146,11 +146,22 @@ impl MarkedData {
 #[derive(Debug)]
 pub struct Mark {
   value: String,
-  byte_start: usize
+  byte_start: usize,
+  /// The length of the value as written in the data: an escaped or folded value isn't written as it reads.
+  written_len: usize
 }
 
 impl Mark {
-  pub fn new(value: String, byte_start: usize) -> Mark { Mark { value, byte_start } }
+  /// A value written as it reads.
+  pub fn new(value: String, byte_start: usize) -> Mark {
+    let written_len = value.len();
+    Mark { value, byte_start, written_len }
+  }
+
+  /// A value written over `written_len` bytes, which a format may encode.
+  pub fn written(value: String, byte_start: usize, written_len: usize) -> Mark {
+    Mark { value, byte_start, written_len }
+  }
 
   pub fn validate_version(&self) -> Result<()> {
     Version::parse(&self.value).map_err(|_| bad!("Value \"{}\" is not a version.", self.value))?;
@@ -158,19 +169,26 @@ impl Mark {
   }
 
   pub fn value(&self) -> &str { &self.value }
-  pub fn set_value(&mut self, new_val: String) { self.value = new_val; }
+  pub fn set_value(&mut self, new_val: String) {
+    self.written_len = new_val.len();
+    self.value = new_val;
+  }
+
   pub fn start(&self) -> usize { self.byte_start }
+  fn written_len(&self) -> usize { self.written_len }
   pub fn into_value(self) -> String { self.value }
 }
 
+/// A value and where it is written, in characters.
 #[derive(Debug)]
 pub struct CharMark {
   value: String,
-  char_start: usize
+  char_start: usize,
+  char_end: usize
 }
 
 impl CharMark {
-  pub fn new(value: String, char_start: usize) -> CharMark { CharMark { value, char_start } }
+  pub fn new(value: String, char_start: usize, char_end: usize) -> CharMark { CharMark { value, char_start, char_end } }
 
   #[cfg(test)]
   pub fn value(&self) -> &str { &self.value }
@@ -180,13 +198,16 @@ impl CharMark {
 
   /// The mark with its position in bytes: it may start at the very end of `data`, as an empty value there does.
   pub fn into_byte_mark(self, data: &str) -> Result<Mark> {
-    let start = match data.char_indices().nth(self.char_start) {
-      Some((start, _)) => start,
-      None if self.char_start == data.chars().count() => data.len(),
-      None => bail!("Value \"{}\" starts past the end of the file.", self.value)
+    let (Some(start), Some(end)) = (byte_index(data, self.char_start), byte_index(data, self.char_end)) else {
+      bail!("Value \"{}\" is past the end of the file.", self.value)
     };
-    Ok(Mark::new(self.value, start))
+    Ok(Mark::written(self.value, start, end.saturating_sub(start)))
   }
+}
+
+/// The byte index of the character at `char_index` in `data`, or of its end.
+fn byte_index(data: &str, char_index: usize) -> Option<usize> {
+  data.char_indices().map(|(i, _)| i).chain(std::iter::once(data.len())).nth(char_index)
 }
 
 #[cfg(test)]
@@ -204,13 +225,33 @@ mod test {
       (Picker::Toml(TomlScanner::new("version")), "version = \"1.\\u0032.3\"\n"),
       (Picker::Yaml(YamlScanner::new("version")), "version: \"1.\\x32.3\"\n"),
       (Picker::Yaml(YamlScanner::new("version")), "version: |-\n  1.2\n  .3\n"),
-      (Picker::Yaml(YamlScanner::new("version")), "version: \"\u{e9}\u{e9}\n \u{e9}\"\n")
+      (Picker::Yaml(YamlScanner::new("version")), "version: \"\u{e9}\u{e9}\n \u{e9}\"\n"),
+      // As many bytes from the start as the value has are the value: the rest of its escape isn't.
+      (Picker::Json(JsonScanner::new("version")), r#"{"version": "1.2.3\\"}"#),
+      (Picker::Toml(TomlScanner::new("version")), r#"version = "1.2.3\\""#)
     ];
     for (picker, data) in cases {
       let mut marked = picker.scan(NamedData::new(PathBuf::from("v"), data.to_string())).unwrap();
       let err = marked.set_value("1.2.4").unwrap_err();
       assert!(err.to_string().contains("isn't written as is"), "{:?}: {}", data, err);
       assert_eq!(marked.data, data);
+    }
+  }
+
+  /// A value written as it reads is replaced, whatever quotes or block it is written in.
+  #[test]
+  fn values_written_as_read_are_replaced() {
+    let cases = [
+      (Picker::Json(JsonScanner::new("version")), r#"{"version": "1.2.3"}"#, r#"{"version": "1.2.4"}"#),
+      (Picker::Toml(TomlScanner::new("version")), "version = '''\n1.2.3'''", "version = '''\n1.2.4'''"),
+      (Picker::Yaml(YamlScanner::new("version")), "version: '1.2.3'\n", "version: '1.2.4'\n"),
+      (Picker::Yaml(YamlScanner::new("version")), "version: |-\n  1.2.3\n", "version: |-\n  1.2.4\n"),
+      (Picker::Yaml(YamlScanner::new("version")), "version: >-\n  1.2.3\n\nx: 1\n", "version: >-\n  1.2.4\n\nx: 1\n")
+    ];
+    for (picker, data, written) in cases {
+      let mut marked = picker.scan(NamedData::new(PathBuf::from("v"), data.to_string())).unwrap();
+      marked.set_value("1.2.4").unwrap();
+      assert_eq!(marked.data, written);
     }
   }
 

@@ -133,11 +133,20 @@ impl<'p> Receiver<'p> {
             if span.start.index() == span.end.index() {
               bail!("The value in YAML at {:?} is empty.", self.parts);
             }
-            let mut index = span.start.index();
-            if matches!(style, ScalarStyle::SingleQuoted | ScalarStyle::DoubleQuoted) {
-              index += 1;
-            }
-            self.result = Some(CharMark::new(val.into_owned(), index));
+            let (start, end) = match style {
+              // The value is written inside the quotes.
+              ScalarStyle::SingleQuoted | ScalarStyle::DoubleQuoted => (span.start.index() + 1, span.end.index() - 1),
+              // A block scalar takes in the line breaks after its value, which its chomping may drop from it, or add at
+              // the end of the file. An empty one starts at its indicator: there's no place to write a version.
+              ScalarStyle::Literal | ScalarStyle::Folded => {
+                if val.is_empty() {
+                  bail!("The value in YAML at {:?} is empty.", self.parts);
+                }
+                (span.start.index(), span.end.index().min(span.start.index() + val.chars().count()))
+              }
+              _ => (span.start.index(), span.end.index())
+            };
+            self.result = Some(CharMark::new(val.into_owned(), start, end));
           }
           Expect::Key(key) => {
             if val == key {
@@ -292,12 +301,26 @@ package:
   /// write one.
   #[test]
   fn test_yaml_empty_value_is_refused() {
-    for (path, doc) in [("version", "version:\nname: x\n"), ("version", "version:"), ("1", "- 1.2.3\n-")] {
+    let docs = [
+      ("version", "version:\nname: x\n"),
+      ("version", "version:"),
+      ("1", "- 1.2.3\n-"),
+      // An empty block scalar starts at its indicator.
+      ("version", "version: |-\n  ")
+    ];
+    for (path, doc) in docs {
       let err = YamlScanner::new(path).find(doc).unwrap_err();
       assert!(err.to_string().contains("is empty"), "{:?}: {}", doc, err);
     }
     let explicit = YamlScanner::new("version").find("version: ~\n").unwrap();
     assert_eq!((explicit.value(), explicit.start()), ("~", 9));
+  }
+
+  /// A block scalar may end with a line break that the file doesn't have: its value is read all the same.
+  #[test]
+  fn test_yaml_block_at_the_end_of_the_file() {
+    let mark = YamlScanner::new("v").find("v: |\n 1.2.3").unwrap();
+    assert_eq!((mark.value(), mark.start()), ("1.2.3\n", 6));
   }
 
   #[test]
