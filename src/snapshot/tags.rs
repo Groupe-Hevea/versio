@@ -2,14 +2,17 @@
 
 use crate::config::{Project, ProjectId};
 use crate::errors::Result;
-use crate::git::{FromTag, Repo};
+use crate::git::{FromTag, ObjectId, Repo};
 use crate::version::Version;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use tracing::trace;
 
 pub fn find_old_tags<'s, I: Iterator<Item = &'s Project>>(projects: I, prev_tag: &str, repo: &Repo) -> Result<OldTags> {
-  let mut by_proj_oid = BTreeMap::new(); // Map<proj_id, Map<oid, Vec<tag>>>
+  // The tags of each project at each commit, by commit: a commit is then looked up once, not once for each project.
+  let mut by_oid: HashMap<ObjectId, BTreeMap<ProjectId, Vec<String>>> = HashMap::new();
+  // The projects with tags whose latest version is still to find, and what precedes the version in their tags.
+  let mut stems = BTreeMap::new();
   let mut proj_ids = BTreeSet::new();
 
   // The repository lists (and at remote levels, fetches) all tags once; each project only filters them.
@@ -19,8 +22,8 @@ pub fn find_old_tags<'s, I: Iterator<Item = &'s Project>>(projects: I, prev_tag:
       trace!("Searching tags for proj {} matching \"{}\".", proj.id(), fnmatch);
       for (tag, oid) in repo.tags_matching(Some(fnmatch.as_str()))? {
         trace!("Found proj {} tag {} at {}.", proj.id(), tag, oid);
-        let by_id = by_proj_oid.entry(proj.id().clone()).or_insert_with(|| (version_stem(proj), HashMap::new()));
-        by_id.1.entry(oid).or_insert_with(Vec::new).push(tag.to_string());
+        stems.entry(proj.id().clone()).or_insert_with(|| version_stem(proj));
+        by_oid.entry(oid).or_default().entry(proj.id().clone()).or_default().push(tag.to_string());
       }
     }
   }
@@ -29,23 +32,21 @@ pub fn find_old_tags<'s, I: Iterator<Item = &'s Project>>(projects: I, prev_tag:
   // with tags has one.
   let mut current = BTreeMap::new();
   for commit_oid in repo.commit_ids_to_head(FromTag::new(prev_tag, true), false)? {
-    if by_proj_oid.is_empty() {
+    if stems.is_empty() {
       break;
     }
     let commit_oid = commit_oid?;
-    by_proj_oid.retain(|proj_id, (stem, by_id)| {
-      let Some(tags) = by_id.remove(&commit_oid) else { return true };
+    let Some(by_proj) = by_oid.remove(&commit_oid) else { continue };
+    for (proj_id, tags) in by_proj {
+      let Some(stem) = stems.get(&proj_id) else { continue };
       let mut versions = tags_to_versions(stem, &tags);
       versions.sort_unstable_by(|a, b| b.cmp(a));
-      match versions.into_iter().next() {
-        Some(version) => {
-          current.insert(proj_id.clone(), version.into_string());
-          false
-        }
-        // Only tags that look like versions without being one (`v1.2`): keep looking further back.
-        None => true
+      // Only tags that look like versions without being one (`v1.2`): keep looking further back.
+      if let Some(version) = versions.into_iter().next() {
+        current.insert(proj_id.clone(), version.into_string());
+        stems.remove(&proj_id);
       }
-    });
+    }
   }
 
   let prev = pull_from_annotation(repo, prev_tag)?;
