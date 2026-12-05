@@ -277,3 +277,14 @@ fn only_commits_look_for_the_latest_commits() {
   }
   assert!(!sb.run(&["-l", "local", "set", "-i", "1", "-v", "0.2.0"]).status.success());
 }
+
+/// The logs go to the standard error: the standard output is what the command printed, for a machine to read.
+#[test]
+fn logs_leave_the_output_alone() {
+  let sb = monorepo();
+  let quiet = sb.versio(&["-l", "local", "info", "--all", "-N", "-V"]);
+  let logged = sb.run_with(&["-l", "local", "info", "--all", "-N", "-V"], &[("RUST_LOG", "versio=trace")]);
+  assert!(logged.status.success());
+  assert_eq!(String::from_utf8(logged.stdout).unwrap(), quiet);
+  assert!(String::from_utf8_lossy(&logged.stderr).contains("TRACE"), "the logs are written");
+}

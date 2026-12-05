@@ -30,7 +30,9 @@ async fn run() -> Result<()> {
     .pretty()
     .with_source_location(false);
 
-  tracing_subscriber::registry().with(fmt::layer().event_format(format)).with(EnvFilter::from_default_env()).init();
+  // The logs go to the standard error: the standard output is the command's, which a machine may read.
+  let layer = fmt::layer().event_format(format).with_writer(std::io::stderr);
+  tracing_subscriber::registry().with(layer).with(EnvFilter::from_default_env()).init();
 
   versio::cli::run().await
 }
