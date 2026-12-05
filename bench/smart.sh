@@ -27,8 +27,10 @@ WORK="$SB/work"
 python3 "$HERE/gen.py" "$WORK" --projects 20 --commits 0 --files 3 --tags 200 --prs "$N" --pr-commits "$K" \
   > "$LOGS/gen.log" 2>&1 || { echo "generation failed: $LOGS/gen.log"; exit 1; }
 
-# The remote holds the pull request branches; it is reached over a fake ssh, as in tests/common/mod.rs.
+# The remote holds the pull request branches, and their heads as GitHub keeps them (refs/pull/N/head); it is reached
+# over a fake ssh, as in tests/common/mod.rs.
 git clone -q --bare "$WORK" "$SB/home/github/acme/ci.git"
+git -C "$WORK" push -q "$SB/home/github/acme/ci.git" 'refs/heads/pr/*:refs/pull/*/head'
 cat > "$SB/home/bin/ssh" <<EOF
 #!/bin/sh
 cd "$SB/home/github" || exit 1

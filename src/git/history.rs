@@ -235,7 +235,17 @@ impl FullPr {
   pub fn lookup(
     repo: &Repo, base: FromTagBuf, headref: String, number: u32, title: String, discovery_order: usize
   ) -> Result<FullPr> {
-    let head = match repo.get_oid(&headref) {
+    let head = repo.get_oid(&headref);
+    FullPr::spanning(repo, base, headref, head, number, title, discovery_order)
+  }
+
+  /// Gather the commits of a pull request from `base` to `head`, the commit that its head ref `headref` stands for;
+  /// if there's none, fall back to a best guess with no commits.
+  pub fn spanning(
+    repo: &Repo, base: FromTagBuf, headref: String, head: Result<ObjectId>, number: u32, title: String,
+    discovery_order: usize
+  ) -> Result<FullPr> {
+    let head = match head {
       Ok(head) => head,
       Err(e) => {
         warn!("Couldn't fetch {}: using best-guess instead: {:#}", headref, e);

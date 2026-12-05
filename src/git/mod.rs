@@ -14,6 +14,7 @@ mod slice;
 mod tags;
 mod types;
 
+pub use fetch::pull_ref;
 pub use gix::ObjectId;
 pub use publish::Written;
 pub use slice::Slice;

@@ -53,7 +53,7 @@ impl Repo {
           return Ok(*oid);
         }
         if self.missing.borrow().contains(spec) {
-          bail!("The remote has no branch {}.", spec);
+          bail!("The remote has no {}.", remote_ref(spec));
         }
         self.verify_fetch().context("Can't start fetch.")?;
         let mut oid = fetch_branch(repo, remote_name, spec)?;
@@ -119,11 +119,21 @@ impl Repo {
     Ok(())
   }
 
-  /// At the remote levels, fetches the branches `specs` in one go, so that `get_oid` finds them already fetched.
+  /// The head of pull request `number`: `head_oid` (its `headRefOid`) once its commit is here, or else where the
+  /// remote's `refs/pull/<number>/head` points. GitHub keeps that ref after the branch is gone, and has it for the pull
+  /// requests from forks too: the branch of the same name on the remote, if any, is another one.
+  pub fn pull_head(&self, number: u32, head_oid: Option<&str>) -> Result<ObjectId> {
+    let fetched = self.get_oid(&pull_ref(number));
+    let known = head_oid.and_then(|oid| peel_to_commit_id(self.repo().ok()?, oid).ok());
+    known.map_or(fetched, Ok)
+  }
+
+  /// At the remote levels, fetches the branches or the pull request heads (see `pull_ref`) `specs` in one go, so that
+  /// `get_oid` finds them already fetched.
   ///
-  /// The branches that the remote doesn't have are recorded as missing: `get_oid` fails for them at once. It fetches
-  /// the current branch alone, which it also compares to the local one. A failed fetch records nothing.
-  pub fn prefetch_branches<'s>(&self, specs: impl IntoIterator<Item = &'s str>) {
+  /// The refs that the remote doesn't have are recorded as missing: `get_oid` fails for them at once. It fetches the
+  /// current branch alone, which it also compares to the local one. A failed fetch records nothing.
+  pub fn prefetch<'s>(&self, specs: impl IntoIterator<Item = &'s str>) {
     let GitVcsLevel::Remote { repo, branch_name, remote_name, .. } = &self.vcs else { return };
     let mut wanted: Vec<&str> = Vec::new();
     for spec in specs {
@@ -139,12 +149,12 @@ impl Repo {
 
     let trackings: Vec<String> = wanted.iter().map(|spec| tracking_ref(remote_name, spec)).collect();
     let refspecs: Vec<String> =
-      wanted.iter().zip(&trackings).map(|(spec, tracking)| branch_refspec(spec, tracking)).collect();
+      wanted.iter().zip(&trackings).map(|(spec, tracking)| fetch_refspec(spec, tracking)).collect();
     let refspecs: Vec<&str> = refspecs.iter().map(String::as_str).collect();
     let outcome = match fetch(repo, remote_name, &refspecs) {
       Ok(outcome) => outcome,
       Err(e) => {
-        trace!("Couldn't fetch the branches together, fetching them one by one: {:#}", e);
+        trace!("Couldn't fetch the refs together, fetching them one by one: {:#}", e);
         return;
       }
     };
@@ -159,21 +169,36 @@ impl Repo {
   }
 }
 
-/// Fetches the branch `branch` of the remote into its remote-tracking branch, and returns the commit it points at.
+/// Fetches the branch `branch` of the remote, or a full ref such as a pull request head, where `tracking_ref` says,
+/// and returns the commit it points at.
 fn fetch_branch(repo: &gix::Repository, remote_name: &str, branch: &str) -> Result<ObjectId> {
   let tracking = tracking_ref(remote_name, branch);
-  let outcome = fetch(repo, remote_name, &[&branch_refspec(branch, &tracking)])?;
+  let outcome = fetch(repo, remote_name, &[&fetch_refspec(branch, &tracking)])?;
   if !outcome.is_some_and(|outcome| fetched_into(&outcome, &tracking)) {
-    bail!("The remote has no branch {}.", branch);
+    bail!("The remote has no {}.", remote_ref(branch));
   }
   peel_to_commit_id(repo, &tracking)
 }
 
-/// The remote-tracking branch of the branch `branch` of the remote.
-fn tracking_ref(remote_name: &str, branch: &str) -> String { format!("refs/remotes/{}/{}", remote_name, branch) }
+/// The ref of the remote that points at the head of pull request `number`.
+pub fn pull_ref(number: u32) -> String { format!("refs/pull/{}/head", number) }
 
-/// The refspec that fetches the branch `branch` into its remote-tracking branch `tracking`.
-fn branch_refspec(branch: &str, tracking: &str) -> String { format!("+refs/heads/{}:{}", branch, tracking) }
+/// The full name, on the remote, of `spec`: a branch name, or a full ref.
+fn remote_ref(spec: &str) -> String {
+  if spec.starts_with("refs/") { spec.to_string() } else { format!("refs/heads/{}", spec) }
+}
+
+/// Where `spec` (see `remote_ref`) is fetched: a branch into its remote-tracking branch, a pull request head under
+/// `refs/versio/pull/<remote>/`.
+fn tracking_ref(remote_name: &str, spec: &str) -> String {
+  match spec.strip_prefix("refs/pull/") {
+    Some(pull) => format!("refs/versio/pull/{}/{}", remote_name, pull),
+    None => format!("refs/remotes/{}/{}", remote_name, spec)
+  }
+}
+
+/// The refspec that fetches `spec` (see `remote_ref`) into `tracking`.
+fn fetch_refspec(spec: &str, tracking: &str) -> String { format!("+{}:{}", remote_ref(spec), tracking) }
 
 /// The best common ancestor of the commits `one` and `two`, if they have one.
 fn merge_base(repo: &gix::Repository, one: ObjectId, two: ObjectId) -> Result<Option<ObjectId>> {

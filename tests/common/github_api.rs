@@ -13,7 +13,10 @@ pub struct Pr {
   pub number: u32,
   pub title: String,
   pub head_ref: String,
-  pub base_oid: String
+  pub base_oid: String,
+  /// The commit the pull request ends at, which GitHub also keeps as `refs/pull/<number>/head`: none for a pull request
+  /// whose head GitHub has lost track of, as if it reported no `headRefOid` and had no such ref.
+  pub head_oid: Option<String>
 }
 
 /// How a pull request lands on main.
@@ -34,6 +37,7 @@ pub fn pull_request(
   for (message, files) in commits {
     sb.commit(message, files);
   }
+  let head = sb.git(&["rev-parse", "HEAD"]).trim().to_string();
   let range = format!("main..{}", branch);
   let mut oids: Vec<String> = sb.git(&["rev-list", &range]).lines().map(String::from).collect();
   sb.git(&["checkout", "-q", "main"]);
@@ -48,7 +52,7 @@ pub fn pull_request(
     }
   }
   oids.push(sb.git(&["rev-parse", "HEAD"]).trim().to_string());
-  let pr = Pr { number, title: title.into(), head_ref: branch.into(), base_oid: base };
+  let pr = Pr { number, title: title.into(), head_ref: branch.into(), base_oid: base, head_oid: Some(head) };
   oids.into_iter().map(|oid| (oid, pr.clone())).collect()
 }
 
@@ -57,8 +61,15 @@ pub struct FakeApi {
 }
 
 impl FakeApi {
-  /// Serves `repo` until the test process ends; `prs` maps a commit id to its associated pull request.
-  pub fn start(repo: PathBuf, prs: HashMap<String, Pr>) -> FakeApi {
+  /// Serves the remote of `sb` until the test process ends; `prs` maps a commit id to its associated pull request.
+  /// The head of each pull request is pushed there as `refs/pull/<number>/head`, as GitHub keeps it.
+  pub fn start(sb: &Sandbox, prs: HashMap<String, Pr>) -> FakeApi {
+    let repo = sb.remote.clone().expect("no remote");
+    for pr in prs.values() {
+      if let Some(head) = &pr.head_oid {
+        sb.git(&["push", "-q", "-f", "origin", &format!("{}:refs/pull/{}/head", head, pr.number)]);
+      }
+    }
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!("http://{}/graphql", listener.local_addr().unwrap());
     std::thread::spawn(move || {
@@ -123,7 +134,7 @@ fn answer(repo: &PathBuf, prs: &HashMap<String, Pr>, body: &serde_json::Value) -
         .get(oid)
         .map(|pr| {
           serde_json::json!({"node": {
-            "number": pr.number, "title": pr.title, "state": "MERGED", "headRefName": pr.head_ref,
+            "number": pr.number, "title": pr.title, "state": "MERGED", "headRefName": pr.head_ref, "headRefOid": pr.head_oid,
             "baseRefOid": pr.base_oid
           }})
         })

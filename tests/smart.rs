@@ -31,7 +31,7 @@ fn squash_merge_is_unsquashed() {
   sb.commit("docs: more readme", &[("README.md", "hello again\n")]);
   sb.git(&["push", "-q", "origin", "main", "feature", "--tags"]);
 
-  let api = FakeApi::start(sb.remote.clone().unwrap(), prs);
+  let api = FakeApi::start(&sb, prs);
   let env = [("GITHUB_GRAPHQL_URL", api.url.as_str()), ("GITHUB_TOKEN", "fake")];
 
   // Commit by commit, alpha only gets a patch; pull request by pull request, the feature inside shows.
@@ -66,8 +66,9 @@ fn missing_branch(sb: &Sandbox) -> HashMap<String, Pr> {
     Landing::Squash("fix: beta (#13)")
   );
   // The branch of #13 is gone from the remote, but a stale remote-tracking branch is left, here at the stray commit:
-  // it must not stand for the head of #13, which falls back to a best guess.
+  // it must not stand for the head of #13, which falls back to a best guess. GitHub has lost track of its head too.
   sb.git(&["update-ref", "refs/remotes/origin/beta-fix", stray.trim()]);
+  let beta = beta.into_iter().map(|(oid, pr)| (oid, Pr { head_oid: None, ..pr }));
   alpha.into_iter().chain(beta).collect()
 }
 
@@ -77,7 +78,7 @@ fn missing_branch_with_a_stale_tracking_branch() {
   let prs = missing_branch(&sb);
   sb.git(&["push", "-q", "origin", "main", "alpha-trick", "--tags"]);
 
-  let api = FakeApi::start(sb.remote.clone().unwrap(), prs);
+  let api = FakeApi::start(&sb, prs);
   let env = [("GITHUB_GRAPHQL_URL", api.url.as_str()), ("GITHUB_TOKEN", "fake")];
 
   let plan = sb.versio_with(&["-l", "smart", "plan"], &env);
@@ -87,21 +88,21 @@ fn missing_branch_with_a_stale_tracking_branch() {
   insta::assert_snapshot!("missing_branch_changes", sb.versio_with(&["-l", "smart", "changes"], &env));
 }
 
-/// Branches gone from the remote are asked for once, all together: not again one by one.
+/// The heads of the pull requests met at once are fetched together: one the remote lacks isn't asked for again.
 #[test]
-fn gone_branches_are_fetched_once() {
+fn pull_heads_are_fetched_once() {
   let sb = Sandbox::with_github_remote();
   let prs = missing_branch(&sb);
   sb.git(&["push", "-q", "origin", "main", "--tags"]);
 
-  let api = FakeApi::start(sb.remote.clone().unwrap(), prs);
+  let api = FakeApi::start(&sb, prs);
   let env = [("GITHUB_GRAPHQL_URL", api.url.as_str()), ("GITHUB_TOKEN", "fake"), ("RUST_LOG", "versio=info")];
   let out = sb.run_with(&["-l", "smart", "plan"], &env);
   let logs = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
   assert!(out.status.success(), "{}", logs);
-  for branch in ["alpha-trick", "beta-fix"] {
-    let fetches = logs.lines().filter(|l| l.contains("Fetching") && l.contains(&format!("refs/heads/{}:", branch)));
-    assert_eq!(fetches.count(), 1, "{}: {}", branch, logs);
+  for head in ["refs/pull/12/head:", "refs/pull/13/head:"] {
+    let fetches = logs.lines().filter(|l| l.contains("Fetching") && l.contains(head));
+    assert_eq!(fetches.count(), 1, "{}: {}", head, logs);
   }
 }
 
@@ -115,7 +116,7 @@ fn best_guess_commits_are_not_sized() {
   let untyped = sb.git(&["rev-parse", "--short=7", "HEAD"]);
   sb.git(&["push", "-q", "origin", "main", "alpha-trick", "--tags"]);
 
-  let api = FakeApi::start(sb.remote.clone().unwrap(), prs);
+  let api = FakeApi::start(&sb, prs);
   let env = [("GITHUB_GRAPHQL_URL", api.url.as_str()), ("GITHUB_TOKEN", "fake")];
   let plan = sb.versio_with(&["-l", "smart", "plan"], &env);
   let failed = format!("  ! Non-parseable conventional commits: {}\n", untyped.trim());
@@ -175,7 +176,7 @@ fn several_pull_requests() {
   sb.commit("fix: beta typo", &[("actions/beta/index.js", "console.log('beta fixed!');\n")]);
   sb.git(&["push", "-q", "origin", "main", "alpha-trick", "beta-fix", "readme", "alpha-edge", "--tags"]);
 
-  let api = FakeApi::start(sb.remote.clone().unwrap(), prs);
+  let api = FakeApi::start(&sb, prs);
   let env = [("GITHUB_GRAPHQL_URL", api.url.as_str()), ("GITHUB_TOKEN", "fake")];
 
   // The pull requests of a project, the files of all pull requests, then the groups, their excluded commits and all
@@ -209,7 +210,7 @@ fn best_guess_needs_no_size_for_its_placeholders() {
   sb.commit("chore: size the conventional kinds only", &[(".versio.yaml", &config)]);
   sb.git(&["push", "-q", "origin", "main", "alpha-trick", "--tags"]);
 
-  let api = FakeApi::start(sb.remote.clone().unwrap(), prs);
+  let api = FakeApi::start(&sb, prs);
   let env = [("GITHUB_GRAPHQL_URL", api.url.as_str()), ("GITHUB_TOKEN", "fake")];
   let plan = sb.versio_with(&["-l", "smart", "plan"], &env);
   assert!(plan.contains("  PR 13 (branch gone): best guess\n"), "{}", plan);
@@ -239,7 +240,7 @@ fn smart_release_from_a_branch_ahead() {
   );
   sb.commit("docs: unrelated readme", &[("README.md", "hello\n")]);
 
-  let api = FakeApi::start(sb.remote.clone().unwrap(), prs);
+  let api = FakeApi::start(&sb, prs);
   let env = [("GITHUB_GRAPHQL_URL", api.url.as_str()), ("GITHUB_TOKEN", "fake")];
   sb.versio_with(&["-l", "smart", "release"], &env);
 
@@ -247,4 +248,31 @@ fn smart_release_from_a_branch_ahead() {
   assert!(sb.tags().contains("beta/v0.4.0 -> feat: beta grows\n"), "tagged on its latest commit: {}", sb.tags());
   assert_eq!(sb.git(&["rev-parse", "HEAD"]), sb.remote_git(&["rev-parse", "main"]), "the local commits are pushed");
   assert_eq!(sb.tags(), sb.remote_tags(), "tags pushed");
+}
+
+/// A pull request from a fork, whose branch is named `main` there: its head is the one GitHub reports, not the `main`
+/// branch of the remote.
+#[test]
+fn pull_request_from_a_fork() {
+  let sb = Sandbox::with_github_remote();
+  seed(&sb);
+  let prs: HashMap<_, _> = pull_request(
+    &sb,
+    20,
+    "Alpha trick from a fork",
+    "fork-main",
+    &[("feat: alpha learns a trick", &[("actions/alpha/action.sh", "echo alpha trick\n")])],
+    Landing::Squash("fix: alpha trick (#20)")
+  )
+  .into_iter()
+  .map(|(oid, pr)| (oid, Pr { head_ref: "main".into(), ..pr }))
+  .collect();
+  sb.git(&["branch", "-q", "-D", "fork-main"]);
+  sb.git(&["push", "-q", "origin", "main", "--tags"]);
+
+  let api = FakeApi::start(&sb, prs);
+  let env = [("GITHUB_GRAPHQL_URL", api.url.as_str()), ("GITHUB_TOKEN", "fake")];
+  let plan = sb.versio_with(&["-l", "smart", "plan"], &env);
+  assert!(plan.contains("alpha : minor\n"), "the feature of the pull request shows: {}", plan);
+  assert!(plan.contains("feat: alpha learns a trick"), "{}", plan);
 }

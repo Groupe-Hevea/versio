@@ -203,7 +203,8 @@ if prs:
     for n in range(1, a.prs + 1):
         branch = revlist("pr/%d" % n)[-a.pr_commits:]
         base_oid = main[-a.prs - 1] if n == 1 else squashes[n - 2]
-        pr = {"number": n, "title": "Pull request %d" % n, "headRefName": "pr/%d" % n, "baseRefOid": base_oid}
+        pr = {"number": n, "title": "Pull request %d" % n, "headRefName": "pr/%d" % n, "headRefOid": branch[-1],
+              "baseRefOid": base_oid}
         for oid in branch + [squashes[n - 1]]:
             table[oid] = pr
     with open(os.path.join(a.dir, ".git", "prs.json"), "w") as f:
