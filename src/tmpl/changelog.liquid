@@ -112,21 +112,21 @@ html {
 <!-- ### VERSIO BEGIN CONTENT ### -->
 <!-- ### VERSIO CONTENT {{release.date | date: "%Y-%m-%d" }} ### -->
 <div class="release">
-  <div class="release-head"><span class="caret caret-down"></span>Release {{release.version}} : {{release.date | date: "%Y-%m-%d"}}</div>
+  <div class="release-head"><span class="caret caret-down"></span>Release {{release.version | escape}} : {{release.date | date: "%Y-%m-%d"}}</div>
   <div class="nested active">
     {% for dep in release.deps %}
       <div class="dep">
-        Depends on changes to project {{dep.name}} ({{dep.id}}).
+        Depends on changes to project {{dep.name | escape}} ({{dep.id | escape}}).
       </div>
     {% endfor %}
     {% for pr in release.prs %}
     <div class="pr">
-      <div class="pr-head"><span class="caret"></span>{% if pr.link %}<a href="{{pr.href}}">{% endif %}{{pr.name}}{% if pr.link %}</a>{% endif %} ({{pr.size}}){% if pr.title != '' %}: {{pr.title}}{% endif %}</div>
+      <div class="pr-head"><span class="caret"></span>{% if pr.link %}<a href="{{pr.href | escape}}">{% endif %}{{pr.name | escape}}{% if pr.link %}</a>{% endif %} ({{pr.size}}){% if pr.title != '' %}: {{pr.title | escape}}{% endif %}</div>
       <div class="nested">
         {% for commit in pr.commits %}
         <div class="commit">
-          <div class="commit-head"><span class="caret"></span>Commit {% if commit.link %}<a href="{{commit.href}}">{% endif %}{{commit.shorthash}}{% if commit.link %}</a>{% endif %} ({{commit.size}}): {{commit.summary}}</div>
-          <pre class="msg nested">{{commit.message}}</pre>
+          <div class="commit-head"><span class="caret"></span>Commit {% if commit.link %}<a href="{{commit.href | escape}}">{% endif %}{{commit.shorthash}}{% if commit.link %}</a>{% endif %} ({{commit.size}}): {{commit.summary | escape}}</div>
+          <pre class="msg nested">{{commit.message | escape}}</pre>
         </div>
         {% endfor %}
       </div>

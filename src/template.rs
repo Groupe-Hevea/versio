@@ -184,6 +184,18 @@ mod test {
     construct_changelog_html(&tricky_changelog(), proj, "<p>old</p>".into(), template.to_string()).unwrap()
   }
 
+  /// Every text that comes from the commits, the pull requests or the projects is escaped; the old content, which the
+  /// template wrote itself, is not.
+  #[test]
+  fn builtin_html_escapes_the_texts() {
+    let out = render(include_str!("tmpl/changelog.liquid"));
+    assert!(!out.contains("<b>"), "{}", out);
+    assert!(out.contains("PR a &quot;quoted&quot; \\ back"), "{}", out);
+    assert!(out.contains("&lt;b&gt;&amp;amp;&lt;/b&gt;"), "{}", out);
+    assert!(out.contains("href=\"https://example.com/c/1?a=1&amp;b=&quot;2&quot;\""), "{}", out);
+    assert!(out.contains("<p>old</p>"), "{}", out);
+  }
+
   #[test]
   fn builtin_json_is_json() {
     let out = render(include_str!("tmpl/json.liquid"));
