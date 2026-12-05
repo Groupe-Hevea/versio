@@ -756,7 +756,9 @@ impl RelativeSize {
   }
 }
 
-#[derive(Clone, Debug, Default)]
+/// Serialized for the default value in the JSON schema.
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+#[serde(transparent)]
 pub struct HookSet {
   hooks: HashMap<String, Hook>
 }
@@ -773,16 +775,6 @@ impl HookSet {
   pub fn execute_post_write(&self, root: &Option<&String>) -> Result<()> { self.execute("post_write", root) }
 }
 
-impl<'de> Deserialize<'de> for HookSet {
-  fn deserialize<D: Deserializer<'de>>(desr: D) -> std::result::Result<HookSet, D::Error> {
-    Ok(HookSet { hooks: Deserialize::deserialize(desr)? })
-  }
-}
-
-impl Serialize for HookSet {
-  fn serialize<S: Serializer>(&self, srlr: S) -> std::result::Result<S::Ok, S::Error> { self.hooks.serialize(srlr) }
-}
-
 impl JsonSchema for HookSet {
   fn schema_name() -> Cow<'static, str> { "HookSet".into() }
 
@@ -794,7 +786,8 @@ impl JsonSchema for HookSet {
   }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(transparent)]
 pub struct Hook {
   cmd: String
 }
@@ -808,16 +801,6 @@ impl Hook {
       Ok(())
     }
   }
-}
-
-impl<'de> Deserialize<'de> for Hook {
-  fn deserialize<D: Deserializer<'de>>(desr: D) -> std::result::Result<Hook, D::Error> {
-    Ok(Hook { cmd: Deserialize::deserialize(desr)? })
-  }
-}
-
-impl Serialize for Hook {
-  fn serialize<S: Serializer>(&self, srlr: S) -> std::result::Result<S::Ok, S::Error> { self.cmd.serialize(srlr) }
 }
 
 impl JsonSchema for Hook {
