@@ -129,6 +129,10 @@ impl<'p> Receiver<'p> {
         self.before_object();
         match self.expecting()? {
           Expect::Scalar => {
+            // An empty value comes as a "~" of no length, where its key ends: there's no version to read or write.
+            if span.start.index() == span.end.index() {
+              bail!("The value in YAML at {:?} is empty.", self.parts);
+            }
             let mut index = span.start.index();
             if matches!(style, ScalarStyle::SingleQuoted | ScalarStyle::DoubleQuoted) {
               index += 1;
@@ -282,6 +286,18 @@ package:
   #[test]
   fn test_yaml_empty_value_at_the_end_of_the_file() {
     assert!(YamlScanner::new("1").find_version("- 1.2.3\n-").is_err());
+  }
+
+  /// The parser reports an empty value as "~" where its key ends: there is no version there to read, nor any place to
+  /// write one.
+  #[test]
+  fn test_yaml_empty_value_is_refused() {
+    for (path, doc) in [("version", "version:\nname: x\n"), ("version", "version:"), ("1", "- 1.2.3\n-")] {
+      let err = YamlScanner::new(path).find(doc).unwrap_err();
+      assert!(err.to_string().contains("is empty"), "{:?}: {}", doc, err);
+    }
+    let explicit = YamlScanner::new("version").find("version: ~\n").unwrap();
+    assert_eq!((explicit.value(), explicit.start()), ("~", 9));
   }
 
   #[test]
