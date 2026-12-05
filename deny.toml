@@ -11,6 +11,13 @@ targets = [
 
 [advisories]
 yanked = "deny"
+# Unmaintained crates anywhere in the tree, not only direct dependencies (the default).
+unmaintained = "all"
+ignore = [
+  # anymap2, through liquid-core 0.26.11 (latest): unmaintained, no known vulnerability. Fixed upstream by
+  # cobalt-org/liquid-rust#637 or #647, not released yet; cargo deny reports this entry once it is no longer needed.
+  { id = "RUSTSEC-2026-0319", reason = "liquid-core depends on it; no release without it yet" },
+]
 
 [licenses]
 confidence-threshold = 0.9
