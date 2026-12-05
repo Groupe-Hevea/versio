@@ -46,6 +46,8 @@ tasks:
       - task: test
       - task: deny
 
+  # The release binaries are built with cargo-auditable, which embeds their dependency list in them: `cargo audit bin`
+  # (and other scanners) can then check them for known vulnerabilities.
   build:musl:
     desc: Build static Linux binaries (x86_64 and arm64) into dist/
     # zig is an aqua shim, which resolves its version from the current directory. Build scripts run from each
@@ -54,8 +56,15 @@ tasks:
       - mkdir -p dist
       - for: { var: MUSL_TARGETS }
         cmd: |
-          PATH="$(dirname "$(aqua which zig)"):$PATH" cargo zigbuild --release --locked --target {{.ITEM}}
+          PATH="$(dirname "$(aqua which zig)"):$PATH" cargo auditable zigbuild --release --locked --target {{.ITEM}}
           cp target/{{.ITEM}}/release/versio dist/versio__{{.ITEM}}
+
+  sbom:
+    desc: Write the CycloneDX SBOM of versio, with the dependencies of every target, into dist/
+    cmds:
+      - mkdir -p dist
+      - cargo cyclonedx --format json --spec-version 1.5 --target all
+      - mv versio.cdx.json dist/versio.cdx.json
 
   build:macos:
     desc: Build the macOS release binaries (arm64 and x86_64) into dist/
@@ -72,5 +81,5 @@ tasks:
     cmds:
       - mkdir -p dist
       - rustup target add {{.TARGET}}
-      - cargo build --release --locked --target {{.TARGET}}
+      - cargo auditable build --release --locked --target {{.TARGET}}
       - cp target/{{.TARGET}}/release/versio dist/versio__{{.TARGET}}

@@ -1,0 +1,49 @@
+# Packages that the standard aqua registry lacks. aqua checks them against aqua-checksums.json, like the others.
+packages:
+  - type: github_release
+    repo_owner: rust-secure-code
+    repo_name: cargo-auditable
+    description: Embeds the dependency tree of a Rust executable in it, for auditing
+    asset: cargo-auditable-{{.Arch}}-{{.OS}}.{{.Format}}
+    format: tar.xz
+    files:
+      - name: cargo-auditable
+        src: cargo-auditable-{{.Arch}}-{{.OS}}/cargo-auditable
+    replacements:
+      amd64: x86_64
+      arm64: aarch64
+      darwin: apple-darwin
+      linux: unknown-linux-musl
+    supported_envs: [linux, darwin]
+    checksum:
+      type: github_release
+      asset: "{{.Asset}}.sha256"
+      algorithm: sha256
+
+  - type: github_release
+    repo_owner: CycloneDX
+    repo_name: cyclonedx-rust-cargo
+    description: Writes the CycloneDX software bill of materials of a Cargo package
+    version_prefix: cargo-cyclonedx-
+    asset: cargo-cyclonedx-{{.Arch}}-{{.OS}}.{{.Format}}
+    format: tar.xz
+    files:
+      - name: cargo-cyclonedx
+        src: cargo-cyclonedx-{{.Arch}}-{{.OS}}/cargo-cyclonedx
+    replacements:
+      amd64: x86_64
+      arm64: aarch64
+      darwin: apple-darwin
+      linux: unknown-linux-musl
+    overrides:
+      # No musl build for arm64.
+      - goos: linux
+        goarch: arm64
+        replacements:
+          arm64: aarch64
+          linux: unknown-linux-gnu
+    supported_envs: [linux, darwin]
+    checksum:
+      type: github_release
+      asset: "{{.Asset}}.sha256"
+      algorithm: sha256

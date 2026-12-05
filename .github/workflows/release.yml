@@ -6,6 +6,10 @@ on:
 
 permissions: {}
 
+env:
+  # The registries aqua may install from, including this repository's own (aqua/registry.yaml).
+  AQUA_POLICY_CONFIG: ${{ github.workspace }}/aqua/aqua-policy.yaml
+
 concurrency:
   group: release
   cancel-in-progress: false
@@ -84,6 +88,9 @@ jobs:
         env:
           BUILD_TASK: ${{ matrix.task }}
         run: task "$BUILD_TASK"
+      - name: SBOM
+        if: runner.os == 'Linux'
+        run: task sbom
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dist-${{ matrix.os }}
@@ -96,8 +103,8 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: write # create the GitHub release
-      id-token: write # sign the provenance attestations
-      attestations: write # store the provenance attestations
+      id-token: write # sign the provenance and SBOM attestations
+      attestations: write # store the provenance and SBOM attestations
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -112,6 +119,10 @@ jobs:
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: dist/versio__*
+      - uses: actions/attest-sbom@c604332985a26aa8cf1bdc465b92731239ec6b9e # v4.1.0
+        with:
+          subject-path: dist/versio__*
+          sbom-path: dist/versio.cdx.json
       - name: Publish the GitHub release
         working-directory: dist
         env:

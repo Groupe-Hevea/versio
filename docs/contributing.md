@@ -23,7 +23,8 @@ versio
 │  └─ ...
 ├─ Cargo.toml, Cargo.lock  . . . . . .  project file, deps locking
 ├─ Taskfile.yml  . . . . . . . . . . .  dev tasks (`task ci`, builds)
-├─ aqua.yaml, rust-toolchain.toml  . .  pinned tools
+├─ aqua/  . . . . . . . . . . . . .  pinned tools (one file per tool in aqua/imports/)
+├─ rust-toolchain.toml . . . . . .  pinned Rust toolchain
 ├─ rustfmt.toml, deny.toml . . . . . .  format and dependency policies
 ├─ src
 │  ├─ main.rs, cli.rs  . . . . . . . .  entry point, command-line options
@@ -71,10 +72,11 @@ can run it locally as described in the [use cases doc](./use_cases.md).
 [dev guidelines]: #dev-guidelines
 
 Here are the development guidelines for Versio. The project's tools are
-pinned in `aqua.yaml` and `rust-toolchain.toml`; with
+pinned in `aqua/` (one file per tool in `aqua/imports/`) and `rust-toolchain.toml`; with
 [aqua](https://aquaproj.github.io/) and rustup installed:
 
 ```
+$ aqua policy allow aqua/aqua-policy.yaml   # once: trust this repository's aqua registry
 $ aqua install
 $ rustup toolchain install nightly --component rustfmt   # for rustfmt.toml
 $ task ci                                                # what the CI checks
@@ -174,8 +176,8 @@ only the release workflow creates, moves or deletes tags.
   credentials, and `task lint:workflows` (actionlint, ghalint, zizmor
   `--pedantic`) checks all of this.
 - The tools come from [aqua](https://aquaproj.github.io/), which checks
-  every download against `aqua-checksums.json` and refuses one with no
-  checksum. After changing a tool's version in `aqua.yaml` (a Renovate
+  every download against `aqua/aqua-checksums.json` and refuses one with no
+  checksum. After changing a tool's version in `aqua/imports/` (a Renovate
   pull request included), run `aqua update-checksum` and commit the
   result, or CI fails.
 - `cargo deny` checks advisories, licenses and sources of the

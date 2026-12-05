@@ -8,6 +8,10 @@ on:
 
 permissions: {}
 
+env:
+  # The registries aqua may install from, including this repository's own (aqua/registry.yaml).
+  AQUA_POLICY_CONFIG: ${{ github.workspace }}/aqua/aqua-policy.yaml
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -54,6 +58,11 @@ jobs:
         run: task build:musl
       - name: Smoke test
         run: ./dist/versio__x86_64-unknown-linux-musl --version
+      - name: Check the dependency list is embedded
+        run: |
+          for bin in dist/versio__*; do
+            readelf --section-headers "$bin" | grep -q '\.dep-v0' || { echo "no dependency list in $bin"; exit 1; }
+          done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: linux-arm64

@@ -1,0 +1,4 @@
+---
+packages:
+  - name: CycloneDX/cyclonedx-rust-cargo@cargo-cyclonedx-0.5.10
+    registry: local

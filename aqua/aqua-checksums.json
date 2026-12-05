@@ -1,6 +1,21 @@
 {
   "checksums": [
     {
+      "id": "github_release/github.com/CycloneDX/cyclonedx-rust-cargo/cargo-cyclonedx-0.5.10/cargo-cyclonedx-aarch64-apple-darwin.tar.xz",
+      "checksum": "4C39E13494D51C9D7F63E2923E7AFDB5648A7A806A9ED7684DBE3786D2E2D1DA",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/CycloneDX/cyclonedx-rust-cargo/cargo-cyclonedx-0.5.10/cargo-cyclonedx-aarch64-unknown-linux-gnu.tar.xz",
+      "checksum": "6931B234914FA9BE8686F46BD1CE71358B4BE6D4CD3CE6B7082BEC2313E59A8E",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/CycloneDX/cyclonedx-rust-cargo/cargo-cyclonedx-0.5.10/cargo-cyclonedx-x86_64-unknown-linux-musl.tar.xz",
+      "checksum": "528BE9DD99AE522C3EE14FB881FD0CBF51767E8F12B74248F437E6A66B1A3C1B",
+      "algorithm": "sha256"
+    },
+    {
       "id": "github_release/github.com/EmbarkStudios/cargo-deny/0.22.3/cargo-deny-0.22.3-aarch64-apple-darwin.tar.gz",
       "checksum": "BE9BF38764D7B87998A27CD1897E507161BD6AC18FCA12609CB292B6853BA4C9",
       "algorithm": "sha256"
@@ -58,6 +73,21 @@
     {
       "id": "github_release/github.com/rust-cross/cargo-zigbuild/v0.24.1/cargo-zigbuild-x86_64-unknown-linux-gnu.tar.xz",
       "checksum": "32581C8E13F27A807BB244AAAAC870522F5B51263C766CF77B1A99771CE9FA5C",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/rust-secure-code/cargo-auditable/v0.7.8/cargo-auditable-aarch64-apple-darwin.tar.xz",
+      "checksum": "1BBEBE331E6E3F97E9DBFDF9394B2604C725B80AAFA66C5C991B89478F92F3C7",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/rust-secure-code/cargo-auditable/v0.7.8/cargo-auditable-aarch64-unknown-linux-musl.tar.xz",
+      "checksum": "3A84E9242F1309E519E7EEB941E08C7857CA62CE663913C222A73481120461A5",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/rust-secure-code/cargo-auditable/v0.7.8/cargo-auditable-x86_64-unknown-linux-musl.tar.xz",
+      "checksum": "6DE0005FC0D414551DA45D679BCA258565D521FF8EE51C9DA10CEED6B957A033",
       "algorithm": "sha256"
     },
     {
