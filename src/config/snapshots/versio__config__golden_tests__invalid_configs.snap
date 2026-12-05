@@ -90,6 +90,22 @@ optional tags:
 4 |     tag_prefix: p
 5 |     version: { tags: { default: 1.0.0 }, optional: true }
   |              ^ only 'file' locations can be optional
+optional false on tags:
+  error: line 5 column 14: only 'file' locations can be optional
+ --> <input>:5:14
+  |
+3 |     id: 1
+4 |     tag_prefix: p
+5 |     version: { tags: { default: 1.0.0 }, optional: false }
+  |              ^ only 'file' locations can be optional
+optional false on get/set:
+  error: line 5 column 14: only 'file' locations can be optional
+ --> <input>:5:14
+  |
+3 |     id: 1
+4 |     tag_prefix: p
+5 |     version: { get: cat f, set: tee f, optional: false }
+  |              ^ only 'file' locations can be optional
 optional version:
   the version of project 1 can't be optional
 unknown tags spec:

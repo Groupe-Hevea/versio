@@ -154,12 +154,13 @@ impl TryFrom<RawLocation> for Location {
 
   fn try_from(raw: RawLocation) -> std::result::Result<Location, String> {
     let RawLocation { file, tags, json, yaml, toml, xml, pattern, format, optional, get, set } = raw;
-    let optional = optional.unwrap_or(false);
     let picks = pattern.is_some() || json.is_some() || yaml.is_some() || toml.is_some() || xml.is_some();
 
-    if optional && file.is_none() {
+    // Even `optional: false`: the key has no meaning there.
+    if optional.is_some() && file.is_none() {
       return Err("only 'file' locations can be optional".into());
     }
+    let optional = optional.unwrap_or(false);
 
     if let Some(file) = file {
       if tags.is_some() {

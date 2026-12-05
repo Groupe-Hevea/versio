@@ -185,6 +185,8 @@ fn invalid_configs() {
     ("pattern and parts", location("{ file: f, pattern: x, json: version }")),
     ("several formats", location("{ file: f, json: a, toml: b }")),
     ("optional tags", location("{ tags: { default: 1.0.0 }, optional: true }")),
+    ("optional false on tags", location("{ tags: { default: 1.0.0 }, optional: false }")),
+    ("optional false on get/set", location("{ get: cat f, set: tee f, optional: false }")),
     ("optional version", location("{ file: f, optional: true }")),
     ("unknown tags spec", location("{ tags: { latest: true } }")),
     ("bad changelog", ONE_PROJECT.replace("VERSION", "{ file: f }\n    changelog: [a]")),
