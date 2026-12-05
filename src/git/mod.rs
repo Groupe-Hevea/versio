@@ -27,8 +27,7 @@ use publish::Pending;
 use std::cell::RefCell;
 use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
-use tracing::{trace, warn};
-use types::epoch;
+use tracing::trace;
 
 pub struct Repo {
   vcs: GitVcsLevel,
@@ -157,32 +156,6 @@ impl Repo {
   /// that reads needs it as at the local level, unless told to ignore it.
   fn verify_fetch(&self) -> Result<()> {
     if self.writes || !self.ignore_current { self.verify_current() } else { Ok(()) }
-  }
-}
-
-impl FullPr {
-  /// Gather the commits of a pull request from `base` to its head ref; if the ref can't be found, fall back to a
-  /// best guess with no commits.
-  pub fn lookup(
-    repo: &Repo, base: FromTagBuf, headref: String, number: u32, title: String, discovery_order: usize
-  ) -> Result<FullPr> {
-    let head = match repo.get_oid(&headref) {
-      Ok(head) => head,
-      Err(e) => {
-        warn!("Couldn't fetch {}: using best-guess instead: {:#}", headref, e);
-        return Ok(FullPr::new(number, title, headref, None, base, None, epoch(), Vec::new(), discovery_order));
-      }
-    };
-
-    // The span of the pull request starts from a commit, even when `base` names a tag.
-    let base_commit = repo.commit_id(base.tag()).ok();
-    let base_time = repo.slice(base.clone()).date()?;
-    let (commits, base_time) = match repo.commits_between_buf(base.as_from_tag(), head)? {
-      Some((commits, earliest)) => (commits, base_time.map_or(earliest, |b| b.min(earliest))),
-      None => (Vec::new(), base_time.unwrap_or_else(epoch))
-    };
-    trace!("lookup from {} to {}: {:?}", base, head, commits.iter().map(|c| c.id()).collect::<Vec<_>>());
-    Ok(FullPr::new(number, title, headref, Some(head), base, base_commit, base_time, commits, discovery_order))
   }
 }
 

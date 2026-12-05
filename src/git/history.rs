@@ -1,10 +1,11 @@
-//! Walking the history: the commits between two revisions, and what each one changed.
+//! Walking the history: the commits between two revisions, what each one changed, and those of a pull request.
 
-use super::types::{extract_kind, git_time};
-use super::{CommitInfoBuf, FromTag, GitVcsLevel, ObjectId, Repo};
+use super::types::{epoch, extract_kind, git_time};
+use super::{CommitInfoBuf, FromTag, FromTagBuf, FullPr, GitVcsLevel, ObjectId, Repo};
 use crate::errors::{Context as _, Result};
 use gix::bstr::ByteSlice as _;
 use jiff::Timestamp;
+use tracing::{trace, warn};
 
 impl Repo {
   /// Return all commits as in `git rev-list from..to_oid`, along with the earliest time in that range.
@@ -123,5 +124,31 @@ impl<'a> CommitInfo<'a> {
   pub fn buffer(self) -> Result<CommitInfoBuf> {
     let files = self.files()?.collect();
     Ok(CommitInfoBuf::new(self.id(), self.kind(), self.summary, self.message, files, self.time))
+  }
+}
+
+impl FullPr {
+  /// Gather the commits of a pull request from `base` to its head ref; if the ref can't be found, fall back to a
+  /// best guess with no commits.
+  pub fn lookup(
+    repo: &Repo, base: FromTagBuf, headref: String, number: u32, title: String, discovery_order: usize
+  ) -> Result<FullPr> {
+    let head = match repo.get_oid(&headref) {
+      Ok(head) => head,
+      Err(e) => {
+        warn!("Couldn't fetch {}: using best-guess instead: {:#}", headref, e);
+        return Ok(FullPr::new(number, title, headref, None, base, None, epoch(), Vec::new(), discovery_order));
+      }
+    };
+
+    // The span of the pull request starts from a commit, even when `base` names a tag.
+    let base_commit = repo.commit_id(base.tag()).ok();
+    let base_time = repo.slice(base.clone()).date()?;
+    let (commits, base_time) = match repo.commits_between_buf(base.as_from_tag(), head)? {
+      Some((commits, earliest)) => (commits, base_time.map_or(earliest, |b| b.min(earliest))),
+      None => (Vec::new(), base_time.unwrap_or_else(epoch))
+    };
+    trace!("lookup from {} to {}: {:?}", base, head, commits.iter().map(|c| c.id()).collect::<Vec<_>>());
+    Ok(FullPr::new(number, title, headref, Some(head), base, base_commit, base_time, commits, discovery_order))
   }
 }
