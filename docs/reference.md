@@ -390,7 +390,8 @@ relative to the base of the repo; other paths are relative to that root
     created or updated. Alternately, you can provide a map in the
     following format, which additionally specifies which template to use
     when creating/updating the changelog. If no template is provided,
-    then "builtin:html" is assumed. See the [Changelog
+    then "builtin:html" is assumed. A remote template must be fetched
+    over `https`: plain `http` URLs are refused. See the [Changelog
     docs](./changelog.md).
     ```yaml
     changelog:

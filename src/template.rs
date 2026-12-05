@@ -107,13 +107,29 @@ pub async fn read_template(tmpl_url: &str, base_path: Option<&Path>, forward_sla
         None => Ok(std::fs::read_to_string(path)?)
       }
     }
-    "http" | "https" => {
-      let resp = reqwest::get(tmpl_url).await?;
+    // Over plain http, the template could be altered on the way, and it writes files that get committed.
+    "http" => bail!("Template {} is fetched over plain http: use https.", tmpl_url),
+    "https" => {
+      // Redirects to plain http are refused too.
+      let client = reqwest::Client::builder().https_only(true).build()?;
+      let resp = client.get(tmpl_url).send().await?;
       if !resp.status().is_success() {
         bail!("Unsuccessful request to {}: {}", tmpl_url, resp.status().as_u16());
       }
       Ok(resp.text().await?)
     }
     _ => bail!("Unrecognized template protocol: {}", protocol)
+  }
+}
+
+#[cfg(test)]
+mod test {
+  use super::read_template;
+
+  /// A template fetched over plain http could be altered on the way: it is refused before any request.
+  #[tokio::test(flavor = "current_thread")]
+  async fn plain_http_templates_are_refused() {
+    let err = read_template("http://127.0.0.1:9/changelog.liquid", None, true).await.unwrap_err();
+    assert!(err.to_string().contains("use https"), "{err}");
   }
 }

@@ -113,10 +113,13 @@ protocols:
   Unix-based systems, backward-slashes on Windows). An example might be
   `file:internal/CHANGELOG.html.tmpl`
 
-- The `http` and `https` protocols allow you to pull _remote templates_
-  using HTTP GET. A full HTTP URL is allowed here; including scheme,
-  user info, query, and fragment. For example:
-  `http://ci.myco.com/releases/templates/CHANGELOG.html.liquid-tmpl`.
+- The `https` protocol allows you to pull _remote templates_ using
+  HTTP GET. A full URL is allowed here; including scheme, user info,
+  query, and fragment. For example:
+  `https://ci.myco.com/releases/templates/CHANGELOG.html.liquid-tmpl`.
+  Plain `http` URLs are refused, as are redirects to them: a template
+  fetched without TLS could be altered on the way, and what it renders
+  is committed with the release.
 
   Remote templates is a powerful feature, allowing you or your
   organization to manage a consistent document style across multiple
