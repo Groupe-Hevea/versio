@@ -1,0 +1,427 @@
+//! A project of the config, and its expansion into one project per major version directory.
+
+use super::coverage::{Coverage, match_opts};
+use super::hooks::HookSet;
+use super::id::ProjectId;
+use super::location::Location;
+use super::rooted;
+use super::string_or::{string_or_map, string_or_seq};
+use crate::errors::{Context as _, Result};
+use crate::release::staging::StateWrite;
+use crate::snapshot::Files;
+use crate::snapshot::tags::OldTags;
+use crate::version::{RelativeSize, Version};
+use glob::glob_with;
+use path_slash::PathBufExt as _;
+use regex::{Regex, escape};
+use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
+use serde::Deserialize;
+use serde::de::Deserializer;
+use std::borrow::Cow;
+use std::collections::BTreeMap;
+use std::iter::once;
+
+#[derive(Deserialize, JsonSchema, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct Project {
+  pub(super) name: String,
+  pub(super) id: ProjectId,
+  pub(super) root: Option<String>,
+  #[serde(default = "default_includes")]
+  pub(super) includes: Vec<String>,
+  #[serde(default)]
+  pub(super) excludes: Vec<String>,
+  #[serde(default)]
+  pub(super) depends: BTreeMap<ProjectId, Depends>,
+  pub(super) changelog: Option<ChangelogConfig>,
+  pub(super) version: Location,
+  #[serde(default)]
+  pub(super) also: Vec<Location>,
+  #[serde(default, deserialize_with = "deser_labels")]
+  #[schemars(schema_with = "schema_labels")]
+  pub(super) labels: Vec<String>,
+  pub(super) tag_prefix: Option<String>,
+  pub(super) tag_prefix_separator: Option<String>,
+  /// Tags such as `v1` or `v1.2` that versio moves to each new release of that major or minor version.
+  #[serde(default)]
+  pub(super) floating_tags: Vec<FloatingTag>,
+  #[serde(default)]
+  pub(super) subs: Option<Subs>,
+  #[serde(default)]
+  pub(super) hooks: HookSet
+}
+
+impl Project {
+  pub fn id(&self) -> &ProjectId { &self.id }
+  pub fn name(&self) -> &str { &self.name }
+  pub fn depends(&self) -> &BTreeMap<ProjectId, Depends> { &self.depends }
+  pub fn root(&self) -> Option<&str> { self.root.as_deref().filter(|&r| r != ".") }
+  pub fn hooks(&self) -> &HookSet { &self.hooks }
+  pub fn labels(&self) -> &[String] { &self.labels }
+
+  pub fn verify_restrictions(&self, vers: &Version) -> Result<()> {
+    if let Some(tag_majors) = self.tag_majors()
+      && !tag_majors.contains(&vers.major())
+    {
+      bail!("Illegal version {} for restricted project \"{}\" with majors {:?}.", vers, self.id, tag_majors);
+    }
+    Ok(())
+  }
+
+  pub fn changelog(&self) -> Option<(Cow<'_, str>, &str)> {
+    self.changelog.as_ref().map(|changelog| {
+      let file = match self.root() {
+        Some(root) => Cow::Owned(rooted(Some(root), changelog.file()).to_slash_lossy().into_owned()),
+        None => Cow::Borrowed(changelog.file())
+      };
+      (file, changelog.template())
+    })
+  }
+
+  pub fn tag_prefix(&self) -> &Option<String> { &self.tag_prefix }
+  pub fn tag_prefix_separator(&self) -> &str { self.tag_prefix_separator.as_deref().unwrap_or("-") }
+  pub fn tag_majors(&self) -> Option<&[u32]> { self.version.tag_majors() }
+
+  /// The files the project covers, from its patterns under its root.
+  pub fn coverage(&self) -> Coverage {
+    let under_root = |patterns: &[String]| patterns.iter().map(|p| self.rooted_pattern(p)).collect();
+    Coverage::new(self.id.clone(), under_root(&self.includes), under_root(&self.excludes))
+  }
+
+  pub fn check(&self, files: &Files, tags: &OldTags) -> Result<()> {
+    // Check that we can find the given mark.
+    self.get_value(files, tags)?;
+
+    self.check_excludes()?;
+
+    self.check_prefix()?;
+
+    // Check that each pattern includes at least one file.
+    for cov in &self.includes {
+      let pattern = self.rooted_pattern(cov);
+      if !glob_with(&pattern, match_opts())?.any(|_| true) {
+        return err!("No files in proj. {} covered by \"{}\".", self.id, pattern);
+      }
+    }
+
+    Ok(())
+  }
+
+  /// Ensure that we don't have excludes without includes.
+  pub(super) fn check_excludes(&self) -> Result<()> {
+    if !self.excludes.is_empty() && self.includes.is_empty() {
+      bail!("Proj {} has excludes, but no includes.", self.id);
+    }
+    Ok(())
+  }
+
+  /// Ensure that the subprojects can be found and named: their directories hold the major version once, and the id
+  /// isn't the one of a subproject already.
+  pub(super) fn check_subs(&self) -> Result<()> {
+    let Some(subs) = &self.subs else { return Ok(()) };
+    if subs.dirs().matches("<>").count() != 1 {
+      bail!(
+        "the subs dirs \"{}\" of project {} must hold \"<>\" once, where the major version is",
+        subs.dirs(),
+        self.id
+      );
+    }
+    if !self.id.is_plain() {
+      bail!("project {} can't have subs: its id is the one of a subproject", self.id);
+    }
+    Ok(())
+  }
+
+  /// Ensure that we don't have a version tag without a tag_prefix.
+  fn check_prefix(&self) -> Result<()> {
+    if self.version.is_tags() && self.tag_prefix.is_none() {
+      bail!("Proj {} has version: tag without tag_prefix.", self.id);
+    }
+    Ok(())
+  }
+
+  pub fn get_value(&self, files: &Files, tags: &OldTags) -> Result<String> {
+    self.version.read_value(files, tags, self.root(), self.id())
+  }
+
+  pub fn set_value(&self, write: &mut StateWrite, vers: &str) -> Result<()> {
+    self.version.write_value(write, self.root(), vers, &self.id)?;
+    self.set_also(write, vers)?;
+    self.forward_tag(write, vers)
+  }
+
+  fn set_also(&self, write: &mut StateWrite, vers: &str) -> Result<()> {
+    for loc in &self.also {
+      loc.write_value(write, self.root(), vers, &self.id)?;
+    }
+    Ok(())
+  }
+
+  pub fn forward_tag(&self, write: &mut StateWrite, vers: &str) -> Result<()> {
+    if let Some(full_tag) = self.full_version(vers) {
+      write.tag_head_or_last(vers, full_tag, &self.id);
+      for floating in &self.floating_tags {
+        if let Some(tag) = self.full_version(&floating.truncate(vers)?) {
+          write.tag_head_or_last(vers, tag, &self.id);
+        }
+      }
+    }
+    Ok(())
+  }
+
+  /// Records the version as `forward_tag` does, but leaves the tags where they are.
+  pub fn lock_tag(&self, write: &mut StateWrite, vers: &str) {
+    if self.tag_prefix.is_some() {
+      write.record_version(vers, &self.id);
+    }
+  }
+
+  pub fn full_version(&self, vers: &str) -> Option<String> {
+    let tag_prefix_separator = self.tag_prefix_separator();
+
+    self.tag_prefix.as_ref().map(|tag_prefix| {
+      if tag_prefix.is_empty() {
+        format!("v{}", vers)
+      } else {
+        format!("{}{}v{}", tag_prefix, tag_prefix_separator, vers)
+      }
+    })
+  }
+
+  fn rooted_pattern(&self, pat: &str) -> String {
+    match self.root() {
+      Some(root) => rooted(Some(root), pat).to_slash_lossy().into_owned(),
+      None => pat.to_string()
+    }
+  }
+
+  pub(super) fn expand(self, files: &Files) -> Result<Vec<Project>> {
+    if let Some(subs) = self.read_subs(files)? {
+      Ok(
+        subs
+          .into_iter()
+          .map(|sub| Project {
+            name: expand_name(&self.name, &sub),
+            id: self.id.expand(&sub),
+            root: expand_root(self.root(), &sub),
+            includes: self.includes.clone(),
+            excludes: expand_excludes(&self.excludes, &sub),
+            depends: expand_depends(&self.depends, &sub),
+            changelog: self.changelog.clone(),
+            version: expand_version(&self.version, &sub),
+            also: expand_also(&self.also),
+            labels: Default::default(),
+            tag_prefix: self.tag_prefix.clone(),
+            tag_prefix_separator: self.tag_prefix_separator.clone(),
+            floating_tags: self.floating_tags.clone(),
+            subs: None,
+            hooks: self.hooks.clone()
+          })
+          .collect()
+      )
+    } else {
+      Ok(vec![self])
+    }
+  }
+
+  fn read_subs(&self, files: &Files) -> Result<Option<Vec<SubExtent>>> {
+    if let Some(subs) = &self.subs {
+      let pattern = format!("^{}$", escape(subs.dirs()).replace("<>", "([0-9]+)"));
+      let dirs = files.subdirs(self.root(), &pattern)?;
+      let regex = Regex::new(&pattern)?;
+      let extents: Vec<_> = dirs
+        .iter()
+        .cloned()
+        .map(|dir| {
+          let caps = regex.captures(&dir).ok_or_else(|| bad!("Unable to capture major from {}", dir))?;
+          let major: u32 = caps[1].parse().with_context(|| format!("Can't parse dir {} as major.", dir))?;
+          Ok((dir, major))
+        })
+        .collect::<Result<_>>()?;
+      let largest = extents.iter().map(|(_, m)| *m).max();
+      let excludes = dirs.iter().map(|d| format!("{}/**/*", d)).collect();
+      let majors = subs.tops().to_vec();
+
+      let list = once(SubExtent { dir: None, majors, largest: dirs.is_empty(), excludes })
+        .chain(extents.into_iter().map(|(dir, major)| SubExtent {
+          dir: Some(dir),
+          majors: vec![major],
+          largest: major == *largest.as_ref().unwrap(),
+          excludes: Vec::new()
+        }))
+        .collect::<Vec<_>>();
+
+      Ok(Some(list))
+    } else {
+      Ok(None)
+    }
+  }
+}
+
+#[derive(Clone, Debug)]
+pub struct ChangelogConfig {
+  file: String,
+  template: String
+}
+
+impl ChangelogConfig {
+  pub fn from_file(file: String) -> ChangelogConfig { ChangelogConfig { file, template: default_changelog_template() } }
+
+  pub fn file(&self) -> &str { &self.file }
+  pub fn template(&self) -> &str { &self.template }
+}
+
+fn default_changelog_template() -> String { "builtin:html".to_string() }
+
+impl<'de> Deserialize<'de> for ChangelogConfig {
+  fn deserialize<D: Deserializer<'de>>(desr: D) -> std::result::Result<ChangelogConfig, D::Error> {
+    string_or_map::<_, ChangelogMap, _>(desr, "a changelog config", |file| ChangelogConfig::from_file(file.into()))
+  }
+}
+
+/// The long form of a changelog config.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ChangelogMap {
+  file: String,
+  #[serde(default = "default_changelog_template")]
+  template: String
+}
+
+impl From<ChangelogMap> for ChangelogConfig {
+  fn from(map: ChangelogMap) -> ChangelogConfig { ChangelogConfig { file: map.file, template: map.template } }
+}
+
+impl JsonSchema for ChangelogConfig {
+  fn schema_name() -> Cow<'static, str> { "ChangelogConfig".into() }
+
+  fn json_schema(_gen: &mut SchemaGenerator) -> Schema {
+    json_schema!({
+      "type": ["string", "object"],
+      "maxProperties": 2,
+      "minProperties": 1,
+      "required": ["file"],
+      "properties": {
+        "file": { "type": "string" },
+        "template": { "type": "string" }
+      },
+      "additionalProperties": false
+    })
+  }
+}
+
+#[derive(Deserialize, JsonSchema, Debug, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct Depends {
+  #[serde(default)]
+  files: Vec<Location>,
+  #[serde(default = "default_relative_size")]
+  size: RelativeSize
+}
+
+impl Depends {
+  pub fn write_values(&self, write: &mut StateWrite, root: Option<&str>, val: &str, proj_id: &ProjectId) -> Result<()> {
+    for file in &self.files {
+      file.write_value(write, root, val, proj_id)?;
+    }
+    Ok(())
+  }
+
+  pub fn size(&self) -> &RelativeSize { &self.size }
+}
+
+fn default_relative_size() -> RelativeSize { RelativeSize::Match }
+
+fn expand_name(name: &str, sub: &SubExtent) -> String {
+  match sub.dir() {
+    Some(subdir) => format!("{}/{}", name, subdir),
+    None => name.to_string()
+  }
+}
+
+fn expand_root(root: Option<&str>, sub: &SubExtent) -> Option<String> {
+  match root {
+    Some(root) => match sub.dir() {
+      Some(subdir) => Some(rooted(Some(root), subdir).to_slash_lossy().into_owned()),
+      None => Some(root.to_string())
+    },
+    None => sub.dir().clone()
+  }
+}
+
+fn expand_excludes(excludes: &[String], sub: &SubExtent) -> Vec<String> {
+  let mut result = excludes.to_vec();
+  result.extend_from_slice(sub.excludes());
+  result
+}
+
+fn expand_depends(depends: &BTreeMap<ProjectId, Depends>, sub: &SubExtent) -> BTreeMap<ProjectId, Depends> {
+  if sub.is_largest() { depends.clone() } else { BTreeMap::new() }
+}
+
+fn expand_version(version: &Location, sub: &SubExtent) -> Location {
+  if version.is_tags() { Location::major_tags(sub.majors().to_vec()) } else { version.clone() }
+}
+
+fn expand_also(also: &[Location]) -> Vec<Location> { also.iter().filter(|l| !l.is_tags()).cloned().collect() }
+
+pub(super) struct SubExtent {
+  // TODO: ensure `dir` will always be a single-level relative path (i.e. no slashes)
+  dir: Option<String>,
+  majors: Vec<u32>,
+  largest: bool,
+  excludes: Vec<String>
+}
+
+impl SubExtent {
+  pub fn dir(&self) -> &Option<String> { &self.dir }
+  pub fn excludes(&self) -> &[String] { &self.excludes }
+  pub fn is_largest(&self) -> bool { self.largest }
+  pub fn majors(&self) -> &[u32] { &self.majors }
+}
+
+/// A version tag that follows the latest release of its major (`v1`) or minor (`v1.2`) version.
+#[derive(Clone, Copy, Deserialize, JsonSchema, Debug, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum FloatingTag {
+  Major,
+  Minor
+}
+
+impl FloatingTag {
+  pub(super) fn truncate(self, vers: &str) -> Result<String> {
+    let vers = Version::parse(vers)?;
+    Ok(match self {
+      FloatingTag::Major => vers.major().to_string(),
+      FloatingTag::Minor => format!("{}.{}", vers.major(), vers.minor())
+    })
+  }
+}
+
+#[derive(Deserialize, JsonSchema, Debug)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Subs {
+  #[serde(default)]
+  dirs: Option<String>,
+  #[serde(default)]
+  tops: Option<Vec<u32>>
+}
+
+impl Subs {
+  fn dirs(&self) -> &str { self.dirs.as_deref().unwrap_or("v<>") }
+  fn tops(&self) -> &[u32] { self.tops.as_deref().unwrap_or(&[0, 1]) }
+}
+
+fn default_includes() -> Vec<String> { vec!["**/*".into()] }
+
+fn deser_labels<'de, D: Deserializer<'de>>(desr: D) -> std::result::Result<Vec<String>, D::Error> {
+  string_or_seq(desr, "a string or list", |label| vec![label.into()])
+}
+
+fn schema_labels(_gen: &mut SchemaGenerator) -> Schema {
+  json_schema!({
+    "default": [],
+    "type": ["string", "array"],
+    "items": { "type": "string" }
+  })
+}

@@ -1,0 +1,31 @@
+---
+source: tests/commands.rs
+expression: "sb.versio(&[\"-l\", \"local\", \"plan\", \"-t\", \"builtin:json\", \"-i\", \"1\"])"
+---
+{
+  "release": {
+    "date": "[date]",
+    "version": "0.2.0",
+    "deps" : [
+    ],
+    "prs" : [
+      {
+        "title": "",
+        "name": "Commits",
+        "size": "minor",
+        "href": "",
+        "link": false,
+        "commits": [
+          {
+            "href": "",
+            "link": false,
+            "shorthash": "4e15e69",
+            "size": "minor",
+            "summary": "feat: alpha learns a trick",
+            "message": "feat: alpha learns a trick"
+          }
+        ]
+      }
+    ]
+  }
+}

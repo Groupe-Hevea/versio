@@ -1,0 +1,9 @@
+version.thing.1.version
+{
+  "version": {
+    "thing": [
+      "2.4.6",
+      { "version": "1.2.3" }
+    ]
+  }
+}

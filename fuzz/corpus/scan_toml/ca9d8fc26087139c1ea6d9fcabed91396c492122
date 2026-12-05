@@ -1,0 +1,5 @@
+package.version
+[package]
+zame_ = "versio"
+version = "0."
+edition = 111111111

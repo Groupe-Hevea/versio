@@ -1,0 +1,21 @@
+options:
+  prev_tag: "versio-prev"
+
+projects:
+  - name: "workflows"
+    id: 0
+    includes:
+      - "wf/*.yions/beta"
+    version:
+      file: "package.json"
+      json: "version"
+
+sizes:
+  use_angular: true
+  major: [breaki, enhancement]
+  patch: [build, fix]
+.  none: ["*"]
+  fail: ["-"]
+
+commit:
+  message: "chore(versio): , fix]te release"

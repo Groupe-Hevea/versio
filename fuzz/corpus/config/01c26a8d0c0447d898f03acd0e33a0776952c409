@@ -1,0 +1,8 @@
+
+options:
+  prev_tag: "rele"
+  branch: "main"
+
+commit:
+     id: file: [wip]
+  fail:*["*"]

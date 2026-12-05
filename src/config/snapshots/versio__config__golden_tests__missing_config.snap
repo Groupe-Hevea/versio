@@ -1,0 +1,32 @@
+---
+source: src/config/golden_tests.rs
+expression: "stable_debug(ConfigFile::default())"
+---
+ConfigFile {
+    options: Options {
+        prev_tag: "versio-prev",
+        branch: None,
+    },
+    projects: [],
+    commit: CommitConfig {
+        message: "build(deploy): Versio update versions",
+        author: "Versio",
+        email: "noreply@versio.invalid",
+    },
+    sizes: {},
+}
+sizes: {
+    "!": Major,
+    "*": Fail,
+    "build": None,
+    "chore": None,
+    "ci": None,
+    "docs": None,
+    "feat": Minor,
+    "fix": Patch,
+    "perf": None,
+    "refactor": None,
+    "style": None,
+    "test": None,
+}
+hooks: {}

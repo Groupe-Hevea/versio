@@ -1,27 +1,27 @@
-//! The command-line options for the executable.
+//! The subcommands of the executable, each run on the monorepo opened at the VCS levels it needs.
 
-use crate::bail;
-use crate::config::{Config, ConfigFile, ProjectId, Size};
+use crate::config::{ConfigFile, Ident, ProjectId};
 use crate::errors::{Context as _, Result};
-use crate::git::Repo;
-use crate::mono::{Mono, Plan};
-use crate::output::{Output, ProjLine};
-use crate::state::{CommitState, StateRead};
+use crate::git::{Repo, Written};
+use crate::mono::{Mono, find_working_dir};
+pub use crate::output::InfoShow;
+use crate::output::{self, ReleaseEvent, ReleaseReport};
+use crate::plan::decide::{Decided, Decision};
+use crate::release::paused::{self, PAUSED_FILE};
+use crate::snapshot::{ProjLine, Snapshot};
 use crate::template::read_template;
 use crate::vcs::{VcsLevel, VcsRange, VcsState};
 use schemars::schema_for;
-use std::collections::HashMap;
-use std::fs::{remove_file, File};
-use std::io::BufReader;
+use std::fs::remove_file;
 use std::path::{Path, PathBuf};
 
 pub fn early_info() -> Result<EarlyInfo> {
   let vcs = VcsRange::detect()?.max();
-  let root = Repo::find_working_dir(".", vcs, true)?;
+  let root = find_working_dir(".".as_ref(), vcs, true)?;
   let file = ConfigFile::from_dir(&root)?;
   let project_count = file.projects().len();
   let orig_dir = std::env::current_dir()?;
-  assert_ok!(orig_dir.is_absolute(), "Couldn't find current working directory.");
+  anyhow::ensure!(orig_dir.is_absolute(), "Couldn't find current working directory.");
 
   Ok(EarlyInfo::new(project_count, root, orig_dir))
 }
@@ -50,142 +50,80 @@ impl EarlyInfo {
 }
 
 pub fn check(pref_vcs: Option<VcsRange>, ignore_current: bool) -> Result<()> {
-  let mono = with_opts(pref_vcs, VcsLevel::None, VcsLevel::Local, VcsLevel::None, VcsLevel::Smart, ignore_current)?;
-  let output = Output::new();
-  let mut output = output.check();
-
+  let mono = with_opts(pref_vcs, PREFER_LOCAL, ignore_current)?;
   mono.check()?;
-  output.write_done()?;
-
-  output.commit()
+  output::emit("Check complete.\n")
 }
 
 pub fn get(
-  pref_vcs: Option<VcsRange>, wide: bool, versonly: bool, prev: bool, id: Option<&u32>, name: &NameMatch,
-  ignore_current: bool
+  pref_vcs: Option<VcsRange>, wide: bool, versonly: bool, prev: bool, ident: &Ident, ignore_current: bool
 ) -> Result<()> {
-  let mono = with_opts(pref_vcs, VcsLevel::None, VcsLevel::Local, VcsLevel::None, VcsLevel::Smart, ignore_current)?;
+  let mono = with_opts(pref_vcs, PREFER_LOCAL, ignore_current)?;
 
   if prev {
-    get_using_cfg(&mono.config().slice_to_prev(mono.repo())?, wide, versonly, id, name)
+    get_using(&mono.current().previous(mono.repo())?, wide, versonly, ident)
   } else {
-    get_using_cfg(mono.config(), wide, versonly, id, name)
+    get_using(mono.current(), wide, versonly, ident)
   }
 }
 
-fn get_using_cfg<R: StateRead>(
-  cfg: &Config<R>, wide: bool, versonly: bool, id: Option<&u32>, name: &NameMatch
-) -> Result<()> {
-  let output = Output::new();
-  let mut output = output.projects(wide, versonly);
+fn get_using(snap: &Snapshot, wide: bool, versonly: bool, ident: &Ident) -> Result<()> {
+  let cfg = snap.config();
+  let id = cfg.resolve(ident)?;
+  let line = ProjLine::from(cfg.project(&id)?, snap)?;
 
-  let ensure = || bad!("No such project.");
-
-  let reader = cfg.state_read();
-  if let Some(id) = id {
-    let id = ProjectId::from_id(*id);
-    output.write_project(ProjLine::from(cfg.get_project(&id).ok_or_else(ensure)?, reader)?)?;
-  } else if let NameMatch::Partial(name) = name {
-    let id = cfg.find_unique(name)?;
-    output.write_project(ProjLine::from(cfg.get_project(id).ok_or_else(ensure)?, reader)?)?;
-  } else if let NameMatch::Exact(name) = name {
-    let id = cfg.find_exact(name)?;
-    output.write_project(ProjLine::from(cfg.get_project(id).ok_or_else(ensure)?, reader)?)?;
-  } else {
-    if cfg.projects().len() != 1 {
-      bail!("No solo project.");
-    }
-    let id = cfg.projects().first().unwrap().id();
-    output.write_project(ProjLine::from(cfg.get_project(id).ok_or_else(ensure)?, reader)?)?;
-  }
-
-  output.commit()
+  output::emit(&output::projects(&[line], wide, versonly))
 }
 
 pub fn show(pref_vcs: Option<VcsRange>, wide: bool, prev: bool, ignore_current: bool) -> Result<()> {
-  let mono = with_opts(pref_vcs, VcsLevel::None, VcsLevel::Local, VcsLevel::None, VcsLevel::Smart, ignore_current)?;
+  let mono = with_opts(pref_vcs, PREFER_LOCAL, ignore_current)?;
 
-  if prev {
-    show_using_cfg(&mono.config().slice_to_prev(mono.repo())?, wide)
-  } else {
-    show_using_cfg(mono.config(), wide)
-  }
+  if prev { show_using(&mono.current().previous(mono.repo())?, wide) } else { show_using(mono.current(), wide) }
 }
 
-fn show_using_cfg<R: StateRead>(cfg: &Config<R>, wide: bool) -> Result<()> {
-  let output = Output::new();
-  let mut output = output.projects(wide, false);
-  let reader = cfg.state_read();
-  output.write_projects(cfg.projects().iter().map(|p| ProjLine::from(p, reader)))?;
-  output.commit()
+fn show_using(snap: &Snapshot, wide: bool) -> Result<()> {
+  let lines = snap.config().projects().iter().map(|p| ProjLine::from(p, snap)).collect::<Result<Vec<_>>>()?;
+  output::emit(&output::projects(&lines, wide, false))
 }
 
-pub fn set(pref_vcs: Option<VcsRange>, id: Option<&u32>, name: &NameMatch, value: &str) -> Result<()> {
-  let mut mono = build(pref_vcs, VcsLevel::None, VcsLevel::None, VcsLevel::None, VcsLevel::Smart)?;
+pub fn set(pref_vcs: Option<VcsRange>, ident: &Ident, value: &str) -> Result<()> {
+  let mut mono = for_writing(pref_vcs, PREFER_NONE)?;
+  let id = mono.current().config().resolve(ident)?;
+  mono.set_by_id(&id, value)?;
 
-  if let Some(id) = id {
-    let id = ProjectId::from_id(*id);
-    mono.set_by_id(&id, value)?;
-  } else if let NameMatch::Partial(name) = name {
-    mono.set_by_name(name, value)?;
-  } else if let NameMatch::Exact(name) = name {
-    mono.set_by_exact_name(name, value)?;
-  } else {
-    mono.set_by_only(value)?;
-  }
-
-  mono.commit(false, false)
+  mono.commit(false, false)?;
+  Ok(())
 }
 
 pub fn diff(pref_vcs: Option<VcsRange>, ignore_current: bool) -> Result<()> {
-  let mono = with_opts(pref_vcs, VcsLevel::None, VcsLevel::Local, VcsLevel::Local, VcsLevel::Smart, ignore_current)?;
-  let output = Output::new();
-  let mut output = output.diff();
-
-  let analysis = mono.diff()?;
-
-  output.write_analysis(analysis)?;
-  output.commit()
+  let mono = with_opts(pref_vcs, PREFER_LOCAL_NEED_LOCAL, ignore_current)?;
+  output::emit(&output::diff(&mono.diff()?))
 }
 
 pub async fn files(pref_vcs: Option<VcsRange>, ignore_current: bool) -> Result<()> {
-  let mono = with_opts(pref_vcs, VcsLevel::None, VcsLevel::Smart, VcsLevel::Local, VcsLevel::Smart, ignore_current)?;
-  let output = Output::new();
-  let mut output = output.files();
-
-  output.write_files(mono.keyed_files().await?)?;
-  output.commit()
+  let mono = with_opts(pref_vcs, PREFER_SMART_NEED_LOCAL, ignore_current)?;
+  output::emit(&output::files(&mono.keyed_files().await?))
 }
 
 pub async fn changes(pref_vcs: Option<VcsRange>, ignore_current: bool) -> Result<()> {
-  let mono = with_opts(pref_vcs, VcsLevel::None, VcsLevel::Smart, VcsLevel::Local, VcsLevel::Smart, ignore_current)?;
-  let output = Output::new();
-  let mut output = output.changes();
-
-  output.write_changes(mono.changes().await?)?;
-  output.commit();
-  Ok(())
+  let mono = with_opts(pref_vcs, PREFER_SMART_NEED_LOCAL, ignore_current)?;
+  output::emit(&output::changes(&mono.changes().await?))
 }
 
 pub async fn plan(
   early_info: &EarlyInfo, pref_vcs: Option<VcsRange>, id: Option<&u32>, template: Option<&str>, ignore_current: bool
 ) -> Result<()> {
-  let mono = with_opts(pref_vcs, VcsLevel::None, VcsLevel::Smart, VcsLevel::Local, VcsLevel::Smart, ignore_current)?;
-  let output = Output::new();
-  let mut output = output.plan();
+  let mono = with_opts(pref_vcs, PREFER_SMART_NEED_LOCAL, ignore_current)?;
   let plan = mono.build_plan().await?;
   let id = id.map(|i| ProjectId::from_id(*i));
-  let orig_dir = early_info.orig_dir();
 
-  output.write_plan(plan, id, template, orig_dir)?;
-  output.commit(&mono).await
+  output::emit(&output::plan(&plan, &mono, id.as_ref(), template, early_info.orig_dir()).await?)
 }
 
 pub async fn template(early_info: &EarlyInfo, template: &str) -> Result<()> {
   let orig_dir = early_info.orig_dir();
   let template = read_template(template, Some(orig_dir), false).await?;
-  println!("{}", template);
-  Ok(())
+  output::emit(&format!("{}\n", template))
 }
 
 pub fn info(
@@ -193,179 +131,112 @@ pub fn info(
   ignore_current: bool
 ) -> Result<()> {
   let ids = ids.iter().map(|i| ProjectId::from_id(*i)).collect::<Vec<_>>();
-  let mono = with_opts(pref_vcs, VcsLevel::None, VcsLevel::Smart, VcsLevel::None, VcsLevel::Smart, ignore_current)?;
-  let output = Output::new();
-  let all = show.all();
-  let mut output = output.info(show);
+  let mono = with_opts(pref_vcs, PREFER_SMART, ignore_current)?;
 
-  let cfg = mono.config();
-  let reader = cfg.state_read();
+  let snap = mono.current();
+  let lines = snap
+    .config()
+    .projects()
+    .iter()
+    .filter(|p| {
+      show.pick_all
+        || ids.contains(p.id())
+        || names.iter().any(|n| p.name().contains(n))
+        || exacts.iter().any(|e| e == p.name())
+        || p.labels().iter().any(|l| labels.iter().any(|ll| ll == l))
+    })
+    .map(|p| ProjLine::from(p, snap))
+    .collect::<Result<Vec<_>>>()?;
 
-  if all {
-    output.write_projects(cfg.projects().iter().map(|p| ProjLine::from(p, reader)))?;
-  } else {
-    output.write_projects(
-      cfg
-        .projects()
-        .iter()
-        .filter(|p| {
-          ids.contains(p.id())
-            || names.iter().any(|n| p.name().contains(n))
-            || exacts.iter().any(|e| e == p.name())
-            || p.labels().iter().any(|l| labels.iter().any(|ll| ll == l))
-        })
-        .map(|p| ProjLine::from(p, reader))
-    )?;
-  }
-
-  output.commit()?;
-  Ok(())
+  output::emit(&output::info(&lines, &show)?)
 }
 
 pub fn schema() -> Result<()> {
   let schema = schema_for!(ConfigFile);
-  println!("{}", serde_json::to_string_pretty(&schema).unwrap());
-  Ok(())
-}
-
-pub struct InfoShow {
-  pick_all: bool,
-  show_id: bool,
-  show_root: bool,
-  show_name: bool,
-  show_tag_prefix: bool,
-  show_full_version: bool,
-  show_version: bool
-}
-
-impl Default for InfoShow {
-  fn default() -> InfoShow { InfoShow::new() }
-}
-
-impl InfoShow {
-  pub fn new() -> InfoShow {
-    InfoShow {
-      pick_all: false,
-      show_id: false,
-      show_root: false,
-      show_name: false,
-      show_version: false,
-      show_tag_prefix: false,
-      show_full_version: false
-    }
-  }
-
-  pub fn all(&self) -> bool { self.pick_all }
-  pub fn id(&self) -> bool { self.show_id }
-  pub fn name(&self) -> bool { self.show_name }
-  pub fn root(&self) -> bool { self.show_root }
-  pub fn tag_prefix(&self) -> bool { self.show_tag_prefix }
-  pub fn full_version(&self) -> bool { self.show_full_version }
-  pub fn version(&self) -> bool { self.show_version }
-
-  pub fn pick_all(mut self, v: bool) -> InfoShow {
-    self.pick_all = v;
-    self
-  }
-
-  pub fn show_id(mut self, v: bool) -> InfoShow {
-    self.show_id = v;
-    self
-  }
-
-  pub fn show_name(mut self, v: bool) -> InfoShow {
-    self.show_name = v;
-    self
-  }
-
-  pub fn show_root(mut self, v: bool) -> InfoShow {
-    self.show_root = v;
-    self
-  }
-
-  pub fn show_tag_prefix(mut self, v: bool) -> InfoShow {
-    self.show_tag_prefix = v;
-    self
-  }
-
-  pub fn show_full_version(mut self, v: bool) -> InfoShow {
-    self.show_full_version = v;
-    self
-  }
-
-  pub fn show_version(mut self, v: bool) -> InfoShow {
-    self.show_version = v;
-    self
-  }
+  output::emit(&format!("{}\n", serde_json::to_string_pretty(&schema)?))
 }
 
 pub async fn release(
   pref_vcs: Option<VcsRange>, all: bool, dry: &Engagement, locktags: bool, pause: bool
 ) -> Result<()> {
-  let mut mono = build(pref_vcs, VcsLevel::None, VcsLevel::Smart, VcsLevel::Local, VcsLevel::Smart)?;
-  let output = Output::new();
-  let mut output = output.release();
+  // Only a full release commits and tags: the others read the repository as `plan` does, without moving the local
+  // tags nor the branch.
+  let mut mono = match dry {
+    Engagement::Full => for_writing(pref_vcs, PREFER_SMART_NEED_LOCAL)?,
+    Engagement::Dry | Engagement::Changelog => with_opts(pref_vcs, PREFER_SMART_NEED_LOCAL, false)?
+  };
   let plan = mono.build_plan().await?;
 
   if let Err((should, is)) = mono.check_branch() {
-    bail!("Branch name \"{}\"\" doesn't match \"{}\".", is, should);
+    bail!("Branch name \"{}\" doesn't match \"{}\".", is, should);
   }
 
   if plan.incrs().is_empty() {
-    output.write_empty()?;
-    output.commit();
-    return Ok(());
+    return output::emit("No release: no projects.\n");
   }
 
-  let mut final_sizes = HashMap::new();
-  for (id, (size, changelog)) in plan.incrs() {
+  let mut report = ReleaseReport::new(all);
+
+  let decisions = mono.decisions(&plan)?;
+  let mut final_sizes = std::collections::BTreeMap::new();
+  for ((id, (_, changelog)), decided) in plan.incrs().iter().zip(decisions) {
     let proj = mono.get_project(id)?;
     let name = proj.name().to_string();
-    let curt_config = mono.config();
-    let prev_config = curt_config.slice_to_prev(mono.repo())?;
 
-    let curt_vers = curt_config
-      .get_value(id)
-      .with_context(|| format!("Unable to find project {} value.", id))?
-      .unwrap_or_else(|| panic!("No such project {}.", id));
-    let prev_vers = prev_config.get_value(id).with_context(|| format!("Unable to find prev {} value.", id))?;
-    let new_vers = if size == &Size::Empty {
-      output.write_no_change(all, false, name.clone(), prev_vers.clone(), curt_vers.clone());
-      curt_vers
-    } else if let Some(prev_vers) = prev_vers {
-      if size.is_failure() {
-        bail!("Couldn't parse conventional commit(s): {}", failed_hashes(&plan));
+    let Decided { prev: prev_vers, curt: curt_vers, decision } = decided?;
+    if let Some(released) = decision.released(&curt_vers)? {
+      proj.verify_restrictions(&released)?;
+    }
+    let new_vers = match decision {
+      Decision::Unchanged => {
+        report.push(ReleaseEvent::NoChange { locked: false, name, prev: prev_vers, curt: curt_vers.clone() });
+        curt_vers
       }
-      let target = size.apply(&prev_vers)?;
-
-      if Size::less_than(&curt_vers, &target)? {
-        proj.verify_restrictions(&target)?;
-        mono.set_by_id(id, &target)?;
-        output.write_changed(name.clone(), prev_vers.clone(), curt_vers.clone(), target.clone());
-        target
-      } else {
-        proj.verify_restrictions(&curt_vers)?;
+      Decision::Fail => bail!("Couldn't parse conventional commit(s): {}", plan.failed_hashes()),
+      Decision::Bump { prev, target } => {
+        mono.set_by_id(id, target.as_str())?;
+        report.push(ReleaseEvent::Changed {
+          name,
+          prev: prev.to_string(),
+          curt: curt_vers,
+          target: target.to_string()
+        });
+        target.into_string()
+      }
+      Decision::Forward { prev, target, .. } => {
         if locktags {
-          output.write_no_change(all, true, name.clone(), Some(prev_vers.clone()), curt_vers.clone());
+          mono.lock_by_id(id, &curt_vers)?;
+          report.push(ReleaseEvent::NoChange {
+            locked: true,
+            name,
+            prev: Some(prev.to_string()),
+            curt: curt_vers.clone()
+          });
         } else {
           mono.forward_by_id(id, &curt_vers)?;
-          output.write_forward(all, name.clone(), prev_vers.clone(), curt_vers.clone(), target.clone());
+          report.push(ReleaseEvent::Forward {
+            name,
+            prev: prev.to_string(),
+            curt: curt_vers.clone(),
+            target: target.into_string()
+          });
         }
         curt_vers
       }
-    } else {
-      proj.verify_restrictions(&curt_vers)?;
-      if locktags {
-        output.write_no_change(all, true, name.clone(), prev_vers.clone(), curt_vers.clone());
-      } else {
-        mono.forward_by_id(id, &curt_vers)?;
-        output.write_new(all, name.clone(), curt_vers.clone());
+      Decision::New => {
+        if locktags {
+          mono.lock_by_id(id, &curt_vers)?;
+          report.push(ReleaseEvent::NoChange { locked: true, name, prev: prev_vers, curt: curt_vers.clone() });
+        } else {
+          mono.forward_by_id(id, &curt_vers)?;
+          report.push(ReleaseEvent::New { name, curt: curt_vers.clone() });
+        }
+        curt_vers
       }
-      curt_vers
     };
 
     if let Some(wrote) = mono.write_changelog(id, changelog, &new_vers).await? {
-      output.write_logged(wrote);
+      report.push(ReleaseEvent::Logged(wrote));
     }
 
     final_sizes.insert(id.clone(), new_vers);
@@ -375,116 +246,82 @@ pub async fn release(
 
   match dry {
     Engagement::Full => {
-      mono.commit(true, pause)?;
+      let committed = mono.commit(true, pause)?;
       if pause {
-        output.write_pause();
+        report.push(ReleaseEvent::Pause);
       } else {
-        output.write_commit();
-        output.write_done();
+        if committed {
+          report.push(ReleaseEvent::Commit);
+        }
+        report.push(ReleaseEvent::Done);
       }
     }
     Engagement::Changelog => {
       mono.write_changelogs()?;
-      output.write_wrote_changelogs();
+      report.push(ReleaseEvent::WroteChangelogs);
     }
     Engagement::Dry => {
-      output.write_dry();
+      report.push(ReleaseEvent::Dry);
     }
   }
 
-  output.commit();
-  Ok(())
+  output::emit(&report.render())
 }
 
 pub fn resume(user_pref_vcs: Option<VcsRange>) -> Result<()> {
-  let vcs = combine_vcs(user_pref_vcs, VcsLevel::None, VcsLevel::Smart, VcsLevel::Local, VcsLevel::Smart)?;
-  let output = Output::new();
-  let mut output = output.resume();
+  let vcs = combine_vcs(user_pref_vcs, PREFER_SMART_NEED_LOCAL)?;
 
-  let mut commit: CommitState = {
-    let file = File::open(".versio-paused")?;
-    let reader = BufReader::new(file);
-    let commit: CommitState = serde_json::from_reader(reader)?;
-
-    // We must remove the pausefile before resuming, or else it will be committed.
-    remove_file(".versio-paused")?;
-    commit
-  };
-  let repo = Repo::open(".", VcsState::new(vcs.max(), false), commit.commit_config().clone())?;
-  commit.resume(&repo)?;
-
-  output.write_done()?;
-  output.commit()?;
-
-  Ok(())
+  let commit = paused::read()?;
+  let repo = Repo::open(".", VcsState::writing(vcs.max()), commit.commit_config().clone())?;
+  // A failed resume goes back to the paused state, with the paused file and the written files, so that the release
+  // can be resumed again, or aborted.
+  repo.push_branch_if_ahead().context("The release is still paused")?;
+  let committed = commit.resume(&repo, Written::Keep).context("The release is still paused")?;
+  // Only once the release is done: a failed resume can be tried again.
+  remove_file(PAUSED_FILE)?;
+  if committed {
+    output::emit("Changes committed.\n")?;
+  }
+  output::emit("Release complete.\n")
 }
 
 pub fn abort() -> Result<()> {
-  remove_file(".versio-paused")?;
-  println!("Release aborted. You may need to rollback your VCS \n(i.e `git checkout -- .`)");
-  Ok(())
+  remove_file(PAUSED_FILE)?;
+  output::emit("Release aborted. You may need to rollback your VCS \n(i.e `git checkout -- .`)\n")
 }
 
 pub fn sanity_check() -> Result<()> {
-  if Path::new(".versio-paused").exists() {
-    bail!("versio is paused: use `release --resume` or `--abort`.")
-  } else {
-    Ok(())
-  }
+  if Path::new(PAUSED_FILE).exists() { bail!("versio is paused: use `release --resume` or `--abort`.") } else { Ok(()) }
 }
 
-fn with_opts(
-  user_pref_vcs: Option<VcsRange>, my_pref_lo: VcsLevel, my_pref_hi: VcsLevel, my_reqd_lo: VcsLevel,
-  my_reqd_hi: VcsLevel, ignore_current: bool
-) -> Result<Mono> {
-  let vcs = combine_vcs(user_pref_vcs, my_pref_lo, my_pref_hi, my_reqd_lo, my_reqd_hi)?;
-  Mono::here(VcsState::new(vcs.max(), ignore_current))
+/// The VCS levels of a command: unless the user chooses, it runs at up to `prefer`; it needs at least `require`.
+/// Every command prefers no less than None, and accepts up to Smart.
+struct Levels {
+  prefer: VcsLevel,
+  require: VcsLevel
 }
 
-fn build(
-  user_pref_vcs: Option<VcsRange>, my_pref_lo: VcsLevel, my_pref_hi: VcsLevel, my_reqd_lo: VcsLevel,
-  my_reqd_hi: VcsLevel
-) -> Result<Mono> {
-  with_opts(user_pref_vcs, my_pref_lo, my_pref_hi, my_reqd_lo, my_reqd_hi, false)
+const PREFER_NONE: Levels = Levels { prefer: VcsLevel::None, require: VcsLevel::None };
+const PREFER_LOCAL: Levels = Levels { prefer: VcsLevel::Local, require: VcsLevel::None };
+const PREFER_SMART: Levels = Levels { prefer: VcsLevel::Smart, require: VcsLevel::None };
+const PREFER_LOCAL_NEED_LOCAL: Levels = Levels { prefer: VcsLevel::Local, require: VcsLevel::Local };
+const PREFER_SMART_NEED_LOCAL: Levels = Levels { prefer: VcsLevel::Smart, require: VcsLevel::Local };
+
+/// Opens the monorepo for a command that only reads it.
+fn with_opts(user_pref_vcs: Option<VcsRange>, levels: Levels, ignore_current: bool) -> Result<Mono> {
+  let vcs = combine_vcs(user_pref_vcs, levels)?;
+  Mono::here(VcsState::reading(vcs.max(), ignore_current))
 }
 
-fn combine_vcs(
-  user_pref_vcs: Option<VcsRange>, my_pref_lo: VcsLevel, my_pref_hi: VcsLevel, my_reqd_lo: VcsLevel,
-  my_reqd_hi: VcsLevel
-) -> Result<VcsRange> {
-  let pref_vcs = user_pref_vcs.unwrap_or_else(move || VcsRange::new(my_pref_lo, my_pref_hi));
-  let reqd_vcs = VcsRange::new(my_reqd_lo, my_reqd_hi);
+/// Opens the monorepo for a command that commits what it changes (`set` and `release`): those ignore
+/// `--no-current`, as a commit needs a clean working tree, and warn that they do.
+fn for_writing(user_pref_vcs: Option<VcsRange>, levels: Levels) -> Result<Mono> {
+  let vcs = combine_vcs(user_pref_vcs, levels)?;
+  Mono::here(VcsState::writing(vcs.max()))
+}
+
+fn combine_vcs(user_pref_vcs: Option<VcsRange>, levels: Levels) -> Result<VcsRange> {
+  let pref_vcs = user_pref_vcs.unwrap_or_else(|| VcsRange::new(VcsLevel::None, levels.prefer));
+  let reqd_vcs = VcsRange::new(levels.require, VcsLevel::Smart);
   VcsRange::detect_and_combine(&pref_vcs, &reqd_vcs)
-}
-
-pub fn failed_hashes(plan: &Plan) -> String {
-  let mut commits =
-    plan.info().failed_commits().iter().rev().take(5).map(|c| c.id()[.. 7].to_string()).collect::<Vec<_>>().join(",");
-  if plan.info().failed_commits().len() > 5 {
-    commits.push_str(",...");
-  }
-  if commits.is_empty() {
-    // This shouldn't happen.
-    commits.push_str("<unfound>");
-  }
-
-  commits
-}
-
-pub enum NameMatch {
-  Partial(String),
-  Exact(String),
-  None
-}
-
-impl NameMatch {
-  pub fn from(part: &Option<String>, exact: &Option<String>) -> NameMatch {
-    if let Some(n) = part.as_ref() {
-      NameMatch::Partial(n.clone())
-    } else if let Some(n) = exact.as_ref() {
-      NameMatch::Exact(n.clone())
-    } else {
-      NameMatch::None
-    }
-  }
 }

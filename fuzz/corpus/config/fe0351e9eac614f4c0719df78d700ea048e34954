@@ -1,0 +1,20 @@
+options:
+  prev_tag: "versio-prev"
+
+projects:
+  - name: "workflows"
+    id: 0
+    includes:
+      - "wf/*.yml"
+    depends:
+      1:
+        size: "match"
+        files:
+          - file: "wf/main.yml"
+            pattern: 'uses: +\./actions/alpha +# +v(\d+\.\d+\.\d+)'
+    tag_prefix:  !7 ""
+    version:
+      file: "Version.toml"
+      toml: "package.version"
+    changelog:
+ 777777777777777]7  7 7

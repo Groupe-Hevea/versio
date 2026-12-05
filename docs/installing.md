@@ -1,55 +1,56 @@
 # Installing
 
-We've tried to make Versio as self-contained as possible, to make it
-easy to install and run. Depending on your computer's configuration,
-though, you may need to additionally install some dependencies. Here
-we'll help you get those satisfied quickly, so that Versio can run as
-soon as you're ready.
+Versio is a single static binary.
 
-## Versio Itself
+## Requirements
 
-The easiest way to install Versio is to just download the latest binary
-from our [Releases page](https://github.com/chaaz/versio/releases). On
-Windows (and rarely on Linux and MacOS), you may also need to install
-GnuPG.
+- `git` in the `PATH`, for releases and at the `remote` and `smart` VCS
+  levels: Versio reads repositories by itself, but commits, tags and
+  pushes with the `git` command, so that your git configuration
+  (signing, credentials) applies. The identity of the release commit and
+  tag comes from the `commit` config (see [the reference](./reference.md)),
+  not from `user.name` and `user.email`.
+- `bash`, if your configuration uses hooks or `get`/`set` commands.
 
-Versio is written in the Rust programming languague. If you have the
-[Rust](https://www.rust-lang.org/tools/install) development environment
-installed, you can build Versio from the source:
+## Versio itself
+
+Download the binary for your platform from the
+[Releases page](https://github.com/Groupe-Hevea/versio/releases), and
+check it against the `SHA256SUMS` file published alongside:
+
+| Platform                 | Asset                                  |
+| ------------------------ | -------------------------------------- |
+| Linux x86_64 (static)    | `versio__x86_64-unknown-linux-musl`    |
+| Linux arm64 (static)     | `versio__aarch64-unknown-linux-musl`   |
+| macOS Apple Silicon      | `versio__aarch64-apple-darwin`         |
+| macOS Intel              | `versio__x86_64-apple-darwin`          |
+
+Each binary also carries a build provenance attestation, which proves it
+was built by this repository's release workflow:
 
 ```
-$ cargo install versio
+gh attestation verify versio__x86_64-unknown-linux-musl --repo Groupe-Hevea/versio
 ```
 
-There may be caveats building for your particular platform: see
-[Platform-specific help](./contributing.md#platform-specific-help)
-in our contributions document.
+The Linux binaries are statically linked: they don't depend on the
+system's libc, and run on any distribution.
 
-## GnuPG
+```
+curl -fsSL -o ~/.local/bin/versio \
+  https://github.com/Groupe-Hevea/versio/releases/download/<version>/versio__x86_64-unknown-linux-musl
+chmod +x ~/.local/bin/versio
+```
 
-Older versions of Versio (0.7 and earlier) required GnuPG (a.k.a. _GPG_)
-to be installed, which introduced some complexity in their requirements.
-However, Versio is now built using a secure
-[OpenPGP](https://www.openpgp.org/) library, and works with any
-OpenPGP-compatible security software (including GPG).
+The first time you run the binary on macOS, you may need to allow it to
+run.
 
-If you've been using an older version of Versio with GPG, and would like
-to upgrade, read the current [VCS Signing](signing.md) page to learn how
-to use GPG to create and configure an OpenPGP-compatible key file for
-use with Versio.
+## From source
 
-### MacOS
+With the [Rust](https://www.rust-lang.org/tools/install) toolchain:
 
-The first time you run the `versio` binary, you may need to allow MacOS
-to run it.
+```
+cargo install --locked --git https://github.com/Groupe-Hevea/versio
+```
 
-## Windows
-
-Windows may require the Visual Studio runtime to be installed: see
-[here](https://www.microsoft.com/en-us/download/details.aspx?id=52685)
-for instructions for installing. You are probably missing this runtime
-if you see the error "VCRUNTIME140.dll is missing" when you try to run
-the `versio.exe` binary.
-
-The first time you run the `versio.exe` binary, you may need to allow
-Windows to run it.
+See the [contributing guide](./contributing.md) to build the release
+binaries yourself.

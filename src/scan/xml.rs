@@ -1,33 +1,29 @@
 //! Utilities to find a mark in a XML file.
 
-use crate::bail;
 use crate::errors::Result;
 use crate::mark::Mark;
-#[cfg(test)]
-use crate::scan::parts::ToPart;
-use crate::scan::parts::{is_match_str, IntoPartVec, Part};
 use crate::scan::Scanner;
+use crate::scan::parts::{Part, is_match_str, parse_path};
 use xmlparser::{ElementEnd, Token, Tokenizer};
 
+#[derive(Clone, Debug)]
 pub struct XmlScanner {
   target: Vec<Part>
 }
 
 impl XmlScanner {
-  pub fn new(target: &str) -> XmlScanner { XmlScanner { target: target.into_part_vec() } }
+  pub fn build(parts: Vec<Part>) -> XmlScanner { XmlScanner { target: parts } }
 
-  #[cfg(test)]
-  pub fn from_parts(target: &[&dyn ToPart]) -> XmlScanner { XmlScanner { target: target.into_part_vec() } }
+  pub fn new(target: &str) -> XmlScanner { XmlScanner { target: parse_path(target) } }
 }
 
 impl Scanner for XmlScanner {
-  fn build(parts: Vec<Part>) -> XmlScanner { XmlScanner { target: parts } }
-  fn find(&self, data: &str) -> Result<Mark> { scan_xml(data, self.target.clone()) }
+  fn find(&self, data: &str) -> Result<Mark> { scan_xml(data, &self.target) }
 }
 
-fn scan_xml<P: IntoPartVec>(data: &str, loc: P) -> Result<Mark> {
-  let mut parts = loc.into_part_vec();
-  parts.reverse();
+fn scan_xml(data: &str, target: &[Part]) -> Result<Mark> {
+  // The parts still expected, the next one first.
+  let mut parts = target;
 
   if parts.is_empty() {
     bail!("No parts found for XML spec");
@@ -39,8 +35,8 @@ fn scan_xml<P: IntoPartVec>(data: &str, loc: P) -> Result<Mark> {
   for token in Tokenizer::from(data) {
     match token? {
       Token::ElementStart { local, .. } => {
-        if extra_depth == 0 && is_match_str(local.as_str(), parts.last()) {
-          parts.pop();
+        if extra_depth == 0 && is_match_str(local.as_str(), parts.first()) {
+          parts = &parts[1 ..];
           if parts.is_empty() {
             on_target = true;
           }
@@ -52,20 +48,22 @@ fn scan_xml<P: IntoPartVec>(data: &str, loc: P) -> Result<Mark> {
         if extra_depth > 0 {
           extra_depth -= 1;
         } else {
-          bail!("Couldn't find version in XML: still expecting {:?}", parts);
+          bail!("Couldn't find version in XML: still expecting {:?}", reversed(parts));
         }
       }
-      Token::Text { text } => {
-        if on_target {
-          return Ok(Mark::new(text.as_str().into(), text.start()));
-        }
+      // The text of an element inside the target isn't the target's.
+      Token::Text { text } if on_target && extra_depth == 0 => {
+        return Ok(Mark::new(text.as_str().into(), text.start()));
       }
       _ => ()
     }
   }
 
-  bail!("Couldn't find version at end of XML: still expecting {:?}", parts)
+  bail!("Couldn't find version at end of XML: still expecting {:?}", reversed(parts))
 }
+
+/// The parts still expected, as the errors have always listed them: the next one last.
+fn reversed(parts: &[Part]) -> Vec<&Part> { parts.iter().rev().collect() }
 
 fn is_ending(end: &ElementEnd) -> bool { matches!(end, ElementEnd::Close(..) | ElementEnd::Empty) }
 
@@ -73,6 +71,7 @@ fn is_ending(end: &ElementEnd) -> bool { matches!(end, ElementEnd::Close(..) | E
 mod test {
   use super::XmlScanner;
   use crate::scan::Scanner;
+  use crate::scan::parts::Part;
 
   #[test]
   fn test_xml() {
@@ -105,9 +104,19 @@ mod test {
   <the.version>1.2.3</version>
 </_0>"#;
 
-    let mark = XmlScanner::from_parts(&[&"_0", &"the.version"]).find(doc).unwrap();
+    let mark = XmlScanner::build(vec![Part::Map("_0".into()), Part::Map("the.version".into())]).find(doc).unwrap();
     assert_eq!("1.2.3", mark.value());
     assert_eq!(21, mark.start());
+  }
+
+  /// The text of the target is its own, not the one of an element inside it.
+  #[test]
+  fn test_xml_text_of_a_child_is_not_the_value() {
+    let doc = "<project><version><x>9.9.9</x>1.2.3</version></project>";
+    let mark = XmlScanner::new("project.version").find(doc).unwrap();
+    assert_eq!((mark.value(), mark.start()), ("1.2.3", 30));
+
+    assert!(XmlScanner::new("project.version").find("<project><version><x>9.9.9</x></version></project>").is_err());
   }
 
   #[test]

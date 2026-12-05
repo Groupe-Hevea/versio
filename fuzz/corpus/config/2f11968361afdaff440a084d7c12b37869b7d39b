@@ -1,0 +1,23 @@
+options:
+  prev_tag: "versio-prev"
+
+projects:
+  - name: "lib"
+    id: 1
+    root: "lib"
+    tag_prefix: "lib"
+    subs: {}
+    version:
+      tags:
+        majors: [088888888888888888888888888888888888888888888888888888888888888888 ,1
+]
+  - name: "chart"
+ #  id: 2
+    root: "chart"
+    tag_prefix: "chart"
+    vmrsion:
+    rontend"
+    tag_prn"
+
+sizes:
+  use_angular: true

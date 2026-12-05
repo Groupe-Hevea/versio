@@ -1,0 +1,393 @@
+---
+source: src/config/golden_tests.rs
+expression: report
+---
+unknown location key:
+  error: line 5 column 25: unknown field `colour`, expected one of file, tags, json, yaml, toml, xml, pattern, format, optional, get, set
+ --> <input>:5:25
+  |
+3 |     id: 1
+4 |     tag_prefix: p
+5 |     version: { file: f, colour: blue }
+  |                         ^ unknown field `colour`, expected one of file, tags, json, yaml, toml, xml, pattern, format, optional, get, set
+file and tags:
+  error: line 5 column 14: can't have both 'file' and 'tags' for location
+ --> <input>:5:14
+  |
+3 |     id: 1
+4 |     tag_prefix: p
+5 |     version: { file: f, tags: { default: 1.0.0 } }
+  |              ^ can't have both 'file' and 'tags' for location
+file and get:
+  error: line 5 column 14: can't have both 'file' and 'get'/'set' for location
+ --> <input>:5:14
+  |
+3 |     id: 1
+4 |     tag_prefix: p
+5 |     version: { file: f, get: cat f, set: tee f }
+  |              ^ can't have both 'file' and 'get'/'set' for location
+tags and set:
+  error: line 5 column 14: can't have both 'tags' and 'get'/'set' for location
+ --> <input>:5:14
+  |
+3 |     id: 1
+4 |     tag_prefix: p
+5 |     version: { tags: { default: 1.0.0 }, get: cat f, set: tee f }
+  |              ^ can't have both 'tags' and 'get'/'set' for location
+tags and format:
+  error: line 5 column 14: can't have 'format' in 'tags' location
+ --> <input>:5:14
+  |
+3 |     id: 1
+4 |     tag_prefix: p
+5 |     version: { tags: { default: 1.0.0 }, format: x }
+  |              ^ can't have 'format' in 'tags' location
+get without set:
+  error: line 5 column 14: must have 'set' with 'get' for location
+ --> <input>:5:14
+  |
+3 |     id: 1
+4 |     tag_prefix: p
+5 |     version: { get: cat f }
+  |              ^ must have 'set' with 'get' for location
+set without get:
+  error: line 5 column 14: must have 'get' with 'set' for location
+ --> <input>:5:14
+  |
+3 |     id: 1
+4 |     tag_prefix: p
+5 |     version: { set: tee f }
+  |              ^ must have 'get' with 'set' for location
+no location:
+  error: line 5 column 14: must have 'file', 'tags', or 'get'/'set' for location
+ --> <input>:5:14
+  |
+3 |     id: 1
+4 |     tag_prefix: p
+5 |     version: { format: x }
+  |              ^ must have 'file', 'tags', or 'get'/'set' for location
+pattern and parts:
+  error: line 5 column 14: can't have both 'pattern' and parts field
+ --> <input>:5:14
+  |
+3 |     id: 1
+4 |     tag_prefix: p
+5 |     version: { file: f, pattern: x, json: version }
+  |              ^ can't have both 'pattern' and parts field
+several formats:
+  error: line 5 column 14: can't have more than one of 'json', 'yaml', 'toml' and 'xml' for location
+ --> <input>:5:14
+  |
+3 |     id: 1
+4 |     tag_prefix: p
+5 |     version: { file: f, json: a, toml: b }
+  |              ^ can't have more than one of 'json', 'yaml', 'toml' and 'xml' for location
+optional tags:
+  error: line 5 column 14: only 'file' locations can be optional
+ --> <input>:5:14
+  |
+3 |     id: 1
+4 |     tag_prefix: p
+5 |     version: { tags: { default: 1.0.0 }, optional: true }
+  |              ^ only 'file' locations can be optional
+optional false on tags:
+  error: line 5 column 14: only 'file' locations can be optional
+ --> <input>:5:14
+  |
+3 |     id: 1
+4 |     tag_prefix: p
+5 |     version: { tags: { default: 1.0.0 }, optional: false }
+  |              ^ only 'file' locations can be optional
+optional false on get/set:
+  error: line 5 column 14: only 'file' locations can be optional
+ --> <input>:5:14
+  |
+3 |     id: 1
+4 |     tag_prefix: p
+5 |     version: { get: cat f, set: tee f, optional: false }
+  |              ^ only 'file' locations can be optional
+optional version:
+  the version of project 1 can't be optional
+unknown tags spec:
+  error: line 5 column 22: data did not match any variant of untagged enum TagSpec
+ --> <input>:5:22
+  |
+3 |     id: 1
+4 |     tag_prefix: p
+5 |     version: { tags: { latest: true } }
+  |                      ^ data did not match any variant of untagged enum TagSpec
+bad changelog:
+  error: line 6 column 5: invalid type: sequence, expected a changelog config
+ --> <input>:6:5
+  |
+4 |     tag_prefix: p
+5 |     version: { file: f }
+6 |     changelog: [a]
+  |     ^ invalid type: sequence, expected a changelog config
+bad labels:
+  error: line 6 column 13: invalid type: map, expected a string or list
+ --> <input>:6:13
+  |
+4 |     tag_prefix: p
+5 |     version: { file: f }
+6 |     labels: { a: b }
+  |             ^ invalid type: map, expected a string or list
+bad relative size:
+  error: line 6 column 27: unknown relative size "huge", expected one of match, major, minor, patch, none
+ --> <input>:6:27
+  |
+4 |     tag_prefix: p
+5 |     version: { file: f }
+6 |     depends: { 2: { size: huge } }
+  |                           ^ unknown relative size "huge", expected one of match, major, minor, patch, none
+bad floating tag:
+  error: line 6 column 21: unknown variant `patch`, expected one of major, minor
+ --> <input>:6:21
+  |
+4 |     tag_prefix: p
+5 |     version: { file: f }
+6 |     floating_tags: [patch]
+  |                     ^ unknown variant `patch`, expected one of major, minor
+floating tags without prefix:
+  project 1 has floating_tags but no tag_prefix
+negative id:
+  error: line 3 column 9: invalid project id -1
+ --> <input>:3:9
+  |
+1 | projects:
+2 |   - name: p
+3 |     id: -1
+  |         ^ invalid project id -1
+4 |     tag_prefix: p
+5 |     version: { file: f }
+  |
+malformed id:
+  error: line 3 column 9: invalid project id "1 [2"
+ --> <input>:3:9
+  |
+1 | projects:
+2 |   - name: p
+3 |     id: "1 [2"
+  |         ^ invalid project id "1 [2"
+4 |     tag_prefix: p
+5 |     version: { file: f }
+  |
+missing name:
+  error: line 4 column 5: missing field `name`
+ --> <input>:4:5
+  |
+2 |   - id: 1
+3 |     tag_prefix: p
+4 |     version: { file: f }
+  |     ^ missing field `name`
+missing version:
+  error: line 4 column 5: missing field `version`
+ --> <input>:4:5
+  |
+2 |   - name: p
+3 |     id: 1
+4 |     tag_prefix: p
+  |     ^ missing field `version`
+illegal tag prefix:
+  illegal tag_prefix "a*b"
+duplicate id:
+  id 1 is duplicated
+duplicate name:
+  name p is duplicated
+duplicate tag prefix:
+  tag_prefix p is duplicated
+duplicate kind:
+  error: line 2 column 3: Duplicated kind "feat".
+ --> <input>:2:3
+  |
+1 | sizes:
+2 |   major: [feat]
+  |   ^ Duplicated kind "feat".
+3 |   minor: [FEAT]
+  |
+unknown sizes key:
+  error: line 2 column 3: unknown field `huge`, expected one of use_angular, fail, major, minor, patch, none, empty
+ --> <input>:2:3
+  |
+1 | sizes:
+2 |   huge: [feat]
+  |   ^ unknown field `huge`, expected one of use_angular, fail, major, minor, patch, none, empty
+unknown size:
+  error: line 2 column 10: expected sequence start
+ --> <input>:2:10
+  |
+1 | sizes:
+2 |   minor: feat
+  |          ^ expected sequence start
+bad commit:
+  error: line 1 column 9: expected mapping start
+ --> <input>:1:9
+  |
+1 | commit: "message"
+  |         ^ expected mapping start
+unknown top-level key:
+  error: line 6 column 1: unknown field `colour`, expected one of options, projects, commit, sizes
+ --> <input>:6:1
+  |
+4 |     tag_prefix: p
+5 |     version: { file: f }
+6 | colour: blue
+  | ^ unknown field `colour`, expected one of options, projects, commit, sizes
+unknown project key:
+  error: line 6 column 5: unknown field `colour`, expected one of name, id, root, includes, excludes, depends, changelog, version, also, labels, tag_prefix, tag_prefix_separator, floating_tags, subs, hooks
+ --> <input>:6:5
+  |
+4 |     tag_prefix: p
+5 |     version: { file: f }
+6 |     colour: blue
+  |     ^ unknown field `colour`, expected one of name, id, root, includes, excludes, depends, changelog, version, also, labels, tag_prefix, tag_prefix_separator, floating_tags, subs, hooks
+unknown changelog key:
+  error: line 6 column 27: unknown field `colour`, expected one of file, template
+ --> <input>:6:27
+  |
+4 |     tag_prefix: p
+5 |     version: { file: f }
+6 |     changelog: { file: c, colour: blue }
+  |                           ^ unknown field `colour`, expected one of file, template
+unknown options key:
+  error: line 6 column 12: unknown field `brnach`, expected one of prev_tag, branch
+ --> <input>:6:12
+  |
+4 |     tag_prefix: p
+5 |     version: { file: f }
+6 | options: { brnach: main }
+  |            ^ unknown field `brnach`, expected one of prev_tag, branch
+unknown commit key:
+  error: line 6 column 11: unknown field `mesage`, expected one of message, author, email
+ --> <input>:6:11
+  |
+4 |     tag_prefix: p
+5 |     version: { file: f }
+6 | commit: { mesage: x }
+  |           ^ unknown field `mesage`, expected one of message, author, email
+unknown depends key:
+  error: line 6 column 21: unknown field `sizes`, expected one of files, size
+ --> <input>:6:21
+  |
+4 |     tag_prefix: p
+5 |     version: { file: f }
+6 |     depends: { 2: { sizes: minor } }
+  |                     ^ unknown field `sizes`, expected one of files, size
+unknown subs key:
+  error: line 6 column 13: unknown field `dir`, expected one of dirs, tops
+ --> <input>:6:13
+  |
+4 |     tag_prefix: p
+5 |     version: { tags: { majors: [0] } }
+6 |     subs: { dir: v<> }
+  |             ^ unknown field `dir`, expected one of dirs, tops
+subs dirs without placeholder:
+  the subs dirs "v" of project 1 must hold "<>" once, where the major version is
+subs dirs with two placeholders:
+  the subs dirs "v<>-<>" of project 1 must hold "<>" once, where the major version is
+subs of a sub id:
+  project 1 [2] can't have subs: its id is the one of a subproject
+unknown default tags key:
+  error: line 5 column 22: data did not match any variant of untagged enum TagSpec
+ --> <input>:5:22
+  |
+3 |     id: 1
+4 |     tag_prefix: p
+5 |     version: { tags: { default: 1.0.0, colour: blue } }
+  |                      ^ data did not match any variant of untagged enum TagSpec
+tags and pattern:
+  error: line 5 column 14: can't have 'pattern' or parts field in 'tags' location
+ --> <input>:5:14
+  |
+3 |     id: 1
+4 |     tag_prefix: p
+5 |     version: { tags: { default: 1.0.0 }, pattern: x }
+  |              ^ can't have 'pattern' or parts field in 'tags' location
+tags and parts:
+  error: line 5 column 14: can't have 'pattern' or parts field in 'tags' location
+ --> <input>:5:14
+  |
+3 |     id: 1
+4 |     tag_prefix: p
+5 |     version: { tags: { default: 1.0.0 }, json: version }
+  |              ^ can't have 'pattern' or parts field in 'tags' location
+get/set and pattern:
+  error: line 5 column 14: can't have 'pattern', parts field or 'format' in 'get'/'set' location
+ --> <input>:5:14
+  |
+3 |     id: 1
+4 |     tag_prefix: p
+5 |     version: { get: cat f, set: tee f, pattern: x }
+  |              ^ can't have 'pattern', parts field or 'format' in 'get'/'set' location
+get/set and parts:
+  error: line 5 column 14: can't have 'pattern', parts field or 'format' in 'get'/'set' location
+ --> <input>:5:14
+  |
+3 |     id: 1
+4 |     tag_prefix: p
+5 |     version: { get: cat f, set: tee f, toml: version }
+  |              ^ can't have 'pattern', parts field or 'format' in 'get'/'set' location
+get/set and format:
+  error: line 5 column 14: can't have 'pattern', parts field or 'format' in 'get'/'set' location
+ --> <input>:5:14
+  |
+3 |     id: 1
+4 |     tag_prefix: p
+5 |     version: { get: cat f, set: tee f, format: x }
+  |              ^ can't have 'pattern', parts field or 'format' in 'get'/'set' location
+unknown hook:
+  error: line 6 column 12: unknown hook `pre_tag`, expected one of: post_write
+ --> <input>:6:12
+  |
+4 |     tag_prefix: p
+5 |     version: { file: f }
+6 |     hooks: { pre_tag: echo }
+  |            ^ unknown hook `pre_tag`, expected one of: post_write
+negative index:
+  error: line 5 column 35: invalid index -1: an index can't be negative
+ --> <input>:5:35
+  |
+3 |     id: 1
+4 |     tag_prefix: p
+5 |     version: { file: f, json: [a, -1] }
+  |                                   ^ invalid index -1: an index can't be negative
+fractional index:
+  error: line 5 column 35: invalid index 1.5: an index is a whole number
+ --> <input>:5:35
+  |
+3 |     id: 1
+4 |     tag_prefix: p
+5 |     version: { file: f, json: [a, 1.5] }
+  |                                   ^ invalid index 1.5: an index is a whole number
+empty json parts:
+  error: line 5 column 31: empty parts target: it must name at least one key or index
+ --> <input>:5:31
+  |
+3 |     id: 1
+4 |     tag_prefix: p
+5 |     version: { file: f, json: [] }
+  |                               ^ empty parts target: it must name at least one key or index
+empty toml parts:
+  error: line 5 column 31: empty parts target: it must name at least one key or index
+ --> <input>:5:31
+  |
+3 |     id: 1
+4 |     tag_prefix: p
+5 |     version: { file: f, toml: [] }
+  |                               ^ empty parts target: it must name at least one key or index
+bad pattern:
+  error: line 5 column 14: invalid pattern "v(": unclosed group
+ --> <input>:5:14
+  |
+3 |     id: 1
+4 |     tag_prefix: p
+5 |     version: { file: f, pattern: "v(" }
+  |              ^ invalid pattern "v(": unclosed group
+pattern without a group:
+  error: line 5 column 14: pattern "v[0-9.]+" has no capture group for the version
+ --> <input>:5:14
+  |
+3 |     id: 1
+4 |     tag_prefix: p
+5 |     version: { file: f, pattern: "v[0-9.]+" }
+  |              ^ pattern "v[0-9.]+" has no capture group for the version

@@ -1,0 +1,24 @@
+options:
+  prev_tag: "versio-7rev"
+
+projects:
+  - name: "libc?"
+    id: 1
+    root: "lib"
+    tag_prefix: "lib"
+    subs: {}
+    version:
+      tags:
+       - majoib"yaml"
+      yaml: "version"
+
+  - name: "java"
+    id: 3
+    root: "java"
+   tag_prefix: "java"
+    version:
+     e: "pom.xml"
+      xml: "ppoject.version"
+
+sizes:
+  use_angular: true

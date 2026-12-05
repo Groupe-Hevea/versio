@@ -1,36 +1,36 @@
 {
   "release": {
-    "date": "{{release.date | date: "%Y-%m-%d"}}",
-    "version": "{{release.version}}",
+    "date": {{release.date | date: "%Y-%m-%d" | json}},
+    "version": {{release.version | json}},
     "deps" : [
       {%- for dep in release.deps %}
       {
-        "id": "{{dep.id}}",
-        "name": "{{dep.name}}",
+        "id": {{dep.id | json}},
+        "name": {{dep.name | json}}
       }{%- if forloop.last != true %},{%- endif %}
       {%- endfor %}
     ],
     "prs" : [
       {%- for pr in release.prs %}
       {
-        "title": "{{pr.title}}",
-        "name": "{{pr.name}}",
-        "size": "{{pr.size}}",
-        "href": "{{pr.href}}",
+        "title": {{pr.title | json}},
+        "name": {{pr.name | json}},
+        "size": {{pr.size | json}},
+        "href": {{pr.href | json}},
         "link": {{pr.link}},
         "commits": [
           {%- for commit in pr.commits %}
           {
-            "href": "{{commit.href}}",
+            "href": {{commit.href | json}},
             "link": {{commit.link}},
-            "shorthash": "{{commit.shorthash}}",
-            "size": "{{commit.size}}",
-            "summary": "{{commit.summary}}",
-            "message": "{{commit.message}}"
+            "shorthash": {{commit.shorthash | json}},
+            "size": {{commit.size | json}},
+            "summary": {{commit.summary | json}},
+            "message": {{commit.message | json}}
           }{%- if forloop.last != true %},{%- endif %}
           {%- endfor %}
         ]
-      }
+      }{%- if forloop.last != true %},{%- endif %}
       {%- endfor %}
     ]
   }

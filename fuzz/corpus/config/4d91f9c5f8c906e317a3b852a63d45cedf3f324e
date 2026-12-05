@@ -1,0 +1,11 @@
+
+options:
+  prev_tag: "release-prev"
+  branch: "main"
+
+commit:
+  																				: "web"
+    includes: ["src/**/*", "packagg.json"]
+    excludes: ["src/generated/**/*"]
+    laeps.toml"
+   

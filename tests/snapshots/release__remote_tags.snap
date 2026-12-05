@@ -1,0 +1,11 @@
+---
+source: tests/release.rs
+expression: sb.remote_tags()
+---
+alpha/v0.1.0 -> chore: initial import
+alpha/v0.2.0 -> chore(versio): generate release
+beta/v0.3.0 -> chore: initial import
+beta/v0.3.1 -> chore(versio): generate release
+v1.0.0 -> chore: initial import
+v1.1.0 -> chore(versio): generate release
+versio-prev -> chore(versio): generate release{"versions":{"0":"1.1.0","1":"0.2.0","2":"0.3.1"}}

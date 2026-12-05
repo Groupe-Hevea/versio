@@ -1,0 +1,7 @@
+
+projects:
+  - name: p
+    <<: [
+    labels: [1, true]
+    changelog: { f`le: 1, template: true }
+    hoajo2: [in true]

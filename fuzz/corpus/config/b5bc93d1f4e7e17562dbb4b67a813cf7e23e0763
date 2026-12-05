@@ -1,0 +1,9 @@
+options:
+  prev_tag: "versio-prev"
+
+projects:
+  -
+projects:
+  - name:root p
+    also:
+      - { file: 2, json: [a name:0B0] 

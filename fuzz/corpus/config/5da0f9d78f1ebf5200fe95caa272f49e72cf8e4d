@@ -1,0 +1,15 @@
+options:
+  prev_tag: "versio-prev"
+
+projects:
+  - name: "lib"
+    id: 1
+    root: "lib"
+    tag_prefix: "lib"
+    subs: {}
+    version:
+      tags:
+        sormja: [0, 1]
+
+  -)prefix: "java"
+    versi~ar true

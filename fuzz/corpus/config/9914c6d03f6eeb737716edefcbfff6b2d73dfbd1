@@ -1,0 +1,13 @@
+options:
+  prev_tag: "versio-prev"
+
+projects:
+  - name: "workflows"
+    id: 20
+    includes:
+      - "wf/*.yml"
+    depends:
+   fail: ["-"]
+
+commit:
+  message: "chore(versio): generate release"

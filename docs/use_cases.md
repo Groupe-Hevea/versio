@@ -193,6 +193,16 @@ you release. `versio release --dry-run` can be useful.
 
 ## CI/CD
 
+### Installing Versio
+
+The examples below install Versio in a GitHub Actions job from a release
+of this repository, as [Installing](./installing.md) does by hand: the
+step downloads the Linux x86_64 binary with the `SHA256SUMS` file,
+checks the binary against it and against its build provenance
+attestation, then puts it in the `PATH`. Replace `<version>` with the
+tag of the release to install; on an arm64 runner, take
+`versio__aarch64-unknown-linux-musl` instead.
+
 ### GitHub Action Matrixes
 
 If you are using a monorepo, you may want to perform the same build step
@@ -211,7 +221,17 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v3
       - name: Get versio
-        uses: chaaz/versio-actions/install@v1.3
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSIO_VERSION: "<version>"  # the tag of the release to install
+        run: |
+          mkdir -p "$RUNNER_TEMP/versio" && cd "$RUNNER_TEMP/versio"
+          gh release download "$VERSIO_VERSION" --repo Groupe-Hevea/versio \
+            --pattern versio__x86_64-unknown-linux-musl --pattern SHA256SUMS
+          sha256sum --check --ignore-missing SHA256SUMS
+          gh attestation verify versio__x86_64-unknown-linux-musl --repo Groupe-Hevea/versio
+          mv versio__x86_64-unknown-linux-musl versio && chmod +x versio
+          echo "$PWD" >> "$GITHUB_PATH"
       - name: Find npm matrix
         id: find-npm-matrix
         run: echo matrix={\"include\":$(versio -l none info -l npm -R -N)} >> $GITHUB_OUTPUT
@@ -258,10 +278,8 @@ project(s) version numbers.
 
 Note the use of `checkout@v3`, and the following `git fetch --unshallow`
 command, which is necessary to fill in the git history before `versio`
-is asked to analyze it. Also, we've provided a
-`versio-actions/install@v1.3` command which installs the `versio`
-command into the job. (Currently, the `versio-actions/install` action
-only works for linux-based runners.)
+is asked to analyze it. The "Get versio" step installs Versio as
+[described above](#installing-versio).
 
 ```
 ---
@@ -279,7 +297,17 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v3
       - name: Get versio
-        uses: chaaz/versio-actions/install@v1.3
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSIO_VERSION: "<version>"  # the tag of the release to install
+        run: |
+          mkdir -p "$RUNNER_TEMP/versio" && cd "$RUNNER_TEMP/versio"
+          gh release download "$VERSIO_VERSION" --repo Groupe-Hevea/versio \
+            --pattern versio__x86_64-unknown-linux-musl --pattern SHA256SUMS
+          sha256sum --check --ignore-missing SHA256SUMS
+          gh attestation verify versio__x86_64-unknown-linux-musl --repo Groupe-Hevea/versio
+          mv versio__x86_64-unknown-linux-musl versio && chmod +x versio
+          echo "$PWD" >> "$GITHUB_PATH"
       - name: Fetch history
         run: git fetch --unshallow
       - name: Check projects
@@ -320,7 +348,17 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v3
       - name: Get versio
-        uses: chaaz/versio-actions/install@v1.3
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSIO_VERSION: "<version>"  # the tag of the release to install
+        run: |
+          mkdir -p "$RUNNER_TEMP/versio" && cd "$RUNNER_TEMP/versio"
+          gh release download "$VERSIO_VERSION" --repo Groupe-Hevea/versio \
+            --pattern versio__x86_64-unknown-linux-musl --pattern SHA256SUMS
+          sha256sum --check --ignore-missing SHA256SUMS
+          gh attestation verify versio__x86_64-unknown-linux-musl --repo Groupe-Hevea/versio
+          mv versio__x86_64-unknown-linux-musl versio && chmod +x versio
+          echo "$PWD" >> "$GITHUB_PATH"
       - name: Fetch history
         run: git fetch --unshallow
       - name: Generate release

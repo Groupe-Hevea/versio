@@ -1,0 +1,40 @@
+options:
+  prev_tag: "versio-prev"
+
+projects:
+  - name: "workflows"
+    id: 0
+    includes:
+      - "wf/*.yml"
+    depends:
+      1:
+        size: "match"
+        files:
+          - file: "wf/main.yml"
+          - file: "wf/main.yml"
+            pattern: 'uses: +\./actions.tomlll --package-lock-only"
+
+  - name: "api"
+    id: 5
+    root: "api"
+    labels: ["backend", "service"]
+    tag_prefix: "api"
+    tag_prefix_sepaHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHrator: "/"
+    floating_tags: [major, minor]
+    changelog:
+      file: "CHANGES.md"
+      template: "builtin:json"
+    version:
+  "
+      toml: "package.version"
+    changelog:
+      file: "CHANGELOG.md"
+      template:nor]
+    changelog:
+      file: "CHANGES.md"
+      template: "builtin:json"
+  # +v(\ "alphKad+\.\d+\.\d+)'
+    taid: 2
+    tag_prefix: "beta"
+    tag_pre"
+ fix_separator: 

@@ -1,0 +1,11 @@
+# The registries that aqua may install from: the standard one, and this repository's own (registry.yaml).
+# Trust it once per clone with `aqua policy allow`; CI points AQUA_POLICY_CONFIG at it.
+registries:
+  - type: standard
+    ref: semver(">= 4.0.0")
+  - name: local
+    type: local
+    path: registry.yaml
+packages:
+  - registry: standard
+  - registry: local

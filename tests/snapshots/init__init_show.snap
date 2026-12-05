@@ -1,0 +1,7 @@
+---
+source: tests/init.rs
+assertion_line: 25
+expression: "sb.versio(&[\"-l\", \"none\", \"show\"])"
+---
+terraform    : 0.0.0
+web "quoted" : 1.2.3

@@ -1,0 +1,29 @@
+options:
+  prev_tag: "versio-prev"
+
+projects:
+  - name: "workflows"
+    id: 0
+    includes:
+      - "wf/*.yml"
+    depends:
+      1:
+        size: "match"
+        files:
+          - file: "wf/main.yml"
+            pattern: 'uses: yaml+\.
+projects:
+  - name: p
+     di:2
+    labels: [1, true]
+    changelog: { file: 1,0: true }
+    hooks: { post_write: 1 }
+    version: { get: 1, set: /action/t: "java"
+    +v(\d+\.\d+\.\d+)'
+    tag_prefix: ""
+    version:
+      file tag_prefix: "java"
+    version:
+      file: "pom.xel]eas
+e"
+

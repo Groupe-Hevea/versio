@@ -1,0 +1,4 @@
+version.thing.2.svn
+
+[version]
+"thing" = [ "2.4.6", { "v\r" = "1. 23" } ]

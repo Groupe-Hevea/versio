@@ -1,0 +1,11 @@
+---
+source: tests/smart.rs
+expression: "sb.versio_with(&[\"-l\", \"smart\", \"files\"], &env)"
+---
+fix : actions/beta/index.js
+feat : actions/alpha/action.sh
+fix : actions/alpha/action.sh
+docs : README.md
+docs : actions/beta/NOTES.md
+fix : actions/beta/index.js
+feat : actions/alpha/action.sh

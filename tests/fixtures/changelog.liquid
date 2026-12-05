@@ -1,0 +1,13 @@
+## {{ project.name }}
+<!-- ### VERSIO BEGIN CONTENT ### -->
+### {{ release.version }}
+{% for pr in release.prs -%}
+{% for commit in pr.commits -%}
+- {{ commit.size }}: {{ commit.summary }}
+{% endfor -%}
+{% endfor -%}
+{% for dep in release.deps -%}
+- dep {{ dep.name }}
+{% endfor -%}
+{{ old_content }}
+<!-- ### VERSIO END CONTENT ### -->

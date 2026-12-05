@@ -1,0 +1,39 @@
+---
+source: tests/commands.rs
+expression: report
+---
+-l local -m none -x local show
+  error: the argument '--vcs-level <VCS_LEVEL>' cannot be used with:
+    --vcs-level-min <VCS_LEVEL_MIN>
+    --vcs-level-max <VCS_LEVEL_MAX>
+-m none show
+  error: the following required arguments were not provided:
+    --vcs-level-max <VCS_LEVEL_MAX>
+-x local show
+  error: the following required arguments were not provided:
+    --vcs-level-min <VCS_LEVEL_MIN>
+get --prev
+  error: the following required arguments were not provided:
+    <--name <NAME>|--id <ID>|--exact <EXACT>>
+release --dry-run --pause commit
+  error: the argument '--dry-run' cannot be used with '--pause <PAUSE>'
+release --dry-run --resume
+  error: the argument '--dry-run' cannot be used with '--resume'
+release --dry-run --abort
+  error: the argument '--dry-run' cannot be used with '--abort'
+release --dry-run --changelog-only
+  error: the argument '--dry-run' cannot be used with '--changelog-only'
+release --changelog-only --pause commit
+  error: the argument '--changelog-only' cannot be used with '--pause <PAUSE>'
+release --changelog-only --resume
+  error: the argument '--changelog-only' cannot be used with '--resume'
+release --changelog-only --abort
+  error: the argument '--changelog-only' cannot be used with '--abort'
+release --lock-tags --pause commit
+  error: the argument '--lock-tags' cannot be used with '--pause <PAUSE>'
+release --lock-tags --resume
+  error: the argument '--lock-tags' cannot be used with '--resume'
+release --lock-tags --abort
+  error: the argument '--lock-tags' cannot be used with '--abort'
+release --resume --abort
+  error: the argument '--resume' cannot be used with '--abort'

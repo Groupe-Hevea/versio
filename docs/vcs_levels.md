@@ -17,7 +17,22 @@ There are four such levels, ordered from minimal to maximal:
 
 - **Remote**: The command interacts fully with the VCS system, including
   a guarantee that the local repository is fully synced with the remote
-  both before and after the command executes.
+  both before and after the command executes. Only `set` and `release`
+  (but `release --dry-run` and `release --changelog-only`, which commit
+  nothing) change the local repository to match the remote,
+  fast-forwarding the current branch and taking the remote's tags. A
+  branch ahead of the remote stays where it is: they work up to its local
+  HEAD, and push its commits along with their own. A branch that has
+  diverged from the remote is refused: pull or rebase it first. A command
+  that only reads (all the others, and the releases that commit nothing)
+  leaves the local branch, working tree and tags as they are, but follows
+  the same rule: it reads the commits of the remote branch from its
+  remote-tracking branch, or up to the local HEAD of a branch ahead of
+  the remote, as a release would, and refuses a diverged branch (the
+  versions of the projects still come from the working tree). It reads
+  the tags of the remote from a separate fetch, under
+  `refs/versio/tags/<remote>/`, in place of the local tags of the same
+  names.
 
 - **Smart**: As "Remote", but also applies intelligence that requires
   interaction with other VCS-related entities e.g. the GitHub API. For
@@ -47,19 +62,23 @@ portion of the operation it applies to.
 You could, for example, run `versio -l smart release --pause commit` to
 gather information and write new versions and changelogs based on pull
 request information from the remote GitHub API, but then run `versio -l
-local release --resume` to commit and tag only the local repo.
+local release --resume` to commit and tag only the local repo. At the
+remote levels, `--resume` pushes the current branch along with the tags
+whenever it has commits that the remote lacks, even if it commits
+nothing itself.
 
 ### Vs Current
 
-The `--no-current` flag only works on some commands, and only when the
-final VCS level is calculated as "local" (see "Calculation" below).
-Normally all commands at the "local" level will verify that the repo is
-current: i.e., it does not contain local modifications or untracked
-files. Some commands don't make any changes though, so it may be safe to
-run them without this check, depending on your workflow.
+The `--no-current` flag only works on the commands that make no changes
+(all but `set` and `release`), and only when the final VCS level is
+calculated as "local" or higher (see "Calculation" below). Normally all
+commands at those levels will verify that the repo is current: i.e., it
+does not contain local modifications or untracked files. Some commands
+don't make any changes though, so it may be safe to run them without
+this check, depending on your workflow.
 
-At a VCS level of "remote" or higher, the check is always done (the
-`--no-current` flag is ignored) because only a current repo can be
+`set` and `release` always do the check (they warn that they ignore
+`--no-current`), because only a current repo can be committed, and
 reconciled with remote changes. At the level of "none", the VCS isn't
 consulted in any case, so the flag is effectively ignored.
 
@@ -92,10 +111,11 @@ The `init` and `schema` commands do not interact with VCS, and so ignore
 all VCS levels.
 
 Most Versio commands try to find the `root` of a repository to run in:
-this is either the base directory of the local VCS (if any is detected),
-or it's the nearest (inclusive) ancestor from the current working
-directory that contains a `.versio.yaml` config file. If neither such
-directory can be found, then the current directory is used.
+at the "Local" level and above, this is the working tree of the
+repository; at the "None" level, it's the nearest (inclusive) ancestor
+of the current working directory that contains a `.versio.yaml` config
+file. If there is none, the commands that read the projects fail ("Not
+found in path: .versio.yaml").
 
 ## Detection
 
@@ -104,14 +124,18 @@ detected range like this:
 
 - The minimum of the range is always "None". The maximum of the range is
   at least "None".
-- If the working directory is a local working directory, and if the
-  directory is checked out of a branch, then the maximum is at least
-  "Local".
+- If the working directory is in a git repository (its working tree or
+  any directory under it), and if `HEAD` is a branch or is detached,
+  then the maximum is at least "Local".
 - Additionally, if the current branch has a configured remote, or if the
-  repository itself has exactly one remote, then the maximum is at least
-  "Remote".
-- Additionally, if the remote URL starts with "https://github.com/" or
-  "git@github.com:", then the maximum is "Smart".
+  repository itself has exactly one remote (with a detached `HEAD`,
+  only the latter), then the maximum is at least "Remote".
+- Additionally, if the fetch URL of that remote is a GitHub repository,
+  then the maximum is "Smart". Its host must be `github.com` (in any
+  case) and its path `<owner>/<repository>`, with or without `.git`
+  or a trailing `/`, whatever the form of the URL:
+  `https://github.com/acme/ci.git`, `https://bot@github.com/acme/ci`,
+  `ssh://git@github.com/acme/ci.git` or `git@github.com:acme/ci.git`.
 
 ## Options
 

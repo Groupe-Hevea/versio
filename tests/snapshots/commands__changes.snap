@@ -1,0 +1,15 @@
+---
+source: tests/commands.rs
+expression: "sb.versio(&[\"-l\", \"local\", \"changes\"])"
+---
+
+groups:
+  0: HEAD ([from versio-prev (else none)] -> 3acc1fa50d92e17515e8a13e585a4d3115315510)
+    commits:
+      3acc1fa50d92e17515e8a13e585a4d3115315510
+      8ecbd91c1fb60287f4903474d23bb20a90dad7ca
+      4e15e6955a79b27e36a1fa121d078c172a666d12
+      feca94264d7fcf78697b0396d9f189acab27717e
+    excludes:
+
+commits:

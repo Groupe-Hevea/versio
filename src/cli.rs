@@ -1,25 +1,26 @@
-//! The command-line options for the executable.
+//! The command-line options of the executable, and the command they run.
 
+use crate::commands::*;
+use crate::config::Ident;
+use crate::errors::Result;
+use crate::init::init;
+use crate::vcs::{VcsLevel, VcsRange};
 use clap::error::ErrorKind;
 use clap::{ArgGroup, CommandFactory, Parser, Subcommand, ValueEnum};
-use versio::commands::*;
-use versio::errors::Result;
-use versio::init::init;
-use versio::vcs::{VcsLevel, VcsRange};
 
 #[derive(Parser, Debug)]
 #[clap(author, version, about, long_about = None)]
 struct Cli {
   /// The VCS level
-  #[arg(short = 'l', long, value_enum)]
+  #[arg(short = 'l', long, value_enum, conflicts_with_all = ["vcs_level_min", "vcs_level_max"])]
   vcs_level: Option<VcsLevelArg>,
 
   /// The minimum VCS level
-  #[arg(short = 'm', long, value_enum)]
+  #[arg(short = 'm', long, value_enum, requires = "vcs_level_max")]
   vcs_level_min: Option<VcsLevelBound>,
 
   /// The maximum VCS level
-  #[arg(short = 'x', long, value_enum)]
+  #[arg(short = 'x', long, value_enum, requires = "vcs_level_min")]
   vcs_level_max: Option<VcsLevelBound>,
 
   /// Ignore local repo changes
@@ -92,7 +93,7 @@ enum Commands {
   #[command(group(ArgGroup::new("ident").args(["name", "id", "exact"]),))]
   Get {
     /// Whether to show prev versions
-    #[arg(short, long)]
+    #[arg(short, long, requires = "ident")]
     prev: bool,
 
     /// Only show the version number
@@ -172,13 +173,13 @@ enum Commands {
     #[arg(long)]
     abort: bool,
 
-    #[arg(short, long)]
+    #[arg(short, long, conflicts_with_all = ["pause", "resume", "abort", "changelog_only"])]
     dry_run: bool,
 
-    #[arg(short, long)]
+    #[arg(short, long, conflicts_with_all = ["pause", "resume", "abort"])]
     changelog_only: bool,
 
-    #[arg(short, long)]
+    #[arg(short, long, conflicts_with_all = ["pause", "resume", "abort"])]
     lock_tags: bool
   },
 
@@ -255,6 +256,15 @@ enum Commands {
 }
 
 impl Commands {
+  /// The name of a command that commits what it changes.
+  fn commits(&self) -> Option<&'static str> {
+    match self {
+      Self::Set { .. } => Some("set"),
+      Self::Release { .. } => Some("release"),
+      _ => None
+    }
+  }
+
   fn requires_sanity(&self) -> bool {
     match self {
       Self::Release { abort, resume, .. } => !*abort && !*resume,
@@ -268,10 +278,17 @@ enum PauseStage {
   Commit
 }
 
-pub async fn execute(early_info: &EarlyInfo) -> Result<()> {
+/// Runs the command of the command line from the root of the projects.
+pub async fn run() -> Result<()> {
+  let info = early_info()?;
+  std::env::set_current_dir(info.working_dir())?;
+  execute(&info).await
+}
+
+async fn execute(early_info: &EarlyInfo) -> Result<()> {
   let id_required = early_info.project_count() != 1;
   let cli = Cli::parse();
-  verify_cli(&cli, id_required)?;
+  verify_cli(&cli, id_required);
 
   if cli.command.requires_sanity() {
     sanity_check()?;
@@ -279,18 +296,17 @@ pub async fn execute(early_info: &EarlyInfo) -> Result<()> {
 
   let pref_vcs = parse_vcs(&cli);
   let no_current = cli.no_current;
+  if no_current && let Some(name) = cli.command.commits() {
+    eprintln!("Warning: `{}` ignores --no-current: it commits, so it needs a clean working tree.", name);
+  }
 
   match &cli.command {
     Commands::Check {} => check(pref_vcs, no_current)?,
     Commands::Get { prev, version_only, wide, name, exact, id } => {
-      let name_match = NameMatch::from(name, exact);
-      get(pref_vcs, *wide, *version_only, *prev, id.as_ref(), &name_match, no_current)?
+      get(pref_vcs, *wide, *version_only, *prev, &ident(id, name, exact), no_current)?
     }
     Commands::Show { prev, wide } => show(pref_vcs, *wide, *prev, no_current)?,
-    Commands::Set { name, exact, id, value } => {
-      let name_match = NameMatch::from(name, exact);
-      set(pref_vcs, id.as_ref(), &name_match, value)?
-    }
+    Commands::Set { name, exact, id, value } => set(pref_vcs, &ident(id, name, exact), value)?,
     Commands::Diff {} => diff(pref_vcs, no_current)?,
     Commands::Files {} => files(pref_vcs, no_current).await?,
     Commands::Changes {} => changes(pref_vcs, no_current).await?,
@@ -323,14 +339,15 @@ pub async fn execute(early_info: &EarlyInfo) -> Result<()> {
       show_version,
       show_tag_prefix
     } => {
-      let show = InfoShow::new()
-        .pick_all(*all)
-        .show_name(*show_name || *show_all)
-        .show_root(*show_root || *show_all)
-        .show_id(*show_id || *show_all)
-        .show_full_version(*show_full_version || *show_all)
-        .show_version(*show_version || *show_all)
-        .show_tag_prefix(*show_tag_prefix || *show_all);
+      let show = InfoShow {
+        pick_all: *all,
+        show_name: *show_name || *show_all,
+        show_root: *show_root || *show_all,
+        show_id: *show_id || *show_all,
+        show_full_version: *show_full_version || *show_all,
+        show_version: *show_version || *show_all,
+        show_tag_prefix: *show_tag_prefix || *show_all
+      };
 
       info(pref_vcs, id, name, exact, label, show, no_current)?
     }
@@ -341,65 +358,42 @@ pub async fn execute(early_info: &EarlyInfo) -> Result<()> {
   Ok(())
 }
 
-fn verify_cli(cli: &Cli, id_required: bool) -> Result<()> {
-  if cli.vcs_level.is_some() && (cli.vcs_level_min.is_some() || cli.vcs_level_max.is_some()) {
-    let mut cmd = Cli::command();
-    cmd.error(ErrorKind::ValueValidation, "Cannot use vcs-level-min or -max when vcs-level is set.").exit();
-  }
+/// Exits with a usage error, as clap does for the errors it finds itself.
+fn fail(msg: &str) -> ! { Cli::command().error(ErrorKind::ValueValidation, msg).exit() }
 
-  if cli.vcs_level_max.is_some() != cli.vcs_level_min.is_some() {
-    let mut cmd = Cli::command();
-    cmd.error(ErrorKind::ValueValidation, "vcs-level-min and vcs-level-max must both be set, or neither.").exit();
-  }
-
-  if let Commands::Get { prev, name, id, exact, .. } = &cli.command {
+/// Checks what depends on the config: the conflicts between options are declared to clap.
+fn verify_cli(cli: &Cli, id_required: bool) {
+  if let Commands::Get { name, id, exact, .. } = &cli.command {
     let is_idented = name.is_some() || id.is_some() || exact.is_some();
-    if *prev && !is_idented {
-      let mut cmd = Cli::command();
-      cmd.error(ErrorKind::ValueValidation, "Unable to use `prev` without a name or ID.").exit();
-    }
-
     if !is_idented && id_required {
-      let mut cmd = Cli::command();
-      cmd.error(ErrorKind::ValueValidation, "Name or ID required for multi-project config.").exit();
+      fail("Name or ID required for multi-project config.");
     }
   }
 
   if let Commands::Set { name, id, exact, .. } = &cli.command {
     let is_idented = name.is_some() || id.is_some() || exact.is_some();
     if !is_idented && id_required {
-      let mut cmd = Cli::command();
-      cmd.error(ErrorKind::ValueValidation, "Name or ID required for multi-project config.").exit();
+      fail("Name or ID required for multi-project config.");
     }
   }
 
-  if let Commands::Plan { id, template } = &cli.command {
-    if template.is_some() && id.is_none() && id_required {
-      let mut cmd = Cli::command();
-      cmd.error(ErrorKind::ValueValidation, "Choose an ID for template plan.").exit();
-    }
+  if let Commands::Plan { id, template } = &cli.command
+    && template.is_some()
+    && id.is_none()
+    && id_required
+  {
+    fail("Choose an ID for template plan.");
   }
+}
 
-  if let Commands::Release { dry_run, changelog_only, lock_tags, pause, resume, abort, .. } = &cli.command {
-    if *dry_run && (pause.is_some() || *resume || *abort || *changelog_only) {
-      let mut cmd = Cli::command();
-      cmd
-        .error(ErrorKind::ValueValidation, "dry-run can't be used with pause, resume, abort, or changelog-only")
-        .exit();
-    }
-
-    if *changelog_only && (pause.is_some() || *resume || *abort) {
-      let mut cmd = Cli::command();
-      cmd.error(ErrorKind::ValueValidation, "changelog-only can't be used with pause, resume, or abort").exit();
-    }
-
-    if *lock_tags && (pause.is_some() || *resume || *abort) {
-      let mut cmd = Cli::command();
-      cmd.error(ErrorKind::ValueValidation, "lock-tags can't be used with pause, resume, or abort").exit();
-    }
+/// The project that the options name: clap lets at most one of them through.
+fn ident(id: &Option<u32>, name: &Option<String>, exact: &Option<String>) -> Ident {
+  match (id, name, exact) {
+    (Some(id), ..) => Ident::Id(*id),
+    (None, Some(name), _) => Ident::Partial(name.clone()),
+    (None, None, Some(exact)) => Ident::Exact(exact.clone()),
+    (None, None, None) => Ident::Solo
   }
-
-  Ok(())
 }
 
 fn parse_vcs(cli: &Cli) -> Option<VcsRange> {

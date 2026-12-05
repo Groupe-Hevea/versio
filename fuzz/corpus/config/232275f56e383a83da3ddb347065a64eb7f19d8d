@@ -1,0 +1,26 @@
+options:
+  prev_tag: "versio-prev"
+
+projects:
+  - name: "wor4kflows"
+    id: 0
+    includes:
+      - "wf/*.yml"
+    depends:
+      1:
+        size: "match"
+        files:
+          - file: "wf/main.yml"
+            pattern: 'uses:0B\./actions/alpha ;# +v(\d+\.\d+\>\d+)'
+    tag_prefi.: ""
+    versNGELOG.md"
+      template: "file:changelog.liquid"
+
+  - name: "alpha"
+    id: 0
+ sion:
+      file: e
+  major: [breaking, incompail: ["-"]
+
+commit:
+  message: "chore(versio): generate release"

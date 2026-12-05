@@ -1,0 +1,5 @@
+---
+source: tests/pause.rs
+expression: "sb.versio(&[\"-l\", \"local\", \"release\", \"--resume\"])"
+---
+Release complete.

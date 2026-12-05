@@ -1,0 +1,1 @@
+Cmd(Getter { cmd: "1" }, Setter { cmd: "true" })

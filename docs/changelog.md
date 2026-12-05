@@ -90,9 +90,8 @@ those might be different during the actual release.
 `versio template --template=<template URL>`: This will output the
 verbatim content of the given changelog template. This is especially
 useful if you want to peruse the builtin templates, or save them as a
-starting point to create your own templates.
-
-> Currently, this command only works for `builtin` template types.
+starting point to create your own templates. It takes any template URL:
+`builtin`, `file` or `https` (see below).
 
 ## Template URLs
 
@@ -113,10 +112,13 @@ protocols:
   Unix-based systems, backward-slashes on Windows). An example might be
   `file:internal/CHANGELOG.html.tmpl`
 
-- The `http` and `https` protocols allow you to pull _remote templates_
-  using HTTP GET. A full HTTP URL is allowed here; including scheme,
-  user info, query, and fragment. For example:
-  `http://ci.myco.com/releases/templates/CHANGELOG.html.liquid-tmpl`.
+- The `https` protocol allows you to pull _remote templates_ using
+  HTTP GET. A full URL is allowed here; including scheme, user info,
+  query, and fragment. For example:
+  `https://ci.myco.com/releases/templates/CHANGELOG.html.liquid-tmpl`.
+  Plain `http` URLs are refused, as are redirects to them: a template
+  fetched without TLS could be altered on the way, and what it renders
+  is committed with the release.
 
   Remote templates is a powerful feature, allowing you or your
   organization to manage a consistent document style across multiple
@@ -236,7 +238,7 @@ expanded/collapsed for easy viewing.
 The style itself has minimal decoration and text, but it does provide
 the important information about each release, as well as links to the
 PRs and commits where available. You can use this template directly, or
-print it with `versio template show --template=builtin:html` and use it
+print it with `versio template --template=builtin:html` and use it
 as a basis for your own templates.
 
 ### JSON template
@@ -252,3 +254,8 @@ information about the current release that is available to the changelog
 system. Since the output from this template is in machine-readable
 format, you can use it as useful input to your own changelog generation,
 if you want to do something beyond the capabilities described here.
+
+Each text in it goes through the `json` filter, which writes it as a
+JSON string: between quotes, with its quotes, backslashes and line breaks
+escaped. Your own templates can use it too, as in
+`"title": {{ pr.title | json }}`.

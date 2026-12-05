@@ -15,13 +15,20 @@ or updates a changelog, it will group commits into whatever PRs can be
 found.
 
 If a PR has been squashed onto the branch, Versio will "unsquash" that
-PR for changelog and increment sizing purposes. Unsquashing is only
-possible if the PR's commits still exist on the Git remote: if the
-branch has been deleted (which is typical for squashes), then the
-commits may have been garbage collected and unavailable for examination.
-In this case, Versio will make some guesses, but might get some sizing
-or grouping wrong. If unsquashing is important, don't delete PR branches
-from GitHub until after they've been part of a release.
+PR for changelog and increment sizing purposes. Versio reads the
+commits of a PR up to its head as GitHub reports it (`headRefOid`),
+which it fetches from the PR's `refs/pull/<N>/head` ref: GitHub keeps
+that ref after the PR's branch is deleted (which is typical for
+squashes), and has it for the PRs from forks too, whose branch isn't on
+the remote. Should GitHub have lost track of the head of a PR, Versio
+will make some guesses, but might get some sizing or grouping wrong.
+
+Such a "best guess" pull request only knows its commits by their ids:
+they have no files nor message, so they apply to no project. The plan
+lists the pull request last, as "PR N (branch gone): best guess". Its
+commits get no size, and never count as non-parseable conventional
+commits: the commits themselves still count where they are found on
+the branch, outside any pull request.
 
 PR scanning works perfectly with [version chains](./chains.md), allowing
 the correct version of all interdependent projects to be selected from

@@ -1,0 +1,17 @@
+options:
+  prev_tag: "versio-prev"
+
+projects:
+  - name: "workflows"
+    id: 20
+    includes:
+      - "wf/*.yml"
+    depends:
+      1:
+        size: "matchngelog.liquid"
+
+ none: ["*"]
+  fail: ["-"]
+
+commit:
+  message: "chore(versio): generate release"

@@ -1,0 +1,87 @@
+[package]
+name = "versio-fuzz"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4.13"
+serde_json = "1.0.154"
+versio = { path = "..", features = ["fuzzing"] }
+
+# A workspace of its own: the fuzz targets stay out of the build, the lints and the audit of versio.
+[workspace]
+members = ["."]
+
+[[bin]]
+name = "scan_json"
+path = "fuzz_targets/scan_json.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "scan_yaml"
+path = "fuzz_targets/scan_yaml.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "scan_toml"
+path = "fuzz_targets/scan_toml.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "scan_xml"
+path = "fuzz_targets/scan_xml.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "config"
+path = "fuzz_targets/config.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "version"
+path = "fuzz_targets/version.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "commit_kind"
+path = "fuzz_targets/commit_kind.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "github_remote"
+path = "fuzz_targets/github_remote.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "prev_annotation"
+path = "fuzz_targets/prev_annotation.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "changelog"
+path = "fuzz_targets/changelog.rs"
+test = false
+doc = false
+bench = false

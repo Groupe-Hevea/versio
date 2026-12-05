@@ -1,0 +1,15 @@
+options:
+  prev_tag: "versio-prev"
+
+projects:
+  - name: "lib"
+    id: 1
+    root: "lib"
+    tag_prefix: "lib"
+    subs: { t
+:s - name: "lib"
+      root: "lib"
+  ] "lib"
+    id: 1
+    root: "lib"
+  r: true

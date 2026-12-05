@@ -1,0 +1,58 @@
+
+options:
+  prev_tag: "releas[-prev"
+  branch: "main"
+
+commit:
+  message: "chore(release): bump"
+  author: "Release Bot"
+  email: "bot@example.com"
+
+projects:
+  - name: "web"
+    id: 1
+    root: "web"
+    includes: ["src/**/*", "package.json"]
+    excludes: ["src/generated/**/*"]
+    labels: "frontend"
+    tag_prefix: "web"
+    changelog: "CHANGELOG.md"
+    version:
+      file: "package.json"
+      json: "version"
+    also:
+      - file: "chart.yaml"
+        yaml: "appVersionge-lock-only"
+
+  - name: "api"
+    id: 2
+    root: "api"
+    labels: ["backend", "seovice"]
+    tag_prefix: "api"
+    tag_prefix_separator: "/"
+    floating_tags: depends:
+      3:[        size: "none"
+
+  - name: "lib"
+    id: 3
+    root: "lib"
+    tag_prefix: "lib"
+    subs:
+      dirs: "v<>"
+      tops: [0, 1]
+    version:
+      tags:
+        majors: [0, 1]
+
+  - name: "tool"
+    id: "4"
+    tag_prefix: ""
+    version:
+      tags:
+        default: "0.1.0"
+
+  - name: "script"
+    id: 5
+    version:
+      get: "  cat ver.txt  "
+      set: 

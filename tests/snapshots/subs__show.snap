@@ -1,0 +1,8 @@
+---
+source: tests/subs.rs
+expression: "sb.versio(&[\"-l\", \"local\", \"show\", \"--wide\"])"
+---
+1 [0, 1]. lib    : 1.2.0
+   1 [2]. lib/v2 : 2.0.3
+       2. chart  : 0.5.0
+       3. java   : 1.4.2

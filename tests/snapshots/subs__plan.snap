@@ -1,0 +1,16 @@
+---
+source: tests/subs.rs
+expression: "sb.versio(&[\"-l\", \"local\", \"plan\"])"
+---
+lib : minor
+  Other commits : minor
+    * commit [hash] (minor) : feat: lib learns a trick
+lib/v2 : patch
+  Other commits : patch
+    * commit [hash] (patch) : fix: lib v2 stops crashing
+chart : major
+  Other commits : major
+    * commit [hash] (major) : feat!: chart drops a value
+java : patch
+  Other commits : patch
+    * commit [hash] (patch) : fix: java edge case

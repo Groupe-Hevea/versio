@@ -1,0 +1,14 @@
+---
+source: tests/smart.rs
+expression: plan
+---
+workflows : minor
+  Depends on: alpha (1)
+alpha : minor
+  PR 12 : minor
+    * commit b2a1187 (minor) : feat: alpha learns a trick
+beta : patch
+  Other commits : patch
+    * commit 329bc37 (patch) : fix: beta (#13)
+  PR 13 (branch gone): best guess
+      commit 329bc37 (unknown)

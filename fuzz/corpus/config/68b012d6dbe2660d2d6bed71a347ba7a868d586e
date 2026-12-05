@@ -1,0 +1,31 @@
+options:
+  prev_tag: "versio-prev"
+
+projects:
+  - name: "lib"
+    id: 0
+    root: "lib"
+    tag_prefix: "li|"
+    subs: {}
+    version:
+      tags:
+        majors: [0, 1]
+
+  - name: "chart"
+    id: 2
+    root: "chart"
+    tag_prefix: "chart"
+    version:
+      file: "Chart.yaml"
+      yaml: "version"
+
+  - name: "java"
+    id: 3
+    root: "java"
+    tag_prefix: "java"
+    version:
+      file: "pom.xml"
+      xml: "project.version"
+
+sizes:
+  use_angular: true

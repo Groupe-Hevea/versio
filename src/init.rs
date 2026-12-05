@@ -1,10 +1,9 @@
 //! Simple implementation of the `init` command.
 
-use crate::bail;
 use crate::config::CONFIG_FILENAME;
 use crate::errors::{Error, Result};
 use crate::mark::Mark;
-use crate::scan::{find_reg_data, JsonScanner, Scanner, TomlScanner, XmlScanner};
+use crate::scan::{JsonScanner, Scanner, TomlScanner, XmlScanner, find_reg_data};
 use ignore::WalkBuilder;
 use path_slash::PathExt;
 use std::collections::{HashMap, HashSet};
@@ -21,12 +20,13 @@ pub fn init(max_depth: u16) -> Result<()> {
   }
 
   let walk = WalkBuilder::new("./").max_depth(Some(max_depth as usize)).build();
-  let projs: Vec<_> = walk
+  let mut projs: Vec<_> = walk
     .filter_map(|r| r.map_err(Error::from).and_then(|e| find_project(e.file_name(), e.path())).transpose())
     .collect::<Result<_>>()?;
+  name_uniquely(&mut projs);
 
   if projs.is_empty() {
-    println!("No projects found.");
+    crate::output::emit("No projects found.\n")?;
   }
   write_yaml(&projs)?;
   append_ignore()?;
@@ -48,7 +48,12 @@ fn find_project(name: &OsStr, file: &Path) -> Result<Option<ProjSummary>> {
   }
 
   if fname == "Cargo.toml" {
-    let name = extract_name(file, |d| TomlScanner::new("package.name").find(&d))?;
+    let data = std::fs::read_to_string(file)?;
+    // The root of a workspace may have no package, so no version: its members are the projects.
+    if !data.parse::<toml::Table>()?.contains_key("package") {
+      return Ok(None);
+    }
+    let name = TomlScanner::new("package.name").find(&data)?.value().to_string();
     let dir = file.parent().unwrap();
     let mut proj =
       ProjSummary::new_file(name, dir.to_slash_lossy(), "Cargo.toml", "toml", "package.version", &["cargo"]);
@@ -83,7 +88,7 @@ fn find_project(name: &OsStr, file: &Path) -> Result<Option<ProjSummary>> {
     && file
       .read_dir()?
       .filter_map(|e| e.ok().and_then(|e| e.file_name().into_string().ok()))
-      .any(|n| n.ends_with("*.tf"))
+      .any(|n| n.ends_with(".tf"))
   {
     return Ok(Some(ProjSummary::new_tags("terraform", file.to_slash_lossy(), false, &["terraform"])));
   }
@@ -139,6 +144,34 @@ fn add_gemspec(fname: &str, file: &Path) -> Result<Option<ProjSummary>> {
   Ok(None)
 }
 
+/// Names the projects found under the same name after their directory, as a config can't have a name twice.
+fn name_uniquely(projs: &mut [ProjSummary]) {
+  let mut counts: HashMap<String, usize> = HashMap::new();
+  for proj in projs.iter() {
+    *counts.entry(proj.name.clone()).or_default() += 1;
+  }
+
+  let mut taken = HashSet::new();
+  for proj in projs.iter_mut() {
+    let name = match proj.root() {
+      Some(root) if counts[&proj.name] > 1 => format!("{}-{}", proj.name, root),
+      _ => proj.name.clone()
+    };
+    proj.name = first_free(name, &mut taken);
+  }
+}
+
+/// `base`, or `base_2`, `base_3`... the first one not `taken` yet, which it then takes.
+fn first_free(base: String, taken: &mut HashSet<String>) -> String {
+  let free = if taken.contains(&base) {
+    (2 ..).map(|d| format!("{}_{}", base, d)).find(|v| !taken.contains(v)).unwrap()
+  } else {
+    base
+  };
+  taken.insert(free.clone());
+  free
+}
+
 fn extract_name<F: FnOnce(String) -> Result<Mark>>(file: &Path, find: F) -> Result<String> {
   std::fs::read_to_string(file).map_err(|e| e.into()).and_then(find).map(|mark| mark.value().to_string())
 }
@@ -160,22 +193,22 @@ fn generate_yaml(projs: &[ProjSummary]) -> String {
 
   let mut prefixes = HashSet::new();
   for (id, proj) in projs.iter().enumerate() {
-    writeln!(yaml, "  - name: \"{}\"", proj.name()).unwrap();
+    writeln!(yaml, "  - name: {}", quoted(proj.name())).unwrap();
     if let Some(root) = proj.root() {
-      writeln!(yaml, "    root: \"{}\"", root).unwrap();
+      writeln!(yaml, "    root: {}", quoted(root)).unwrap();
     }
     writeln!(yaml, "    id: {}", id + 1).unwrap();
-    writeln!(yaml, "    tag_prefix: \"{}\"", proj.tag_prefix(projs.len(), &mut prefixes)).unwrap();
+    writeln!(yaml, "    tag_prefix: {}", quoted(&proj.tag_prefix(projs.len(), &mut prefixes))).unwrap();
     if proj.tag_prefix_separator() != "-" {
-      writeln!(yaml, "    tag_prefix_separator: \"{}\"", proj.tag_prefix_separator()).unwrap();
+      writeln!(yaml, "    tag_prefix_separator: {}", quoted(proj.tag_prefix_separator())).unwrap();
     }
     if !proj.labels().is_empty() {
       if proj.labels().len() == 1 {
-        writeln!(yaml, "    labels: {}", &proj.labels()[0]).unwrap();
+        writeln!(yaml, "    labels: {}", quoted(&proj.labels()[0])).unwrap();
       } else {
         yaml.push_str("    labels:\n");
         for l in proj.labels() {
-          writeln!(yaml, "      - {}", l).unwrap();
+          writeln!(yaml, "      - {}", quoted(l)).unwrap();
         }
       }
     }
@@ -184,7 +217,7 @@ fn generate_yaml(projs: &[ProjSummary]) -> String {
 
     if !proj.hooks().is_empty() {
       let mut hooks: Vec<_> = proj.hooks().iter().collect();
-      hooks.sort_by(|(k1, _), (k2, _)| k1.cmp(k2));
+      hooks.sort_by_key(|(k1, _)| *k1);
       yaml.push_str("    hooks:\n");
       for (k, v) in hooks {
         writeln!(yaml, "      {}: '{}'", k, yaml_escape_single(v)).unwrap();
@@ -204,9 +237,22 @@ fn generate_yaml(projs: &[ProjSummary]) -> String {
   yaml
 }
 
+const PAUSE_IGNORE: &str = "/.versio-paused";
+
 fn append_ignore() -> Result<()> {
+  let existing = match std::fs::read_to_string(".gitignore") {
+    Ok(existing) => existing,
+    Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+    Err(e) => return Err(e.into())
+  };
+  if existing.lines().any(|l| l.trim() == PAUSE_IGNORE) {
+    return Ok(());
+  }
   let mut file = OpenOptions::new().create(true).append(true).open(".gitignore")?;
-  Ok(file.write_all(b"/.versio-paused\n")?)
+  if !existing.is_empty() && !existing.ends_with('\n') {
+    file.write_all(b"\n")?;
+  }
+  Ok(writeln!(file, "{}", PAUSE_IGNORE)?)
 }
 
 struct ProjSummary {
@@ -274,16 +320,7 @@ impl ProjSummary {
 
   fn tag_prefix(&self, projs_len: usize, prefixes: &mut HashSet<String>) -> String {
     let prefix = if projs_len == 1 { "".into() } else { tag_sanitize(&self.name) };
-
-    let prefix = if prefixes.contains(&prefix) {
-      let best = (2 .. 1000).map(|d| format!("{}_{}", prefix, d)).find(|v| !prefixes.contains(v.as_str()));
-      best.ok_or_else(|| bad!("All prefixes {}_2 - {}_1000 are taken", prefix, prefix)).unwrap()
-    } else {
-      prefix
-    };
-
-    prefixes.insert(prefix.clone());
-    prefix
+    first_free(prefix, prefixes)
   }
 
   fn append_version(&self, yaml: &mut String) {
@@ -311,16 +348,19 @@ impl FileVersionSummary {
   }
 
   pub fn append(&self, yaml: &mut String) {
-    writeln!(yaml, "      file: \"{}\"", self.file).unwrap();
+    writeln!(yaml, "      file: {}", quoted(&self.file)).unwrap();
     if self.file_type == "pattern" {
       writeln!(yaml, "      {}: '{}'", self.file_type, yaml_escape_single(&self.parts)).unwrap();
     } else {
-      writeln!(yaml, "      {}: \"{}\"", self.file_type, self.parts).unwrap();
+      writeln!(yaml, "      {}: {}", self.file_type, quoted(&self.parts)).unwrap();
     }
   }
 }
 
 fn yaml_escape_single(val: &str) -> String { val.replace('\'', "''") }
+
+/// A YAML double-quoted scalar: JSON strings are valid YAML, escapes included.
+fn quoted(val: &str) -> String { serde_json::Value::from(val).to_string() }
 
 struct TagVersionSummary {}
 

@@ -1,0 +1,149 @@
+{
+  "checksums": [
+    {
+      "id": "github_release/github.com/CycloneDX/cyclonedx-rust-cargo/cargo-cyclonedx-0.5.10/cargo-cyclonedx-aarch64-apple-darwin.tar.xz",
+      "checksum": "4C39E13494D51C9D7F63E2923E7AFDB5648A7A806A9ED7684DBE3786D2E2D1DA",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/CycloneDX/cyclonedx-rust-cargo/cargo-cyclonedx-0.5.10/cargo-cyclonedx-aarch64-unknown-linux-gnu.tar.xz",
+      "checksum": "6931B234914FA9BE8686F46BD1CE71358B4BE6D4CD3CE6B7082BEC2313E59A8E",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/CycloneDX/cyclonedx-rust-cargo/cargo-cyclonedx-0.5.10/cargo-cyclonedx-x86_64-unknown-linux-musl.tar.xz",
+      "checksum": "528BE9DD99AE522C3EE14FB881FD0CBF51767E8F12B74248F437E6A66B1A3C1B",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/EmbarkStudios/cargo-deny/0.22.3/cargo-deny-0.22.3-aarch64-apple-darwin.tar.gz",
+      "checksum": "BE9BF38764D7B87998A27CD1897E507161BD6AC18FCA12609CB292B6853BA4C9",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/EmbarkStudios/cargo-deny/0.22.3/cargo-deny-0.22.3-aarch64-unknown-linux-musl.tar.gz",
+      "checksum": "7058ED596D0C395C793F8B9DA2A5F9C1701BCF80988BEAD0E3774B30FC15B68D",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/EmbarkStudios/cargo-deny/0.22.3/cargo-deny-0.22.3-x86_64-unknown-linux-musl.tar.gz",
+      "checksum": "F035CDAE94653BA549241B4EF9E442B35649E9F7F5C1EE462381571763A9FF8C",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/go-task/task/v3.55.0/task_darwin_arm64.tar.gz",
+      "checksum": "D6629CDFDA5A490E4290E8CBA9641C12FE50C7A821689462FC76A1B83ADE4C82",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/go-task/task/v3.55.0/task_linux_amd64.tar.gz",
+      "checksum": "82ED42072D958476EE5DA1619366BCC6BFF06CC567EB1403E83BE3B03A21DD03",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/go-task/task/v3.55.0/task_linux_arm64.tar.gz",
+      "checksum": "6DADCFE592C04B1AC4CBB3175CF4388A61E01359CE699164A2DDF441A50D36DB",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/rhysd/actionlint/v1.7.12/actionlint_1.7.12_darwin_arm64.tar.gz",
+      "checksum": "ABA9CED2DEE8D27FECCA3DC7FEB1A7F9A52CAEFA1EB46F3271EA66B6E0E6953F",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/rhysd/actionlint/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz",
+      "checksum": "8ACA8DB96F1B94770F1B0D72B6DDDCB1EBB8123CB3712530B08CC387B349A3D8",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/rhysd/actionlint/v1.7.12/actionlint_1.7.12_linux_arm64.tar.gz",
+      "checksum": "325E971B6BA9BFA504672E29BE93C24981EEB1C07576D730E9F7C8805AFFF0C6",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/rust-cross/cargo-zigbuild/v0.24.1/cargo-zigbuild-aarch64-apple-darwin.tar.xz",
+      "checksum": "E38D2A30AA8F4C27BF9E3CED266AAE1F47E4DBD6BE939852EC07D8662EEC408E",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/rust-cross/cargo-zigbuild/v0.24.1/cargo-zigbuild-aarch64-unknown-linux-gnu.tar.xz",
+      "checksum": "70BB4C9CC71A6D16211B9079996E3CD588671053312ADEFF4D043499ED887601",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/rust-cross/cargo-zigbuild/v0.24.1/cargo-zigbuild-x86_64-unknown-linux-gnu.tar.xz",
+      "checksum": "32581C8E13F27A807BB244AAAAC870522F5B51263C766CF77B1A99771CE9FA5C",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/rust-fuzz/cargo-fuzz/0.13.2/cargo-fuzz-0.13.2-x86_64-unknown-linux-musl.tar.gz",
+      "checksum": "B5B704018B63E0F151C17A057AC53B5111E1DB545D1B9F72FEE79F08A545931C",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/rust-secure-code/cargo-auditable/v0.7.8/cargo-auditable-aarch64-apple-darwin.tar.xz",
+      "checksum": "1BBEBE331E6E3F97E9DBFDF9394B2604C725B80AAFA66C5C991B89478F92F3C7",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/rust-secure-code/cargo-auditable/v0.7.8/cargo-auditable-aarch64-unknown-linux-musl.tar.xz",
+      "checksum": "3A84E9242F1309E519E7EEB941E08C7857CA62CE663913C222A73481120461A5",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/rust-secure-code/cargo-auditable/v0.7.8/cargo-auditable-x86_64-unknown-linux-musl.tar.xz",
+      "checksum": "6DE0005FC0D414551DA45D679BCA258565D521FF8EE51C9DA10CEED6B957A033",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/suzuki-shunsuke/ghalint/v1.6.0/ghalint_1.6.0_darwin_arm64.tar.gz",
+      "checksum": "427ACB85CB6CDDA8828BF46643825B47CB46E6D2D5D3FA4F60B7BDFEE194D2C7",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/suzuki-shunsuke/ghalint/v1.6.0/ghalint_1.6.0_linux_amd64.tar.gz",
+      "checksum": "EDA1AF79C1A4A31C2DE5831CD1333AD582FA6FA72015F8E9C1C4525D550C1D35",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/suzuki-shunsuke/ghalint/v1.6.0/ghalint_1.6.0_linux_arm64.tar.gz",
+      "checksum": "F9D8E20A75C934D21EE6AB1967EB79FA125237EF5633C6BFD03B27999C6A6CDA",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/zizmorcore/zizmor/v1.33.1/zizmor-aarch64-apple-darwin.tar.gz",
+      "checksum": "68516D45723AAC36E9C87C47D56E8418009FCB919C6CEB44514D85B9D0C1C011",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/zizmorcore/zizmor/v1.33.1/zizmor-aarch64-unknown-linux-gnu.tar.gz",
+      "checksum": "AA487C792A7CBBE86E4F8DCCD3B66DE33B3B51813C090AAA0842D7EA08A3FC35",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/zizmorcore/zizmor/v1.33.1/zizmor-x86_64-unknown-linux-gnu.tar.gz",
+      "checksum": "3E6A301C7A820A2501915F5A9DE8C0486DA82BDEC7965F068477538A98743D43",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "http/ziglang.org/download/0.15.1/zig-aarch64-linux-0.15.1.tar.xz",
+      "checksum": "BB4A8D2AD735E7FBA764C497DDF4243CB129FECE4148DA3222A7046D3F1F19FE",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "http/ziglang.org/download/0.15.1/zig-aarch64-macos-0.15.1.tar.xz",
+      "checksum": "C4BD624D901C1268F2DEB9D8EB2D86A2F8B97BAFA3F118025344242DA2C54D7B",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "http/ziglang.org/download/0.15.1/zig-x86_64-linux-0.15.1.tar.xz",
+      "checksum": "C61C5DA6EDEEA14CA51ECD5E4520C6F4189EF5250383DB33D01848293BFAFE05",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "registries/github_content/github.com/aquaproj/aqua-registry/v4.596.0/registry.yaml",
+      "checksum": "6BA12426C6B8A03CDF60963E23BD6782DC660B68DDF4CCCC072B3F973D0DC4B3",
+      "algorithm": "sha256"
+    }
+  ]
+}

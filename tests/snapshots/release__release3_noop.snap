@@ -1,0 +1,6 @@
+---
+source: tests/release.rs
+assertion_line: 93
+expression: "sb.versio(&[\"-l\", \"local\", \"release\"])"
+---
+Release complete.

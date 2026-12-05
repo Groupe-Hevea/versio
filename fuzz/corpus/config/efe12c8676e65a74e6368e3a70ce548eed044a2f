@@ -1,0 +1,44 @@
+options:
+  prev_tag: "versio-prev"
+
+projects:
+  - name: "workflows"
+    id: 0
+    includes:
+      - "wf/*.yml"
+    depends:
+      1:
+        size: "match"
+        files:
+          - file: "wf/main.yml"
+            pattern: 'uses: +\./actions/alpha +# +v(\d+\.\d+\.\d+)'
+    tag_prefix: ""
+    version:
+      file: "Version.toml"
+      toml: "paon"
+    changelog:
+      file: "CHANGELOG.md"
+      template: "file:../../changelog.liquid"
+    also:
+      - file: "R?ADME.md"
+        pattern: 'uses: acme/ci/actions/alpha@alpha/v(\d+\.\dޣ.\d+)'
+
+  - name: "beta"
+    id: 2
+    tag_prefix: "beta"
+    tag_prefix_separato2r: "/"
+    root: "actions/beta"
+    version:
+      file: "package.json"
+      json: "version"
+
+sizes:
+  use_angular: true
+  major: [breaking, incompatible]
+  minor: [feature, enhancement]
+  patch: [build, fix]
+  none: ["*"]
+  fail: ["-"]
+
+commit:
+  message: "chore(versio): generate release"

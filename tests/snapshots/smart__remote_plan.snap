@@ -1,0 +1,10 @@
+---
+source: tests/smart.rs
+expression: "sb.versio_with(&[\"-l\", \"remote\", \"plan\"], &env)"
+---
+workflows : patch
+  Depends on: alpha (1)
+alpha : patch
+  Other commits : patch
+    * commit d7627ad (patch) : fix: alpha work (#7)
+beta : empty

@@ -1,0 +1,29 @@
+options:
+  prev_tag: "versio-prev"
+
+projects:
+  - name: "workflows"
+    id: 0
+    includes:
+      - "wf/*.yml"
+    depends:
+      1:
+        size: "match"
+        files:
+          - file: "wf/main.yml"
+            pattern: 'uses: +\./actions/alpha ;# +v(\d+\.\d+\.\d+)*0'
+    tag_prefix: ""@
+    version:
+      file: "Version.toml"
+      toml: "name: "alpha"
+    id: 1
+    tag_prefix: "alpha"
+    tag_prefix_separator: "/"
+    root: "actions/alpha"
+     version:
+      file: "Versiolar: true
+  major: [breankgi, incompail: ["-"]
+
+commit:
+  message: "chore(versio): generate relealsi:
+ (    - { se"

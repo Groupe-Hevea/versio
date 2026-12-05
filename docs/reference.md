@@ -53,8 +53,14 @@ e.g. `git fetch` work from the command-line if Versio is having trouble.
 If you don't have an agent set up, or if your agent is unable to
 negotiate credentials, you can set the environment variables
 `GITHUB_USER` and `GITHUB_TOKEN` to use more traditional user/password
-authorization. `GITHUB_TOKEN` can be the github password for this user,
-or (suggested) an access token generated for this user and appropriately
+authorization. Fetches and pushes use them only when both are set and
+not empty, and only for GitHub over https: the host of
+`GITHUB_SERVER_URL` when it is set (as GitHub Actions does, also for
+GitHub Enterprise Server), or else `github.com`. There, they answer
+before the credential helpers of your git configuration; any other
+remote gets its credentials from your git configuration alone.
+`GITHUB_TOKEN` can be the github password for this user, or
+(suggested) an access token generated for this user and appropriately
 scoped for Versio operations.
 
 ### GitHub API
@@ -79,6 +85,12 @@ github_token = "thisisa40charactertokeniamnotevenjokingg"
 The environment variable has precedence over the preferences file, but
 the file approach may be more convenient for some users.
 
+Versio sends its queries to the GraphQL endpoint of `GITHUB_GRAPHQL_URL`
+when it is set, as GitHub Actions does (also for GitHub Enterprise
+Server), or else to `https://api.github.com/graphql`. The token goes
+with each query, so that URL must be https: plain http is refused,
+except to this machine (`localhost` or a loopback address).
+
 ## Command-line options
 [Command-line options]: #command-line-options
 
@@ -99,10 +111,11 @@ $ versio <global options> [subcommand] <subcommand options>
 - `vcs-level` (`-l`), `vcs-level-min` (`-m`), `vcs-level-max` (`-x`):
   see the [VCS Levels](./vcs_levels.md) page for a description of these
   global options.
-- `no-current` (`-c`): when the calculated vcs level is "local",
-  commands that make no changes (`check`, `get`, `show`, `diff`,
+- `no-current` (`-c`): when the calculated vcs level is "local" or
+  higher, commands that make no changes (`check`, `get`, `show`, `diff`,
   `files`, `changes`, `plan`, `info`) will not verify that the repo is
-  current.
+  current. `set` and `release` commit what they change, so they ignore
+  it, with a warning.
 
 ### Subcommands
 [Subcommands]: #subcommands
@@ -148,14 +161,22 @@ along with their options and flags. You can always use `versio help` or
   (default: "none"), the changed version may be also committed, pushed,
   and/or tagged.
 - `diff`: See differences between the current and previous versions.
-- `files`: See all files that have changed since the previous version.
-- `plan`: View the update plan.
+- `files`: See all files that have changed since the previous version,
+  pull request by pull request in the order Versio finds them.
+- `plan`: View the update plan. The pull requests (or the commits
+  outside any) that touch no project come last, as "Unapplied", with
+  their commits. A pull request whose head GitHub has lost track of
+  shows there as "PR N (branch gone): best guess": Versio can't read
+  its commits, so it only lists them by id, sizes them as nothing, and
+  never counts them as non-parseable conventional commits (see [PR
+  Scanning](./pr_scanning.md)).
   - `--id` (`-i <ID>`): only show the plan of a single project with the
     given ID.
   - `--template` (`-t <url>`): use a changelog template (such as
     `builtin:json`), instead of a simple text output, when displaying
-    the plan. Must be used with `--id` if the repo contains more than
-    one project. See [Changelog Management](./changelog.md) for more.
+    the plan: the output is then only what the template makes, without
+    the "Unapplied" section. Must be used with `--id` if the repo
+    contains more than one project. See [Changelog Management](./changelog.md) for more.
 - `info`: Outputs a JSON document with information about projects:
   - `--id` (`-i <ID>`): include a single project with the given ID (you
     can provide this option more than once).
@@ -185,7 +206,17 @@ along with their options and flags. You can always use `versio help` or
   all "cargo" projects, which you can then use to run cargo-specific
   jobs.
 - `release`: Apply the update plan: update version numbers,
-  create/update changelogs, and commit/tag/push all changes.
+  create/update changelogs, and commit/tag/push all changes. The commit
+  takes every change in the working tree, new files included, but those
+  that git ignores (`.gitignore` and the like), even if Versio wrote
+  them. If
+  anything fails, from writing a file, a setter or a `post_write` hook
+  to the commit, a tag or the push (say, the remote rejects the push),
+  Versio undoes what the release did locally: its commit, its tags and
+  the files it wrote or made (but those that git ignores). The
+  repository is left as it was, so the release can simply run again. At
+  the `none` VCS level, Versio doesn't touch git: there, the files it
+  wrote before the failure stay.
   - `--show-all` (`-a`): Show the run results for all projects, even
     those that weren't updated.
   - `--pause` (`-p <stage>`): Pause the release process before a stage
@@ -199,9 +230,14 @@ along with their options and flags. You can always use `versio help` or
     `release --abort` commands can be used.
   - `--resume` will perform the planned commits, tags, pushes, etc.
     which were paused from a previous `release --pause`. Any local file
-    changes made after the `release --pause` will also be committed. You
+    changes made after the `release --pause` will also be committed, new
+    files included, but those that git ignores. You
     may supply a different VCS Level to this command than the original
-    `release --pause` command.
+    `release --pause` command. The `.versio-paused` file is never
+    committed, and is only deleted once the release is complete: if the
+    resume fails (say, the remote rejects the push), Versio undoes its
+    local commit and tags, so the release stays paused as it was, ready
+    for another `--resume` or an `--abort`.
   - `--abort` will simply delete the `.versio-paused` file from a
     previous `release --pause`, discarding any planned commits, tags,
     pushes. This command will *not* rollback any local changes made as
@@ -269,7 +305,7 @@ Here's a listing of the files that `versio init` searches for:
 - `setup.py` : Pip / Python
 - `*.gemspec` : Gem / Ruby
 - `*.tf` : Terraform
-- `Dockerfile` or `.dockerfile` : Docker
+- `Dockerfile` : Docker
 
 ## The config file
 [The config file]: #the-config-file
@@ -321,6 +357,13 @@ sizes:
   fail: ["*"]
 ```
 
+Versio checks the config strictly: an unknown key is an error, wherever
+it is (at the top level, in `options`, `commit`, `sizes`, a project, a
+changelog map, a dependency, `subs` or a version location), and so is a
+location with keys that don't go together (see "Version config" below).
+The current config must also depend only on projects that exist, without
+cycles.
+
 All paths listed in the configuation are relative paths, and follow the
 "forward-slash" format (`"path/to/file"`). The "root" property is
 relative to the base of the repo; other paths are relative to that root
@@ -328,9 +371,10 @@ relative to the base of the repo; other paths are relative to that root
 
 - `options`
 
-  These are general project options. Currently the only option is
-  `prev_tag`, which specifies the tag used to locate the latest run of
-  `versio release`. It has a default value of `"versio-prev"`.
+  These are general project options: `prev_tag`, which specifies the
+  tag used to locate the latest run of `versio release`, with a default
+  value of `"versio-prev"`; and `branch` (optional), the only branch on
+  which `versio release` runs.
 
 - `projects`
 
@@ -356,14 +400,17 @@ relative to the base of the repo; other paths are relative to that root
     a project.
   - `depends`: (optional, default `{}`) A list of projects on which the
     current project depends. Any version number increment in any
-    dependency will result in an increment in the current project. See
-    [Version Chains](./chains.md) for more info.
+    dependency will result in an increment in the current project. Each
+    dependency must be the ID of a project of the config (of a major
+    subproject, if it has `subs`), and the dependencies can't form a
+    cycle. See [Version Chains](./chains.md) for more info.
   - `changelog`: (optional) The file name where the changelog is
     located. If this property is not provided, no changelog will be
     created or updated. Alternately, you can provide a map in the
     following format, which additionally specifies which template to use
     when creating/updating the changelog. If no template is provided,
-    then "builtin:html" is assumed. See the [Changelog
+    then "builtin:html" is assumed. A remote template must be fetched
+    over `https`: plain `http` URLs are refused. See the [Changelog
     docs](./changelog.md).
     ```yaml
     changelog:
@@ -383,6 +430,12 @@ relative to the base of the repo; other paths are relative to that root
     separator used between the tag prefix and the version number when
     generating the full tag for this project. In the above example, the
     first project's version tags would look like `proj1/v1.2.3`.
+  - `floating_tags`: (optional, requires `tag_prefix`) A list of
+    `major` and/or `minor`. With each release, Versio also points
+    `proj1/v1` (`major`) and `proj1/v1.2` (`minor`) at the new
+    version, as GitHub Actions users expect. These tags move: on the
+    remote, they only move if nobody else moved them since Versio
+    fetched.
   - `subs`: If provided, allows a project to be subdivided into "major"
     versions, each in its own subdirectory. See [Major
     Subdirectories](./subs.md) for more info on this feature.
@@ -393,7 +446,8 @@ relative to the base of the repo; other paths are relative to that root
     release process. Currently, only the `post_write` hook is supported:
     this hook runs after local file changes are made, but before any VCS
     commits/push/tagging is performed; it's useful to make additional
-    file changes that need to be committed with the release.
+    file changes that need to be committed with the release. The files
+    it makes are committed too, but those that git ignores.
 
 - `commit`
 
@@ -404,10 +458,13 @@ relative to the base of the repo; other paths are relative to that root
   - `message`: (optional) The text message included with the commit. If
     not specified, this will be `"build(deploy): Versio update
     versions"`.
-  - `author`: (optional) The listed author of the commit. If not
-    specified, this will be the name of this application, `"Versio"`.
-  - `email`: (optional) The email of the commitor. If not specified,
-    this will be Versio's github location: `"github.com/chaaz/versio"`.
+  - `author`: (optional) The name of the author and committer of the
+    commit, and of the tagger of the annotated prev tag; git's
+    `user.name` isn't used. If not specified, this will be the name of
+    this application, `"Versio"`.
+  - `email`: (optional) Their email; git's `user.email` isn't used.
+    If not specified, this will be `"noreply@versio.invalid"`, an
+    address that belongs to nobody.
 
 - `sizes`
 
@@ -522,11 +579,18 @@ version:
   json: ["outer", "0", 1, "the.version"]
 ```
 
+In a list, numbers index sequences: they must be whole and not negative.
+The list can't be empty.
+
 Versio understands `toml`, `json`, `yaml`, and `xml` formatting, and
 `pattern` to use the extended regex pattern for searching through a
 file. Or, provide just the "file" property, and Versio will assume
 version number makes up the file contents in their entirety (See "File
 parsing" below).
+
+Wherever it is found, a version is three numbers separated by dots, each
+made of ASCII digits only and no greater than 4294967295: `1.2.3` and
+`01.2.3` are versions, `+1.2.3`, `v1.2.3` and `1.2.3-rc` are not.
 
 #### Tagging scheme
 
@@ -540,6 +604,9 @@ version:
   tags:
     default: "0.0.0"
 ```
+
+A `tags` location takes none of the keys of a file: `pattern`, `json`,
+`yaml`, `toml`, `xml`, `format` or `optional`.
 
 See [Version Tags](./version_tags.md) for more info on the benefits and
 pitfalls of this technique.
@@ -559,7 +626,16 @@ When the current version number needs to be looked up, then Versio will
 execute the `get` command: its output to stdout will be assumed as the
 version number. When Versio needs to set the current version, it will
 run the `set` command adding a single command-line argument, which is
-the new version number itself.
+the new version number itself. A get/set location takes none of the keys
+of a file (`pattern`, `json`, `yaml`, `toml`, `xml`, `format` or
+`optional`).
+
+The `get` command reads the working tree, so it can't tell the version
+of the previous release: there (`show --prev`, `get --prev`, and the
+previous version that `plan` and `release` bump), Versio uses the
+version that the annotation of the `prev_tag` tag recorded for the
+project, which it does for projects with a `tag_prefix`. Without one,
+it runs the `get` command, which gives the current version.
 
 ### Also
 
@@ -573,6 +649,18 @@ documentation, examples, or other versioned files. You can use the
 also:
   - file: "examples/simple/main.tf"
     pattern: 'source = .*/g2c-compute-gcp-(\d+\.\d+\.\d+)\.zip'
+```
+
+An `also` entry can be marked `optional: true`: if its file is
+missing, or its pattern doesn't match, Versio warns and goes on instead
+of failing the release. The `version` location itself can't be
+optional.
+
+```
+also:
+  - file: "README.md"
+    pattern: 'uses: acme/actions/proj1@proj1/v(\d+\.\d+\.\d+)'
+    optional: true
 ```
 
 Files in the `also` property are listed relative to the `root` of the
@@ -624,9 +712,8 @@ Versio where in the file the version number is. You can use `xml:`,
     toml: "package.version"
   ```
 
-  TOML is a straightforward language, so most things there are
-  supported. However, the TOML parser will probably have difficulty with
-  triple-quoted string literals.
+  TOML is a straightforward language, so all of its strings are
+  supported, triple-quoted (multi-line) ones included.
 
 - YAML: If your project has its version number saved in a YAML file such
   as `project.yaml`, you can access it like this:
@@ -642,10 +729,10 @@ Versio where in the file the version number is. You can use `xml:`,
     yaml: "package.version"
   ```
 
-  YAML has a lot of different ways to represent data. If the version
-  number is stored in a `|` or `>` string literal, or if the value is
-  accessed through an alias somehow, Versio might have a hard time
-  reading or writing to it.
+  YAML has a lot of different ways to represent data. A version in a
+  `|` or `>` block literal is read and written where it is written; a
+  version given by an alias (`*name`) is refused, as writing there
+  would change the alias rather than the value.
 
 - JSON: Many project types use JSON to save project metadata. For
   example, NPM projects have a manifest file named "package.json"
@@ -665,7 +752,9 @@ Versio where in the file the version number is. You can use `xml:`,
 - Regex: If your version number is listed in a file that doesn't match
   one of the common types, you can instead supply a regex pattern: The
   first capturing group of the first match found in the file will be
-  used as the version. For example, if you have a file `version.md` that
+  used as the version. The pattern is checked when the config is read: a
+  pattern that doesn't compile, or has no capturing group, is refused
+  then. For example, if you have a file `version.md` that
   has the version number:
 
   ```markdown
@@ -683,8 +772,8 @@ Versio where in the file the version number is. You can use `xml:`,
 ### Assumed default
 [Assumed default]: #assumed-default
 
-If no `.versio.yaml` file is found, the default configuration is
-assumed, which looks something like this:
+In a git repository whose working tree has no `.versio.yaml` file, the
+default configuration is assumed, which looks something like this:
 
 ```
 options:

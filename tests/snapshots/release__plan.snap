@@ -1,0 +1,12 @@
+---
+source: tests/release.rs
+expression: "sb.versio(&[\"-l\", \"local\", \"plan\"])"
+---
+workflows : minor
+  Depends on: alpha (1)
+alpha : minor
+  Other commits : minor
+    * commit b2a1187 (minor) : feat: alpha learns a trick
+beta : patch
+  Other commits : patch
+    * commit 2d31270 (patch) : fix: beta stops crashing

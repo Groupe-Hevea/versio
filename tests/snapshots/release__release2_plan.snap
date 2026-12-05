@@ -1,0 +1,10 @@
+---
+source: tests/release.rs
+expression: "sb.versio(&[\"-l\", \"local\", \"plan\"])"
+---
+workflows : patch
+  Depends on: alpha (1)
+alpha : patch
+  Other commits : patch
+    * commit [hash] (patch) : fix: alpha edge case
+beta : empty

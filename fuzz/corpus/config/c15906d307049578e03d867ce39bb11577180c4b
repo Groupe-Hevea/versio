@@ -1,0 +1,14 @@
+-9	-ctag: "versio-prev"
+
+projects:
+  - name: "workflows"
+    id: 0
+    includes:
+      - "wf/*.yml"
+    depends:
+      1:
+        size: "match"
+        files:
+          - file: "wf/main.yml"
+            pattern: 'us-es: +\./actions/alphoptions:
+  prev_tag: "vresio  tag_prefix_separator:     tag_prefix:  xml"/": "pr

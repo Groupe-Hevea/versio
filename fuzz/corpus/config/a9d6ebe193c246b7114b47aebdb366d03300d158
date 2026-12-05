@@ -1,0 +1,10 @@
+
+options:
+  prev_tag: "release-prev"
+  branch: "main"
+
+commit:
+  message: "chore(release): bump"
+  author: "Release Boump"
+  author: "Reoptions:
+ 

@@ -1,0 +1,47 @@
+
+options:
+  prev_tag: "release-prev"
+  branch: "main"
+
+commit:
+  message: "chore(release): bump"
+  author: "Release Bot"
+  email: "bot@example.com"
+
+projects:
+  - name: "web"
+    id: 2
+    root: "web"
+    includes: ["src/**/*", "package.json"]
+    excludes: ["src/generated/**/*"]
+    labels: "frontend"
+    tag_prefix: "web"
+    changelog: "CHANGELOG.md"
+    version:
+      file: "package.json"
+      json: "version"
+    also:
+      - file: "chart.yaml"
+        yaml: "appVersion"
+        format: "v{{v}}"
+      - [0, 1]
+    version:
+      tags:
+        majors: [0, ag_pref    tag_prefix: ": "pom.xml"
+  on"
+
+sizes:
+  use_angular: true
+"docs"
+    version:
+      file: "versios: {}
+    version:
+      tags:
+        mzes:
+  use_ang5lar: true
+  major: [breaking, "!"]
+  minor: [Feature]
+  patch: [fix, "-"]
+  none: [docs]
+  empty: [wip]
+  fail: ["*"]

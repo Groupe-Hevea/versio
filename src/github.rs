@@ -1,13 +1,16 @@
 //! Interactions with github API v4.
 
 use crate::errors::Result;
-use crate::git::{time_to_datetime, Auth, CommitInfoBuf, FromTag, FromTagBuf, FullPr, GithubInfo, Repo, Span};
-use chrono::{DateTime, FixedOffset, TimeZone, Utc};
+use crate::git::{Auth, CommitInfoBuf, FromTagBuf, FullPr, GithubInfo, Repo, Span, pull_ref};
 use octocrab::Octocrab;
-use serde::de::{self, Deserializer, Visitor};
 use serde::Deserialize;
 use std::collections::{HashMap, HashSet, VecDeque};
-use std::fmt;
+use tokio::task::JoinSet;
+use tracing::warn;
+
+/// The most GraphQL requests in flight at once. GitHub's secondary rate limits allow 2000 points a minute on the
+/// GraphQL API, and a query like ours costs one: 6 requests in flight that take 200 ms each already make 1800 a minute.
+const MAX_IN_FLIGHT: usize = 6;
 
 /// Find all changes in a repo more cleverly than `git rev-parse begin..end` using the GitHub v4 GraphQL API.
 ///
@@ -22,89 +25,168 @@ use std::fmt;
 /// this way, the original type and size information from the PR is preserved.
 #[allow(clippy::map_entry)]
 pub async fn changes(auth: &Option<Auth>, repo: &Repo, baseref: FromTagBuf, headref: String) -> Result<Changes> {
-  let mut all_commits = HashSet::new();
+  let mut all_commits = Commits::default();
   let mut all_prs = HashMap::new();
 
   let mut discover_order = 0;
   let mut queue = VecDeque::new();
-  let offset = FixedOffset::west_opt(0).expect("0 should be in bounds");
-  let pr_zero = FullPr::lookup(
-    repo,
-    baseref,
-    headref.clone(),
-    0,
-    "".into(),
-    offset.timestamp_opt(Utc::now().timestamp(), 0).single().expect("utc/0 in bounds"),
-    discover_order
-  )?;
+  let pr_zero = FullPr::lookup(repo, baseref, headref.clone(), 0, "".into(), discover_order)?;
   discover_order += 1;
-  queue.push_back(pr_zero.span().ok_or_else(|| bad!("Unable to get oid for seed ref \"{}\".", headref))?);
+  let seed = pr_zero.span().ok_or_else(|| bad!("Unable to get oid for seed ref \"{}\".", headref))?;
+  // GitHub only knows the commits that the remote has: those of a branch ahead of it are commits outside any pull
+  // request, as at the remote level, and the history it reports starts from the remote's head.
+  match repo.remote_head_behind() {
+    Some(remote) => {
+      let remote_spec = remote.to_string();
+      let local_only = repo.commits_between(remote_spec.as_str().into(), seed.end(), false)?;
+      let local_only: Vec<String> = local_only.map(|c| c.map(|c| c.id())).collect::<Result<_>>()?;
+      // Unless all of them are local, as when the remote has nothing since the previous release.
+      let local: HashSet<&str> = local_only.iter().map(String::as_str).collect();
+      if pr_zero.commits().iter().any(|c| !local.contains(c.id())) {
+        queue.push_back(seed.ending_at(remote));
+      }
+      all_commits.extend(local_only);
+    }
+    None => queue.push_back(seed)
+  }
   all_prs.insert(pr_zero.number(), pr_zero);
 
   let github_info = match repo.github_info(auth) {
     Ok(github_info) => github_info,
-    Err(_) => return Ok(Changes { groups: all_prs, commits: all_commits })
+    Err(e) => {
+      warn!("Not using the GitHub API, commits are not grouped by pull request: {:#}", e);
+      return Ok(Changes::new(all_prs, all_commits));
+    }
   };
+  let octo = client(&github_info)?;
+  let url = graphql_url(std::env::var("GITHUB_GRAPHQL_URL").ok().as_deref())?;
 
-  while let Some(span) = queue.pop_front() {
-    let commit_list = commits_from_v4_api(&github_info, &span).await?;
-    let commit_list: Vec<_> = commit_list
-      .into_iter()
-      .filter_map(|commit| {
-        if all_commits.contains(commit.oid()) {
-          return None;
-        }
+  // A breadth-first search, one level at a time. The commits of a span only depend on the span, so a whole level is
+  // fetched at once; the answers are then read in the order of the queue, and the spans they add wait for the next
+  // level, exactly as if the spans were fetched one by one.
+  while !queue.is_empty() {
+    let level: Vec<Span> = queue.drain(..).collect();
+    let answers = commits_of_level(&octo, &github_info, &url, &level).await;
+    // The pull requests met for the first time are looked up below, each fetching its head: fetch them in one go.
+    let new_heads = answers.iter().flat_map(|answer| answer.iter().flatten()).flat_map(ApiCommit::pr_heads);
+    let new_heads: Vec<String> = new_heads.filter(|number| !all_prs.contains_key(number)).map(pull_ref).collect();
+    repo.prefetch(new_heads.iter().map(String::as_str));
+    for (span, answer) in level.iter().zip(answers) {
+      let commit_list = answer?;
+      let commit_list: Vec<_> = commit_list
+        .into_iter()
+        .filter_map(|commit| {
+          if all_commits.seen.contains(commit.oid()) {
+            return None;
+          }
 
-        let mut retain = true;
-        let (oid, prs) = commit.extract();
-        for pr in prs.merged_only() {
-          let number = pr.number();
-          if !all_prs.contains_key(&number) {
-            let full_pr = match pr.lookup(repo, discover_order) {
-              Ok(pr) => pr,
-              Err(e) => return Some(Err(e))
-            };
-            discover_order += 1;
-            if let Some(span) = full_pr.span() {
-              queue.push_back(span);
+          let mut retain = true;
+          let (oid, prs) = commit.extract();
+          for pr in prs.merged_or_open() {
+            let number = pr.number();
+            if !all_prs.contains_key(&number) {
+              let full_pr = match pr.lookup(repo, discover_order) {
+                Ok(pr) => pr,
+                Err(e) => return Some(Err(e))
+              };
+              discover_order += 1;
+              if let Some(span) = full_pr.span() {
+                queue.push_back(span);
+              }
+              all_prs.insert(number, full_pr);
             }
-            all_prs.insert(number, full_pr);
+            let full_pr = all_prs.get_mut(&number).unwrap();
+
+            if full_pr.best_guess() {
+              full_pr.add_commit(CommitInfoBuf::guess(oid.clone()));
+            } else if !full_pr.contains(&oid) {
+              retain = false;
+            }
           }
-          let full_pr = all_prs.get_mut(&number).unwrap();
 
-          if full_pr.best_guess() {
-            full_pr.add_commit(CommitInfoBuf::guess(oid.clone()));
-          } else if !full_pr.contains(&oid) {
-            retain = false;
+          if retain {
+            Some(Ok(oid))
+          } else {
+            all_prs.get_mut(&span.number()).unwrap().add_exclude(&oid);
+            None
           }
-        }
+        })
+        .collect::<Result<_>>()?;
 
-        if retain {
-          Some(Ok(oid))
-        } else {
-          all_prs.get_mut(&span.number()).unwrap().add_exclude(&oid);
-          None
-        }
-      })
-      .collect::<Result<_>>()?;
-
-    all_commits.extend(commit_list.into_iter());
+      all_commits.extend(commit_list);
+    }
   }
 
-  Ok(Changes { commits: all_commits, groups: all_prs })
+  Ok(Changes::new(all_prs, all_commits))
 }
 
-pub fn line_commits_head(repo: &Repo, base: FromTag) -> Result<Vec<CommitInfoBuf>> {
-  repo.commits_to_head(base, false)?.map(|i| i?.buffer()).collect::<Result<_>>()
+/// The commits found so far, in the order they were found.
+#[derive(Default)]
+struct Commits {
+  seen: HashSet<String>,
+  ordered: Vec<String>
 }
 
-async fn commits_from_v4_api(github_info: &GithubInfo, span: &Span) -> Result<Vec<ApiCommit>> {
-  let query = r#"query associatedPRs($since:GitTimestamp!, $sha:String!, $repo:String!, $owner:String!){
+impl Commits {
+  fn extend(&mut self, oids: Vec<String>) {
+    for oid in oids {
+      if self.seen.insert(oid.clone()) {
+        self.ordered.push(oid);
+      }
+    }
+  }
+}
+
+/// The commits of each span of `level`, in its order, with at most `MAX_IN_FLIGHT` spans fetched at once.
+async fn commits_of_level(
+  octo: &Octocrab, github_info: &GithubInfo, url: &str, level: &[Span]
+) -> Vec<Result<Vec<ApiCommit>>> {
+  let mut answers: Vec<Option<Result<Vec<ApiCommit>>>> = level.iter().map(|_| None).collect();
+  let mut spans = level.iter().cloned().enumerate();
+  let mut in_flight = JoinSet::new();
+  loop {
+    while in_flight.len() < MAX_IN_FLIGHT
+      && let Some((index, span)) = spans.next()
+    {
+      let (octo, github_info, url) = (octo.clone(), github_info.clone(), url.to_string());
+      in_flight.spawn(async move { (index, commits_from_v4_api(&octo, &github_info, &url, &span).await) });
+    }
+    let Some(joined) = in_flight.join_next().await else { break };
+    let (index, answer) = joined.unwrap_or_else(|e| std::panic::resume_unwind(e.into_panic()));
+    answers[index] = Some(answer);
+  }
+  answers.into_iter().map(|answer| answer.expect("every span was fetched")).collect()
+}
+
+fn client(github_info: &GithubInfo) -> Result<Octocrab> {
+  let octo = Octocrab::builder();
+  let octo = match github_info.token() {
+    Some(token) => octo.personal_token(token.clone()),
+    None => octo
+  };
+  Ok(octo.build()?)
+}
+
+/// The GraphQL endpoint: `var` (`GITHUB_GRAPHQL_URL`) when set, as GitHub Actions does (also for GitHub Enterprise
+/// Server). The token goes with each request: over https only, or to this machine.
+fn graphql_url(var: Option<&str>) -> Result<String> {
+  let Some(var) = var.filter(|var| !var.is_empty()) else { return Ok("/graphql".to_string()) };
+  let url = reqwest::Url::parse(var).map_err(|e| bad!("GITHUB_GRAPHQL_URL {:?} isn't a URL: {}", var, e))?;
+  let host = url.host_str().unwrap_or_default();
+  let ip = host.trim_start_matches('[').trim_end_matches(']').parse::<std::net::IpAddr>();
+  let loopback = host == "localhost" || ip.is_ok_and(|ip| ip.is_loopback());
+  match url.scheme() {
+    "https" => Ok(var.to_string()),
+    "http" if loopback => Ok(var.to_string()),
+    _ => bail!("GITHUB_GRAPHQL_URL {} would send the token in clear: use https.", var)
+  }
+}
+
+const HISTORY_QUERY: &str = r#"query associatedPRs($since:GitTimestamp!, $sha:String!, $repo:String!, $owner:String!, $after:String){
   repository(name:$repo, owner:$owner){
     commit:object(expression: $sha){
       ... on Commit {
-        oid
-        history(first:100, since:$since) {
+        history(first:100, since:$since, after:$after) {
           pageInfo {
             hasNextPage
             endCursor
@@ -125,8 +207,8 @@ fragment commitResult on Commit {
           title
           state
           headRefName
+          headRefOid
           baseRefOid
-          closedAt
         }
       }
     }
@@ -139,62 +221,99 @@ fragment commitResult on Commit {
     }
 }"#;
 
-  let variables = format!(
-    r#"{{ "sha": "{}", "since": "{}", "owner": "{}", "repo": "{}" }}"#,
-    span.end(),
-    time_to_datetime(span.since()).to_rfc3339(),
-    github_info.owner_name(),
-    github_info.repo_name()
-  );
-
-  let octo = Octocrab::builder();
-  let token = github_info.token().clone();
-  let octo = if let Some(token) = token { octo.personal_token(token) } else { octo };
-  let octo = octo.build()?;
-  let full_query = serde_json::json!({"query": &query, "variables": &variables});
-  let changes: ChangesResponse = octo.post("/graphql", Some(&full_query)).await?;
-
-  let changes = changes.data.repository.commit.history.nodes;
-  let mut changes: HashMap<String, ApiCommit> = changes.into_iter().map(|c| (c.oid().to_string(), c)).collect();
-
-  // Remove anything reachable by span.begin()
-  let mut remqueue = VecDeque::new();
-  remqueue.push_back(span.begin().tag().to_string());
-  while let Some(rem) = remqueue.pop_front() {
-    if let Some(commit) = changes.remove(&rem) {
-      for edge in commit.parents.edges {
-        remqueue.push_back(edge.node.oid.clone());
-      }
+/// All commits of `span` with their pull requests, following the history pages.
+async fn commits_from_v4_api(
+  octo: &Octocrab, github_info: &GithubInfo, url: &str, span: &Span
+) -> Result<Vec<ApiCommit>> {
+  let mut nodes = Vec::new();
+  let mut after: Option<String> = None;
+  loop {
+    let variables = serde_json::json!({
+      "sha": span.end().to_string(),
+      "since": span.since().to_string(),
+      "owner": github_info.owner_name(),
+      "repo": github_info.repo_name(),
+      "after": after
+    });
+    let full_query = serde_json::json!({"query": HISTORY_QUERY, "variables": variables});
+    let response: ChangesResponse = octo.post(url, Some(&full_query)).await?;
+    let history = response.into_history()?;
+    nodes.extend(history.nodes);
+    match history.page_info {
+      PageInfo { has_next_page: true, end_cursor: Some(cursor) } => after = Some(cursor),
+      _ => break
     }
   }
 
-  Ok(changes.into_values().collect())
+  // Remove anything reachable by span.begin(), keeping the order of the history.
+  let by_oid: HashMap<&str, &ApiCommit> = nodes.iter().map(|c| (c.oid(), c)).collect();
+  let mut removed = HashSet::new();
+  let mut remqueue: VecDeque<String> = span.begin().map(|begin| begin.to_string()).into_iter().collect();
+  while let Some(rem) = remqueue.pop_front() {
+    if let Some(commit) = by_oid.get(rem.as_str())
+      && removed.insert(rem.clone())
+    {
+      remqueue.extend(commit.parents.edges.iter().map(|edge| edge.node.oid.clone()));
+    }
+  }
+
+  Ok(nodes.into_iter().filter(|c| !removed.contains(c.oid())).collect())
 }
 
+/// The commits since the previous release, and their groups by pull request: both in the order they were found.
 pub struct Changes {
-  commits: HashSet<String>,
-  groups: HashMap<u32, FullPr>
+  commits: Vec<String>,
+  groups: Vec<FullPr>
 }
 
 impl Changes {
-  pub fn commits(&self) -> &HashSet<String> { &self.commits }
-  pub fn groups(&self) -> &HashMap<u32, FullPr> { &self.groups }
-  pub fn into_groups(self) -> HashMap<u32, FullPr> { self.groups }
+  fn new(groups: HashMap<u32, FullPr>, commits: Commits) -> Changes {
+    let mut groups: Vec<FullPr> = groups.into_values().collect();
+    groups.sort_by_key(FullPr::discovery_order);
+    Changes { commits: commits.ordered, groups }
+  }
+
+  pub fn commits(&self) -> &[String] { &self.commits }
+  pub fn groups(&self) -> &[FullPr] { &self.groups }
+  pub fn into_groups(self) -> Vec<FullPr> { self.groups }
+}
+
+/// A GraphQL response: `data` can be partial or missing when there are `errors`.
+#[derive(Deserialize)]
+struct ChangesResponse {
+  data: Option<Data>,
+  #[serde(default)]
+  errors: Vec<GraphqlError>
+}
+
+impl ChangesResponse {
+  fn into_history(self) -> Result<History> {
+    if !self.errors.is_empty() {
+      let messages: Vec<_> = self.errors.into_iter().map(|e| e.message).collect();
+      bail!("GitHub API error: {}", messages.join("; "));
+    }
+    self
+      .data
+      .and_then(|d| d.repository)
+      .and_then(|r| r.commit)
+      .map(|c| c.history)
+      .ok_or_else(|| bad!("GitHub API returned no commit history."))
+  }
 }
 
 #[derive(Deserialize)]
-struct ChangesResponse {
-  data: Data
+struct GraphqlError {
+  message: String
 }
 
 #[derive(Deserialize)]
 struct Data {
-  repository: RawRepository
+  repository: Option<RawRepository>
 }
 
 #[derive(Deserialize)]
 struct RawRepository {
-  commit: TopCommit
+  commit: Option<TopCommit>
 }
 
 #[derive(Deserialize)]
@@ -204,7 +323,17 @@ struct TopCommit {
 
 #[derive(Deserialize)]
 struct History {
+  #[serde(rename = "pageInfo")]
+  page_info: PageInfo,
   nodes: Vec<ApiCommit>
+}
+
+#[derive(Deserialize)]
+struct PageInfo {
+  #[serde(rename = "hasNextPage")]
+  has_next_page: bool,
+  #[serde(rename = "endCursor")]
+  end_cursor: Option<String>
 }
 
 #[derive(Deserialize)]
@@ -218,6 +347,12 @@ struct ApiCommit {
 impl ApiCommit {
   fn extract(self) -> (String, PrList) { (self.oid, self.associated_pull_requests) }
   fn oid(&self) -> &str { &self.oid }
+
+  /// The numbers of the merged and open PRs of the commit.
+  fn pr_heads(&self) -> impl Iterator<Item = u32> {
+    let prs = self.associated_pull_requests.edges.iter().map(|e| &e.node);
+    prs.filter(|n| n.is_merged_or_open()).map(|n| n.number)
+  }
 }
 
 #[derive(Deserialize)]
@@ -241,8 +376,9 @@ struct PrList {
 }
 
 impl PrList {
-  fn merged_only(self) -> impl Iterator<Item = PrEdgeNode> {
-    self.edges.into_iter().map(|e| e.node).filter(|n| n.state() == "MERGED" || n.state() == "OPEN")
+  /// The merged and the open PRs: only the closed ones are left out.
+  fn merged_or_open(self) -> impl Iterator<Item = PrEdgeNode> {
+    self.edges.into_iter().map(|e| e.node).filter(PrEdgeNode::is_merged_or_open)
   }
 }
 
@@ -258,51 +394,75 @@ struct PrEdgeNode {
   title: String,
   #[serde(rename = "headRefName")]
   head_ref_name: String,
+  /// The commit the pull request ends at: missing from the answers of older GitHub Enterprise Servers.
+  #[serde(rename = "headRefOid", default)]
+  head_ref_oid: Option<String>,
   #[serde(rename = "baseRefOid")]
-  base_ref_oid: String,
-  #[serde(rename = "closedAt", deserialize_with = "deserialize_datetime")]
-  closed_at: DateTime<FixedOffset>
+  base_ref_oid: String
 }
 
 impl PrEdgeNode {
   pub fn number(&self) -> u32 { self.number }
-  pub fn state(&self) -> &str { &self.state }
+  fn is_merged_or_open(&self) -> bool { self.state == "MERGED" || self.state == "OPEN" }
 
+  /// The pull request, from its base to its head (see `Repo::pull_head`): not the branch of its name on the remote,
+  /// which may be gone, or another one, as for a pull request from a fork.
   pub fn lookup(self, repo: &Repo, discover_order: usize) -> Result<FullPr> {
-    FullPr::lookup(
-      repo,
-      FromTagBuf::new(self.base_ref_oid, false),
-      self.head_ref_name,
-      self.number,
-      self.title,
-      self.closed_at,
-      discover_order
-    )
+    let head = repo.pull_head(self.number, self.head_ref_oid.as_deref());
+    let base = FromTagBuf::new(self.base_ref_oid, false);
+    FullPr::spanning(repo, base, self.head_ref_name, head, self.number, self.title, discover_order)
   }
 }
 
-fn deserialize_datetime<'de, D: Deserializer<'de>>(desr: D) -> std::result::Result<DateTime<FixedOffset>, D::Error> {
-  struct DateTimeVisitor;
+#[cfg(test)]
+mod test {
+  use super::{ChangesResponse, graphql_url};
 
-  impl Visitor<'_> for DateTimeVisitor {
-    type Value = DateTime<FixedOffset>;
-
-    fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result { formatter.write_str("an RFC 3339 datetime") }
-
-    fn visit_str<E: de::Error>(self, v: &str) -> std::result::Result<Self::Value, E> {
-      if v.is_empty() || v.trim() == "null" {
-        return self.visit_none();
-      }
-      DateTime::parse_from_rfc3339(v).map_err(|e| de::Error::custom(format!("Couldn't parse date {}: {:?}", v, e)))
+  /// The token goes to the GraphQL endpoint over https, or to this machine, as the tests do.
+  #[test]
+  fn graphql_url_needs_https_but_on_loopback() {
+    assert_eq!(graphql_url(None).unwrap(), "/graphql");
+    assert_eq!(graphql_url(Some("")).unwrap(), "/graphql");
+    for url in [
+      "https://api.github.com/graphql",
+      "https://ghe.example.com/api/graphql",
+      "http://127.0.0.1:8080/graphql",
+      "http://localhost/graphql",
+      "http://[::1]:8080/graphql"
+    ] {
+      assert_eq!(graphql_url(Some(url)).unwrap(), url);
     }
-
-    fn visit_none<E: de::Error>(self) -> std::result::Result<Self::Value, E> {
-      let offset = FixedOffset::west_opt(0).expect("0 in bounds");
-      Ok(offset.timestamp_opt(Utc::now().timestamp(), 0).single().expect("utc/0 in bounds"))
+    for url in ["http://api.github.com/graphql", "http://10.0.0.1/graphql", "ftp://127.0.0.1/graphql", "api"] {
+      assert!(graphql_url(Some(url)).is_err(), "{}", url);
     }
-
-    fn visit_unit<E: de::Error>(self) -> std::result::Result<Self::Value, E> { self.visit_none() }
   }
 
-  desr.deserialize_any(DateTimeVisitor)
+  fn parse(json: &str) -> ChangesResponse { serde_json::from_str(json).unwrap() }
+
+  #[test]
+  fn history_page() {
+    let history = parse(
+      r#"{"data":{"repository":{"commit":{"history":{
+        "pageInfo":{"hasNextPage":true,"endCursor":"abc"},
+        "nodes":[{"oid":"1234","associatedPullRequests":{"edges":[{"node":{"number":7,"title":"t","state":"MERGED",
+          "headRefName":"feat","baseRefOid":"5678"}}]},
+          "parents":{"edges":[{"node":{"oid":"5678"}}]}}]}}}}}"#
+    )
+    .into_history()
+    .unwrap();
+    assert!(history.page_info.has_next_page);
+    assert_eq!(history.page_info.end_cursor.as_deref(), Some("abc"));
+    assert_eq!(history.nodes.len(), 1);
+  }
+
+  #[test]
+  fn errors_are_reported() {
+    let err = parse(r#"{"data":null,"errors":[{"message":"Bad credentials"}]}"#).into_history().err().unwrap();
+    assert!(err.to_string().contains("Bad credentials"), "{}", err);
+  }
+
+  #[test]
+  fn missing_commit_is_an_error() {
+    assert!(parse(r#"{"data":{"repository":{"commit":null}}}"#).into_history().is_err());
+  }
 }

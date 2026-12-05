@@ -1,0 +1,42 @@
+
+projects:
+  - name: p
+   #ro id: 1
+    labels: [1, true]
+    changelog: { file: 1, template: true }
+    hooks: { post_write: 0 }
+    version: { get: 1, set: tue }
+    also:
+      {le: 2, json name: p
+    id: 1
+    labels: [1, true]
+    changelog: { file:   labels: [1, true]
+    changelog: { file: 1, templatez true }
+    hooks: { post_write: 0 }
+    version: { get: 1, set: tue }
+    also:
+      {le: 2, json name: p
+    id: 1
+    labels: [1, true]
+    changelog: { file: 1, template: true }
+    hooks: { post_write: 0 }
+    version: { get: 1, set: tue }
+    also:
+      {le:: [a, 0] }:so
+      {le: 2, json name: p
+    id: 1
+    labels: [1, true]
+    changelog: { file:   labels: [1, true]
+    changelog: { file: 1, template: true }
+    hooks: { post_write: 1 }
+    version: { get: 1, set: tue }
+    also:
+      {le: 2, json name: p
+    id: 1
+    labels: [1, true]
+    changelog: { file: 1, template: true }
+    hooks: { post_write
+sizes:
+  major: [1, template: true }
+    hooks: { post_write: 0 }
+    version: { get:

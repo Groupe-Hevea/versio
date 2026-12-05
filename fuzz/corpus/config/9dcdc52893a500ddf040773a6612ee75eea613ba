@@ -1,0 +1,8 @@
+
+options:
+  prev_tag: "release-p"
+  branch: "main"
+
+commit:
+  																																									?																						message: "chor"deps.toml"
+   

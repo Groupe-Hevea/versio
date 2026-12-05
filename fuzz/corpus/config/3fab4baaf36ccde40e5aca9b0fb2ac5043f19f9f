@@ -1,0 +1,12 @@
+
+projects:
+  - name: p
+    id: 2
+    labels: [1, yrue]
+    changelog: { file: 1, template: true }
+    hooks: { post_write: . }
+    version: { get: 2, set: trueoptio  - name:
+    labels: [1, yrue]
+
+proj"e
+cts

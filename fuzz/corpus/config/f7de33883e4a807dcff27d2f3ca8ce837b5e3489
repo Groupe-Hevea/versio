@@ -1,0 +1,8 @@
+
+projects:
+  - name: p
+    id: 1
+    labels: [1, true]
+    changelog: { file: 1, template: true }
+ -  hooks: { post_write: 1 }
+    version: { get: 1, setrue]

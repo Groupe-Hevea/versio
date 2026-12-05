@@ -1,0 +1,126 @@
+# https://taskfile.dev
+version: '3'
+
+vars:
+  MUSL_TARGETS: x86_64-unknown-linux-musl aarch64-unknown-linux-musl
+
+tasks:
+  default:
+    cmds:
+      - task --list
+    silent: true
+
+  fmt:
+    desc: Format the code (the rustfmt options in use need nightly)
+    cmds:
+      - cargo +nightly fmt
+
+  lint:
+    desc: Check formatting and lints
+    cmds:
+      - cargo +nightly fmt --check
+      - cargo +nightly fmt --check --manifest-path fuzz/Cargo.toml
+      # All features: the `fuzzing` one adds the entry points of the fuzz targets.
+      - cargo clippy --all-targets --all-features --locked -- -D warnings
+      # The fuzz targets build on stable too (`task fuzz` adds the sanitizers, which need nightly): a pull request that
+      # breaks them fails here rather than in the weekly fuzzing.
+      - cargo clippy --manifest-path fuzz/Cargo.toml --all-targets --locked -- -D warnings
+
+  test:
+    desc: Run unit and end-to-end tests
+    cmds:
+      - cargo test --locked
+
+  deny:
+    desc: Check advisories, licenses, banned or duplicate crates and sources
+    cmds:
+      - cargo deny check
+
+  lint:workflows:
+    desc: Check the GitHub workflows
+    cmds:
+      - actionlint
+      - ghalint run
+      - zizmor --pedantic .github/workflows
+
+  fuzz:
+    desc: Fuzz TARGET (see `cargo fuzz list` in fuzz/) for SECONDS seconds (300 by default); crashes go to fuzz/artifacts/
+    requires:
+      vars: [TARGET]
+    dir: fuzz
+    vars:
+      SECONDS: '{{.SECONDS | default "300"}}'
+      # cargo-fuzz builds for the platform it was built for (musl), where the sanitizers don't work: use the host's.
+      HOST:
+        sh: "rustc +nightly -vV | sed -n 's/^host: //p'"
+    cmds:
+      - cargo +nightly fuzz run --target {{.HOST}} {{.TARGET}} -- -max_total_time={{.SECONDS}} -timeout=10 -rss_limit_mb=2048
+
+  bench:stress:
+    desc: Time a release build on a generated monorepo of P projects, C commits of F files and T tags (docs/performance.md)
+    vars:
+      P: '{{.P | default "20"}}'
+      C: '{{.C | default "1000"}}'
+      F: '{{.F | default "3"}}'
+      T: '{{.T | default "200"}}'
+    cmds:
+      - cargo build --release --locked
+      - bench/stress.sh {{.P}} {{.C}} {{.F}} {{.T}}
+
+  bench:smart:
+    desc: Time a release build at the smart level on N pull requests of K commits, with a fake GitHub API (docs/performance.md)
+    vars:
+      N: '{{.N | default "100"}}'
+      K: '{{.K | default "3"}}'
+      LATENCY_MS: '{{.LATENCY_MS | default "0"}}'
+    env:
+      LATENCY_MS: '{{.LATENCY_MS}}'
+    cmds:
+      - cargo build --release --locked
+      - bench/smart.sh {{.N}} {{.K}}
+
+  ci:
+    desc: Everything the CI checks on a pull request
+    cmds:
+      - task: lint
+      - task: lint:workflows
+      - task: test
+      - task: deny
+
+  # The release binaries are built with cargo-auditable, which embeds their dependency list in them: `cargo audit bin`
+  # (and other scanners) can then check them for known vulnerabilities.
+  build:musl:
+    desc: Build static Linux binaries (x86_64 and arm64) into dist/
+    # zig is an aqua shim, which resolves its version from the current directory. Build scripts run from each
+    # crate's source directory, outside this repository: put the real zig binary first in the PATH.
+    cmds:
+      - mkdir -p dist
+      - for: { var: MUSL_TARGETS }
+        cmd: |
+          PATH="$(dirname "$(aqua which zig)"):$PATH" cargo auditable zigbuild --release --locked --target {{.ITEM}}
+          cp target/{{.ITEM}}/release/versio dist/versio__{{.ITEM}}
+
+  sbom:
+    desc: Write the CycloneDX SBOM of versio, with the dependencies of every target, into dist/
+    cmds:
+      - mkdir -p dist
+      - cargo cyclonedx --format json --spec-version 1.5 --target all
+      - mv versio.cdx.json dist/versio.cdx.json
+
+  build:macos:
+    desc: Build the macOS release binaries (arm64 and x86_64) into dist/
+    cmds:
+      - task: build:target
+        vars: { TARGET: aarch64-apple-darwin }
+      - task: build:target
+        vars: { TARGET: x86_64-apple-darwin }
+
+  build:target:
+    desc: Build a release binary for TARGET into dist/, with the native toolchain
+    requires:
+      vars: [TARGET]
+    cmds:
+      - mkdir -p dist
+      - rustup target add {{.TARGET}}
+      - cargo auditable build --release --locked --target {{.TARGET}}
+      - cp target/{{.TARGET}}/release/versio dist/versio__{{.TARGET}}

@@ -1,0 +1,18 @@
+
+options:
+  prev_tag: "release-prev"
+  branch: "main"
+
+commit:
+  message: "chore(release): bump"
+  author: "Release Bot"
+  email: "bot@example.com"
+
+projects:
+  - name: GELOG.md"
+    version:
+      file: "package.jsonsubs"
+      file: "README.md"
+    also:
+      - fions:
+"*"]

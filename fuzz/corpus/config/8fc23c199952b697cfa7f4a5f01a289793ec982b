@@ -1,0 +1,45 @@
+
+options:
+  prev_tag: "release-prev"
+  branch: "main"
+
+commit:
+  message: "chore(release): bump"
+  author: "Release Bot"
+  email: "bot@example.com"
+
+projects:
+  - name: "web"
+    id: 2
+    root: "web"
+    includes: ["src/**/*", "package.json"]
+    excludes: ["src/generated/**/*"]
+    labels: "frontend"
+    tag_prefix: "web"
+    changelog: "CHANGELOGib"
+    subs:
+      dirs: "v<>"
+      tops: [0,oot: "lib"
+    tag_rojects:
+  - name: "li     tags:
+        majors: [0, 1$$$: "appVersion"
+        format: "v{{v}}"
+      - file: "README.md"
+        pattern: 'web@(\d+\.\d+\.\refix: ""
+    versiond+)'
+        optional: true
+      - file: "  id: 2
+    rib"
+    id: 3
+    root: "lib"
+    tag_prefix: "lib"
+    subs:
+      dirs: "v<>"
+      tops: [0,oot: "lib"
+    tag_rojects:
+  - name: "li     tags:
+        majors: [0, 1]
+
+  - name: "tool"
+b"
+    id: 1    id

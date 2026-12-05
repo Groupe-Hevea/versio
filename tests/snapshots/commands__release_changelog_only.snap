@@ -1,0 +1,10 @@
+---
+source: tests/commands.rs
+expression: "sb.versio(&[\"-l\", \"local\", \"release\", \"--changelog-only\"])"
+---
+  workflows : 1.0.0 -> 1.1.0
+Wrote changelog at CHANGELOG.md.
+  alpha : 0.1.0 -> 0.2.0
+Wrote changelog at actions/alpha/CHANGELOG.md.
+  beta : 0.3.0 -> 0.3.1
+Changelogs only: only changelogs written.

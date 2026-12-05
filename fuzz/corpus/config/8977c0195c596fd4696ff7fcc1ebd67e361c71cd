@@ -1,0 +1,9 @@
+options:
+  prev_tag: "versio-prmajor: [breaking, incompatibl]
+  minor: [feature, enhancement]
+  patch: 
+. -none: ["*"]
+  fail: ["-"]
+
+commit:
+  me ree"

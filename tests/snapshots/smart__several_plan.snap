@@ -1,0 +1,19 @@
+---
+source: tests/smart.rs
+expression: plan
+---
+workflows : minor
+  Depends on: alpha (1)
+alpha : minor
+  PR 8 : minor
+    * commit b2a1187 (minor) : feat: alpha learns a trick
+  PR 11 : patch
+    * commit 0cbb665 (patch) : fix: alpha edge case
+beta : patch
+  PR 9 : patch
+    * commit 7db3cb0 (none) : docs: beta notes
+    * commit 8f02645 (patch) : fix: beta stops crashing
+  Other commits : patch
+    * commit 3b64c67 (patch) : fix: beta typo
+  Unapplied PR 10
+      commit c91df1d (none) : docs: readme

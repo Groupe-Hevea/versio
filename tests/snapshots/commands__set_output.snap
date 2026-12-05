@@ -1,0 +1,5 @@
+---
+source: tests/commands.rs
+expression: "sb.versio(&[\"set\", \"-i\", \"2\", \"-v\", \"9.9.9\"])"
+---
+

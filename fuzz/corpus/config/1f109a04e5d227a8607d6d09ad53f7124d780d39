@@ -1,0 +1,11 @@
+
+options:
+  prev_tag: "release-prev"
+  branch: "main"
+
+commit:
+  																																									?																								message: "chor--------------e(rilease): bump"
+  author: "Relea&prots:
+ {c?ies:
+          - file: "deps.toml"
+   

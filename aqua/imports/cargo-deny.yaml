@@ -1,0 +1,3 @@
+---
+packages:
+  - name: EmbarkStudios/cargo-deny@0.22.3

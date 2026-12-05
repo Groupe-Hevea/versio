@@ -1,46 +1,17 @@
 //! Targets for finding a version in a file.
 
-use serde::de::{self, Deserialize, Deserializer, SeqAccess, Visitor};
+use serde::de::{self, Deserialize, Deserializer, Visitor};
 use serde::ser::{Serialize, Serializer};
 use std::fmt;
 
-pub trait IntoPartVec {
-  fn into_part_vec(self) -> Vec<Part>;
-}
+/// The parts of a dotted path such as `package.version`: the numbers index sequences, the rest are keys.
+pub fn parse_path(path: &str) -> Vec<Part> { path.split('.').map(parse_part).collect() }
 
-impl IntoPartVec for Vec<Part> {
-  fn into_part_vec(self) -> Vec<Part> { self }
-}
-
-impl IntoPartVec for &str {
-  fn into_part_vec(self) -> Vec<Part> { self.split('.').map(parse_part).collect() }
-}
-
-impl IntoPartVec for &[&dyn ToPart] {
-  fn into_part_vec(self) -> Vec<Part> { self.iter().map(|d| d.to_part()).collect() }
-}
-
-pub fn parse_part(part: &str) -> Part {
+fn parse_part(part: &str) -> Part {
   match part.parse() {
     Ok(i) => Part::Seq(i),
     Err(_) => Part::Map(part.to_string())
   }
-}
-
-pub trait ToPart {
-  fn to_part(&self) -> Part;
-}
-
-impl ToPart for str {
-  fn to_part(&self) -> Part { Part::Map(self.to_string()) }
-}
-
-impl ToPart for &str {
-  fn to_part(&self) -> Part { (*self).to_part() }
-}
-
-impl ToPart for usize {
-  fn to_part(&self) -> Part { Part::Seq(*self) }
 }
 
 #[derive(Clone, Debug)]
@@ -49,46 +20,8 @@ pub enum Part {
   Map(String)
 }
 
-impl Part {
-  pub fn seq_ind(&self) -> usize {
-    match self {
-      Part::Seq(i) => *i,
-      _ => panic!("Part is not seq")
-    }
-  }
-}
-
 pub fn is_match_str(key: &str, part: Option<&Part>) -> bool {
-  if let Some(Part::Map(k)) = part {
-    key == k
-  } else {
-    false
-  }
-}
-
-pub fn deserialize_parts<'de, D: Deserializer<'de>>(desr: D) -> std::result::Result<Vec<Part>, D::Error> {
-  struct PartVecVisitor;
-
-  impl<'de> Visitor<'de> for PartVecVisitor {
-    type Value = Vec<Part>;
-
-    fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result { formatter.write_str("a parts target") }
-
-    fn visit_str<E: de::Error>(self, v: &str) -> std::result::Result<Self::Value, E> { Ok(v.into_part_vec()) }
-
-    fn visit_seq<V>(self, mut seq: V) -> std::result::Result<Self::Value, V::Error>
-    where
-      V: SeqAccess<'de>
-    {
-      let mut parts = Vec::new();
-      while let Some(part) = seq.next_element()? {
-        parts.push(part)
-      }
-      Ok(parts)
-    }
-  }
-
-  desr.deserialize_any(PartVecVisitor)
+  if let Some(Part::Map(k)) = part { key == k } else { false }
 }
 
 impl<'de> Deserialize<'de> for Part {
@@ -100,24 +33,36 @@ impl<'de> Deserialize<'de> for Part {
 
       fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result { formatter.write_str("a target part") }
 
-      fn visit_i8<E: de::Error>(self, v: i8) -> std::result::Result<Self::Value, E> { Ok(Part::Seq(v as usize)) }
-      fn visit_i16<E: de::Error>(self, v: i16) -> std::result::Result<Self::Value, E> { Ok(Part::Seq(v as usize)) }
-      fn visit_i32<E: de::Error>(self, v: i32) -> std::result::Result<Self::Value, E> { Ok(Part::Seq(v as usize)) }
-      fn visit_i64<E: de::Error>(self, v: i64) -> std::result::Result<Self::Value, E> { Ok(Part::Seq(v as usize)) }
-      fn visit_i128<E: de::Error>(self, v: i128) -> std::result::Result<Self::Value, E> { Ok(Part::Seq(v as usize)) }
-      fn visit_u8<E: de::Error>(self, v: u8) -> std::result::Result<Self::Value, E> { Ok(Part::Seq(v as usize)) }
-      fn visit_u16<E: de::Error>(self, v: u16) -> std::result::Result<Self::Value, E> { Ok(Part::Seq(v as usize)) }
-      fn visit_u32<E: de::Error>(self, v: u32) -> std::result::Result<Self::Value, E> { Ok(Part::Seq(v as usize)) }
-      fn visit_u64<E: de::Error>(self, v: u64) -> std::result::Result<Self::Value, E> { Ok(Part::Seq(v as usize)) }
-      fn visit_u128<E: de::Error>(self, v: u128) -> std::result::Result<Self::Value, E> { Ok(Part::Seq(v as usize)) }
-      fn visit_f32<E: de::Error>(self, v: f32) -> std::result::Result<Self::Value, E> { Ok(Part::Seq(v as usize)) }
-      fn visit_f64<E: de::Error>(self, v: f64) -> std::result::Result<Self::Value, E> { Ok(Part::Seq(v as usize)) }
+      // The narrower numbers come through these: serde forwards them by default.
+      fn visit_i64<E: de::Error>(self, v: i64) -> std::result::Result<Self::Value, E> { index(v) }
+      fn visit_i128<E: de::Error>(self, v: i128) -> std::result::Result<Self::Value, E> { index(v) }
+      fn visit_u64<E: de::Error>(self, v: u64) -> std::result::Result<Self::Value, E> { index(v) }
+      fn visit_u128<E: de::Error>(self, v: u128) -> std::result::Result<Self::Value, E> { index(v) }
+
+      fn visit_f64<E: de::Error>(self, v: f64) -> std::result::Result<Self::Value, E> {
+        if v.fract() != 0.0 || !v.is_finite() {
+          return Err(E::custom(format!("invalid index {}: an index is a whole number", v)));
+        }
+        // Out of range, the conversion saturates: still refused.
+        index(v as i128)
+      }
 
       fn visit_str<E: de::Error>(self, v: &str) -> std::result::Result<Self::Value, E> { Ok(Part::Map(v.to_string())) }
     }
 
     desr.deserialize_any(PartVisitor)
   }
+}
+
+/// The index of a sequence.
+fn index<N, E>(v: N) -> std::result::Result<Part, E>
+where
+  N: TryInto<usize> + PartialOrd + Default + fmt::Display,
+  E: de::Error
+{
+  let why = if v < N::default() { "an index can't be negative" } else { "too large" };
+  let shown = v.to_string();
+  v.try_into().map(Part::Seq).map_err(|_| E::custom(format!("invalid index {}: {}", shown, why)))
 }
 
 impl Serialize for Part {

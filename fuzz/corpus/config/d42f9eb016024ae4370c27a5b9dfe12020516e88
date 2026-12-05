@@ -1,0 +1,6 @@
+
+options:
+  pre																					1																						ߕ`ߕߤ													message: "chore(release): bump"
+  aut      - file: "README.md"
+     pattern: 'web@oml"
+   

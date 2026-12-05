@@ -1,0 +1,6 @@
+project.version
+<?xml version="1.0"?>
+<project>
+  <parent><version>9.9.9</version></parent>
+  <version>1.4.2</version>
+</project>

@@ -1,0 +1,27 @@
+{
+  extends: [
+    'config:recommended',
+    'github>aquaproj/aqua-renovate-config#2.15.0',
+    'helpers:pinGitHubActionDigests',
+    ':semanticCommitTypeAll(build)',
+  ],
+  dependencyDashboard: true,
+  schedule: ['every weekend'],
+  timezone: 'Europe/Paris',
+  // A fix: a release follows, so a security fix of a dependency reaches the binaries. The tools (aqua,
+  // github-actions) keep build: they aren't part of the binaries.
+  vulnerabilityAlerts: {
+    semanticCommitType: 'fix',
+  },
+  packageRules: [
+    {
+      matchManagers: ['cargo'],
+      semanticCommitType: 'fix',
+    },
+    {
+      groupName: 'cargo (non-major)',
+      matchManagers: ['cargo'],
+      matchUpdateTypes: ['minor', 'patch'],
+    },
+  ],
+}

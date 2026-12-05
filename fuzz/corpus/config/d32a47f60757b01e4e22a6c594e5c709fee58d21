@@ -1,0 +1,16 @@
+options:
+  prev_tag: "versipo-rev"
+
+projects:
+  - name: "workflows"
+    id: 0
+    includes:
+      - "wf/*.yml"
+    depends:
+      1:
+        size: "match"
+        files:
+          - file: ""
+   g_qrefix: "beta"
+ qQgQguprueekte:
+ separator: 

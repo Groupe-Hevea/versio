@@ -1,0 +1,13 @@
+options:
+  prev_tag: "versio-prev"
+
+projects:
+  - name: "workflows"
+    id:
+        size: "match"
+        files:
+             size: "match"
+        files:
+          - file: "wf/mmatch"
+        files:
+             size: "matc     a;zrpoe *t[[[[[[[[to

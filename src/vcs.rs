@@ -1,22 +1,30 @@
 //! Simple management of the current VCS level that we're running at.
 
-use crate::bail;
 use crate::errors::Result;
 use crate::git::Repo;
 use std::cmp::{max, min};
-use std::str::FromStr;
 use tracing::debug;
 
 #[derive(PartialEq, PartialOrd, Eq, Ord, Clone, Copy, Debug)]
 pub struct VcsState {
   level: VcsLevel,
-  ignore_current: bool
+  ignore_current: bool,
+  /// Whether the command commits and tags: only then may it change the local tags and branch to match the remote.
+  writes: bool
 }
 
 impl VcsState {
-  pub fn new(level: VcsLevel, ignore_current: bool) -> VcsState { VcsState { level, ignore_current } }
+  /// For a command that only reads the repository.
+  pub fn reading(level: VcsLevel, ignore_current: bool) -> VcsState {
+    VcsState { level, ignore_current, writes: false }
+  }
+
+  /// For a command that commits and tags, which needs a clean working tree.
+  pub fn writing(level: VcsLevel) -> VcsState { VcsState { level, ignore_current: false, writes: true } }
+
   pub fn level(&self) -> &VcsLevel { &self.level }
   pub fn ignore_current(&self) -> bool { self.ignore_current }
+  pub fn writes(&self) -> bool { self.writes }
 }
 
 #[derive(Debug)]
@@ -50,7 +58,7 @@ impl VcsRange {
     let i1 = pref.intersect(reqd);
     if i1.is_empty() {
       if pref.min() > reqd.max() {
-        bail!("Preferred VCS {:?} grtr than required {:?}.", pref, reqd);
+        bail!("Preferred VCS {:?} greater than required {:?}.", pref, reqd);
       } else {
         bail!("Preferred VCS {:?} less than required {:?}.", pref, reqd);
       }
@@ -77,21 +85,18 @@ pub enum VcsLevel {
 }
 
 impl VcsLevel {
-  pub fn is_none(&self) -> bool { matches!(self, Self::None) }
   pub fn is_local(&self) -> bool { matches!(self, Self::Local) }
-  pub fn is_network(&self) -> bool { matches!(self, Self::Remote | Self::Smart) }
 }
 
-impl FromStr for VcsLevel {
-  type Err = crate::errors::Error;
+#[cfg(test)]
+mod test {
+  use super::{VcsLevel, VcsRange};
 
-  fn from_str(v: &str) -> Result<VcsLevel> {
-    match v {
-      "none" => Ok(VcsLevel::None),
-      "local" => Ok(VcsLevel::Local),
-      "remote" => Ok(VcsLevel::Remote),
-      "smart" => Ok(VcsLevel::Smart),
-      other => err!("Illegal vcs level \"{}\".", other)
-    }
+  #[test]
+  fn preferred_above_required_is_reported() {
+    let pref = VcsRange::exact(VcsLevel::Smart);
+    let reqd = VcsRange::new(VcsLevel::None, VcsLevel::Local);
+    let err = VcsRange::detect_and_combine(&pref, &reqd).unwrap_err();
+    assert!(err.to_string().contains("greater than required"), "{err}");
   }
 }

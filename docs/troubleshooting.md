@@ -12,7 +12,7 @@ don't have to deal with the same frustration.
 
 If you think you've found a bug, or if you're frustrated by some
 behavior and you want Versio to act better, let us know! We're using 
-[issue tracking](https://github.com/chaaz/versio/issues) on this
+[issue tracking](https://github.com/Groupe-Hevea/versio/issues) on this
 repository, so just open a issue. You may also want to browse through
 the open issues first, so that you're not duplicating work. If you
 find an existing issue that matches what you're seeing, do
@@ -20,7 +20,7 @@ comment there how it effects you--a high traffic issue will let us
 prioritize what's important to build.
 
 You might also want to look at the [installation
-page](https://github.com/chaaz/versio/blob/main/docs/installing.md), to
+page](https://github.com/Groupe-Hevea/versio/blob/main/docs/installing.md), to
 make sure that all of Versio's external requirements are available.
 
 Also, take a look at our [use case page](./use_cases.md): in case you're
@@ -81,10 +81,10 @@ Broadly speaking, there are three ways that Versio can fail:
 
 ## Errors
 
-Versio uses the powerful `error-chain` crate to track errors and
-(possibly) generate a backtrace. It also uses `env_logger` to output
-live log messages. You can take advantage of both of these using
-environment variables. For example:
+Versio reports an error with the chain of its causes, and can add a
+backtrace to it (with the `anyhow` crate). It logs through the
+`tracing` crate, on the standard error, as the `RUST_LOG` environment
+variable asks. For example:
 
 ```
 RUST_LOG=versio=trace RUST_BACKTRACE=1 versio <command>
@@ -117,10 +117,12 @@ provide insight:
 
 - `versio show` and `versio show --prev` will output the
   current/previous version numbers.
-- `versio plan --verbose` will print a full listing of all PRs, files,
-  dependencies, locks, etc. that go into calculating version numbers;
-  essentially the same data as is in a changelog, even for projects that
-  don't have a changelog.
+- `versio plan` will print, for each project, the size of its change,
+  the projects it depends on, and the PRs and commits that count, with
+  the size of each.
+- `versio plan --template=builtin:json --id=<project ID>` will print
+  all the data of the project's changelog, as a JSON document, even for
+  a project that doesn't have a changelog.
 - `versio files` will list each file that has been changed since the
   previous release, and the commit size in which the file was found. A
   full accounting of files may help you understand why a project ended

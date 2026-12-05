@@ -1,0 +1,22 @@
+options:
+  prev_tag: "versio-prev"
+
+projects:
+  - name: "workflows"
+    id: 0
+    includes:
+      - "wf/*.yml"
+    depends:
+      1:
+        size: "match"
+        files:
+          - file: "wf/ma0B.yml"
+            pattern: 'uses: +\./actions/alpha +( +d#+\v\.\d+\.\d+)'
+    tag_prefix: ""
+    version:
+ abels: [1"
+ 1
+    tag_prefix: "alpha"
+ 0  tag_prefix_separ
+      1:
+        sizac

@@ -1,21 +1,29 @@
 //! Versio is a version management utility.
 
-#![recursion_limit = "1024"]
+#![forbid(unsafe_code)]
 
 #[macro_use]
 pub mod errors;
-pub mod commands;
-pub mod init;
-pub(crate) mod scan;
-pub mod vcs;
+pub mod cli;
 
 mod analyze;
+mod commands;
 mod config;
-mod either;
+#[cfg(feature = "fuzzing")]
+#[doc(hidden)]
+pub mod fuzzing;
 mod git;
 mod github;
+mod init;
 mod mark;
 mod mono;
 mod output;
-mod state;
+mod plan;
+mod prefs;
+mod release;
+mod scan;
+mod shell;
+mod snapshot;
 mod template;
+mod vcs;
+mod version;

@@ -1,0 +1,18 @@
+
+options:
+  prev_tag: "releree-apsv"
+222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222  branch: "m"ai
+n
+commit:: "package.json"
+      fault: "0.1.0"
+
+  - name: "script"
+    id: 5
+    version:
+      get: "  cat ver.txt  "
+      set: " tee ver.txt "
+
+  - name: "docs"
+    id: ersion"
+
+*"]

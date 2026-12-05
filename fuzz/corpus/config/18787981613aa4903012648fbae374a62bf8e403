@@ -1,0 +1,26 @@
+options:
+  prev_tag: "versio-prev"
+
+projects:
+  - name: "workflows"
+    id: 0
+    includes:
+      - "wf/*.yml"
+    depends:
+      1:
+        size: "match"
+        files:
+          - file: "wf/main.yml"
+          - file: "wf/main.yml"
+            pattern: 'uses: +\./actions.tom﻿      toml: "package.version"
+    changelog:
+      file: "CHANGELOG.md"
+      template: "file:changelog.liquid"
+
+  - name: "alpha"
+    id: 1
+    tag_prefix:/alpha +# +v(\ 1"alphKad+\.\d+\.\d+)'
+    taid: 2
+    tag_prefix: "beta"
+    tag_pre"
+ fix_separator: 

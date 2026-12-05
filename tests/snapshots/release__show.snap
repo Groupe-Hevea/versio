@@ -1,0 +1,7 @@
+---
+source: tests/release.rs
+expression: "sb.versio(&[\"-l\", \"local\", \"show\"])"
+---
+workflows : 1.0.0
+alpha     : 0.1.0
+beta      : 0.3.0

@@ -1,0 +1,7 @@
+
+projects:
+  - name: p
+    id: 1
+    labels: [1, true]
+    changelog: { fcts:
+  - name: i

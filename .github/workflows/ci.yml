@@ -1,0 +1,130 @@
+---
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions: {}
+
+env:
+  # The registries aqua may install from, including this repository's own (aqua/registry.yaml).
+  AQUA_POLICY_CONFIG: ${{ github.workspace }}/aqua/aqua-policy.yaml
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: lint, test, audit
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    permissions:
+      contents: read # checkout
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: aquaproj/aqua-installer@b8be739961814ee66b9e0d505f4d5de0d2eff047 # v4.1.2
+        with:
+          aqua_version: v2.66.1
+      - name: Install toolchains
+        run: |
+          rustup toolchain install # from rust-toolchain.toml
+          rustup toolchain install nightly --profile minimal --component rustfmt
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: |
+            .
+            fuzz
+      - name: Lint, test and audit
+        run: task ci
+
+  linux:
+    name: build linux (musl)
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    permissions:
+      contents: read # checkout
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: aquaproj/aqua-installer@b8be739961814ee66b9e0d505f4d5de0d2eff047 # v4.1.2
+        with:
+          aqua_version: v2.66.1
+      - name: Install toolchain
+        run: rustup toolchain install # from rust-toolchain.toml
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Build
+        run: task build:musl
+      - name: Smoke test
+        run: ./dist/versio__x86_64-unknown-linux-musl --version
+      - name: Check the dependency list is embedded
+        run: |
+          for bin in dist/versio__*; do
+            readelf --section-headers "$bin" | grep -q '\.dep-v0' || { echo "no dependency list in $bin"; exit 1; }
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: linux-arm64
+          path: dist/versio__aarch64-unknown-linux-musl
+          retention-days: 1
+
+  linux-arm64:
+    name: smoke test linux arm64
+    needs: linux
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 10
+    permissions: {}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: linux-arm64
+      - name: Smoke test
+        run: |
+          chmod +x versio__aarch64-unknown-linux-musl
+          ./versio__aarch64-unknown-linux-musl --version
+
+  macos:
+    name: test and build macos
+    runs-on: macos-26
+    timeout-minutes: 45
+    permissions:
+      contents: read # checkout
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: aquaproj/aqua-installer@b8be739961814ee66b9e0d505f4d5de0d2eff047 # v4.1.2
+        with:
+          aqua_version: v2.66.1
+      - name: Install toolchain
+        run: rustup toolchain install # from rust-toolchain.toml
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Test
+        run: task test
+      - name: Build
+        run: task build:macos
+      - name: Smoke test
+        run: |
+          ./dist/versio__aarch64-apple-darwin --version
+          arch -x86_64 ./dist/versio__x86_64-apple-darwin --version
+
+  # The single check required on main: it passes only if every job above passed.
+  ci-ok:
+    name: ci-ok
+    if: always()
+    needs: [checks, linux, linux-arm64, macos]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Check every job passed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "results: $RESULTS"
+          for r in $RESULTS; do [ "$r" = success ] || exit 1; done

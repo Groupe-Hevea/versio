@@ -1,0 +1,11 @@
+---
+source: tests/release.rs
+expression: "sb.versio(&[\"-l\", \"local\", \"release\"])"
+---
+  workflows : 1.0.0 -> 1.1.0
+Wrote changelog at CHANGELOG.md.
+  alpha : 0.1.0 -> 0.2.0
+Wrote changelog at actions/alpha/CHANGELOG.md.
+  beta : 0.3.0 -> 0.3.1
+Changes committed.
+Release complete.

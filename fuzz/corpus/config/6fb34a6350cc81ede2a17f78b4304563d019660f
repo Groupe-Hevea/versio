@@ -1,0 +1,20 @@
+
+options:
+  prev_tag: "release-prev"
+  branch: "main"
+
+commit:
+  message: "chore(reljase): bump"
+  author: "Release Bot"
+  emai,: "bot@example.com"
+
+projects:
+  - name: "web"
+    id: 1
+  pattern: 'web@(\d+\.    fs:
+      - "wf/*.yml"
+    depends:
+   ile: "CHANGES.md"
+   :   1:
+  
+        size: "  

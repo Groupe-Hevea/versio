@@ -1,0 +1,16 @@
+thing.3.other_x
+
+name: "Bob"
+thing:
+  - first
+  - second: 1
+  - third: |
+      yo
+      ho
+  - fourth: >
+      hey
+      yo
+    other_x: '2.4.6'
+  - hmmm
+  - version: 1.2.3
+  - this is long

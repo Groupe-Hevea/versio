@@ -1,15 +1,18 @@
 //! Versio is a version management utility.
 
-mod cli;
+#![forbid(unsafe_code)]
 
-use tokio::runtime::Runtime;
-use tracing_subscriber::{fmt, prelude::*, EnvFilter};
-use versio::commands::early_info;
-use versio::errors::Result;
+use tracing_subscriber::{EnvFilter, fmt, prelude::*};
+use versio::errors::{ClosedOutput, Result};
 
-fn main() {
-  if let Err(e) = Runtime::new().unwrap().block_on(run()) {
+#[tokio::main(flavor = "current_thread")]
+async fn main() {
+  if let Err(e) = run().await {
     use std::io::Write;
+    // The reader of the output has what it wanted: nothing went wrong.
+    if e.is::<ClosedOutput>() {
+      std::process::exit(0);
+    }
     let stderr = &mut std::io::stderr();
 
     writeln!(stderr, "Error: {:?}", e).expect("Error writing to stderr.");
@@ -27,9 +30,9 @@ async fn run() -> Result<()> {
     .pretty()
     .with_source_location(false);
 
-  tracing_subscriber::registry().with(fmt::layer().event_format(format)).with(EnvFilter::from_default_env()).init();
+  // The logs go to the standard error: the standard output is the command's, which a machine may read.
+  let layer = fmt::layer().event_format(format).with_writer(std::io::stderr);
+  tracing_subscriber::registry().with(layer).with(EnvFilter::from_default_env()).init();
 
-  let info = early_info()?;
-  std::env::set_current_dir(info.working_dir())?;
-  cli::execute(&info).await
+  versio::cli::run().await
 }

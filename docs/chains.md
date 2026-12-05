@@ -104,5 +104,5 @@ depends:
     files:
       - file: "package.json"
         json: 'dependencies.@myorg/core'
-        format: '{% assign a = v | split "." %}^{{a[0]}}.{{a[1]}}'
+        format: '{% assign a = v | split: "." %}^{{a[0]}}.{{a[1]}}'
 ```

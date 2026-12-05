@@ -1,0 +1,468 @@
+---
+source: tests/schema.rs
+expression: "sb.versio(&[\"schema\"])"
+---
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ConfigFile",
+  "type": "object",
+  "properties": {
+    "commit": {
+      "$ref": "#/$defs/CommitConfig",
+      "default": {
+        "author": "Versio",
+        "email": "noreply@versio.invalid",
+        "message": "build(deploy): Versio update versions"
+      }
+    },
+    "options": {
+      "$ref": "#/$defs/Options"
+    },
+    "projects": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Project"
+      }
+    },
+    "sizes": {
+      "type": "object",
+      "properties": {
+        "empty": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          }
+        },
+        "fail": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          }
+        },
+        "major": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          }
+        },
+        "minor": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          }
+        },
+        "none": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          }
+        },
+        "patch": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          }
+        },
+        "use_angular": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "ChangelogConfig": {
+      "type": [
+        "string",
+        "object"
+      ],
+      "properties": {
+        "file": {
+          "type": "string"
+        },
+        "template": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "maxProperties": 2,
+      "minProperties": 1,
+      "required": [
+        "file"
+      ]
+    },
+    "CommitConfig": {
+      "type": "object",
+      "properties": {
+        "author": {
+          "type": "string",
+          "default": "Versio"
+        },
+        "email": {
+          "type": "string",
+          "default": "noreply@versio.invalid"
+        },
+        "message": {
+          "type": "string",
+          "default": "build(deploy): Versio update versions"
+        }
+      },
+      "additionalProperties": false
+    },
+    "DefaultTagSpec": {
+      "type": "object",
+      "properties": {
+        "default": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "default"
+      ]
+    },
+    "Depends": {
+      "type": "object",
+      "properties": {
+        "files": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Location"
+          }
+        },
+        "size": {
+          "$ref": "#/$defs/RelativeSize"
+        }
+      },
+      "additionalProperties": false
+    },
+    "FloatingTag": {
+      "description": "A version tag that follows the latest release of its major (`v1`) or minor (`v1.2`) version.",
+      "type": "string",
+      "enum": [
+        "major",
+        "minor"
+      ]
+    },
+    "Hook": {
+      "type": "string"
+    },
+    "HookSet": {
+      "type": "object",
+      "properties": {
+        "post_write": {
+          "$ref": "#/$defs/Hook"
+        }
+      },
+      "additionalProperties": false
+    },
+    "Location": {
+      "type": "object",
+      "properties": {
+        "file": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "format": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "get": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "json": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PartSpec"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "optional": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "pattern": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "set": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "tags": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TagSpec"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "toml": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PartSpec"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "xml": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PartSpec"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "yaml": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PartSpec"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "MajorTagSpec": {
+      "type": "object",
+      "properties": {
+        "majors": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "uint32",
+            "minimum": 0
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "majors"
+      ]
+    },
+    "Options": {
+      "type": "object",
+      "properties": {
+        "branch": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "prev_tag": {
+          "type": "string",
+          "default": "versio-prev"
+        }
+      },
+      "additionalProperties": false
+    },
+    "PartSpec": {
+      "type": [
+        "string",
+        "array"
+      ],
+      "items": {
+        "type": "string"
+      }
+    },
+    "Project": {
+      "type": "object",
+      "properties": {
+        "also": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Location"
+          }
+        },
+        "changelog": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ChangelogConfig"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "depends": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/Depends"
+          }
+        },
+        "excludes": {
+          "type": "array",
+          "default": [],
+          "items": {
+            "type": "string"
+          }
+        },
+        "floating_tags": {
+          "description": "Tags such as `v1` or `v1.2` that versio moves to each new release of that major or minor version.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FloatingTag"
+          }
+        },
+        "hooks": {
+          "$ref": "#/$defs/HookSet",
+          "default": {}
+        },
+        "id": {
+          "$ref": "#/$defs/ProjectId"
+        },
+        "includes": {
+          "type": "array",
+          "default": [
+            "**/*"
+          ],
+          "items": {
+            "type": "string"
+          }
+        },
+        "labels": {
+          "type": [
+            "string",
+            "array"
+          ],
+          "default": [],
+          "items": {
+            "type": "string"
+          }
+        },
+        "name": {
+          "type": "string"
+        },
+        "root": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "subs": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Subs"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "tag_prefix": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "tag_prefix_separator": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "version": {
+          "$ref": "#/$defs/Location"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "id",
+        "version"
+      ]
+    },
+    "ProjectId": {
+      "type": [
+        "number",
+        "string"
+      ]
+    },
+    "RelativeSize": {
+      "type": "string"
+    },
+    "Subs": {
+      "type": "object",
+      "properties": {
+        "dirs": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "tops": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "default": null,
+          "items": {
+            "type": "integer",
+            "format": "uint32",
+            "minimum": 0
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "TagSpec": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/DefaultTagSpec"
+        },
+        {
+          "$ref": "#/$defs/MajorTagSpec"
+        }
+      ]
+    }
+  }
+}

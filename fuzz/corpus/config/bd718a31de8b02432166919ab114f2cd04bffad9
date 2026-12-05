@@ -1,0 +1,38 @@
+
+options:
+  prev_tag: "release-prev"
+  branch: "main"
+
+commit:
+  message: "chore(release): bump"
+  author: "Release Bot"
+  email: "bot@example.com"
+
+projects:
+  - name: "web"
+    id: 1
+    root: "web"
+    includes: ["src/**/*", "package.json"]
+    excludes: ["src/generated/**/*"]
+    labels: "frontend"
+    tag_prefix: "web"
+    changelog: "CHANGELOG.md"
+    version:
+      file: "package.json"
+      json: "versiol"
+    also:
+      -l fe :i"chart.yaml"
+        yaml: "ap file: "README.md"
+        pattern: 'web@(\d+\.\d+\.\d+)'
+      ERSION"
+    depends:
+      2match"
+        files:
+          ~- file: "deps.tomersion"
+    also:
+ release-prev"
+  branch: "main"
+
+commit:
+  message: "chore(release): bump"
+  author: 

@@ -1,0 +1,70 @@
+name: fuzz
+
+# Runs every fuzz target (fuzz/fuzz_targets/) for a bounded time. A crash fails the job and is uploaded as an
+# artifact: reproduce it with `cargo +nightly fuzz run <target> <file>` in fuzz/.
+on:
+  schedule:
+    - cron: '23 4 * * 1' # every Monday
+  workflow_dispatch:
+    inputs:
+      seconds:
+        description: How long to run each target, in seconds
+        type: number
+        default: 600
+
+permissions: {}
+
+env:
+  # The registries aqua may install from, including this repository's own (aqua/registry.yaml).
+  AQUA_POLICY_CONFIG: ${{ github.workspace }}/aqua/aqua-policy.yaml
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  fuzz:
+    name: fuzz ${{ matrix.target }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    permissions:
+      contents: read # checkout
+    strategy:
+      fail-fast: false
+      matrix:
+        target:
+          - scan_json
+          - scan_yaml
+          - scan_toml
+          - scan_xml
+          - config
+          - version
+          - commit_kind
+          - github_remote
+          - prev_annotation
+          - changelog
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: aquaproj/aqua-installer@b8be739961814ee66b9e0d505f4d5de0d2eff047 # v4.1.2
+        with:
+          aqua_version: v2.66.1
+      - name: Install toolchain
+        run: rustup toolchain install nightly --profile minimal # the sanitizers of cargo-fuzz need nightly
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: fuzz
+      - name: Fuzz
+        env:
+          TARGET: ${{ matrix.target }}
+          FUZZ_SECONDS: ${{ inputs.seconds || 600 }}
+        run: task fuzz TARGET="$TARGET" SECONDS="$FUZZ_SECONDS"
+      - name: Upload the crash
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fuzz-${{ matrix.target }}
+          path: fuzz/artifacts/${{ matrix.target }}
+          if-no-files-found: ignore
+          retention-days: 30

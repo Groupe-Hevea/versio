@@ -1,0 +1,8 @@
+
+projects:
+  - name: p
+     di:2
+    labels: [1, true]
+    changelog: { file: 1,0: true }
+    hs:
+  major: [in true]
