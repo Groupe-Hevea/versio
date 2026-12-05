@@ -165,3 +165,39 @@ fn release_changelog_only() {
   insta::assert_snapshot!("release_changelog_only_files", snapshot_files(&sb));
   assert_eq!((sb.tags(), sb.log()), (tags, log), "nothing is committed nor tagged");
 }
+
+/// The options that can't go together are refused before anything runs, each with the options it names.
+#[test]
+fn option_conflicts() {
+  let sb = monorepo();
+  let cases: &[&[&str]] = &[
+    &["-l", "local", "-m", "none", "-x", "local", "show"],
+    &["-m", "none", "show"],
+    &["-x", "local", "show"],
+    &["get", "--prev"],
+    &["release", "--dry-run", "--pause", "commit"],
+    &["release", "--dry-run", "--resume"],
+    &["release", "--dry-run", "--abort"],
+    &["release", "--dry-run", "--changelog-only"],
+    &["release", "--changelog-only", "--pause", "commit"],
+    &["release", "--changelog-only", "--resume"],
+    &["release", "--changelog-only", "--abort"],
+    &["release", "--lock-tags", "--pause", "commit"],
+    &["release", "--lock-tags", "--resume"],
+    &["release", "--lock-tags", "--abort"],
+    &["release", "--resume", "--abort"]
+  ];
+  let report: String = cases
+    .iter()
+    .map(|args| {
+      let out = sb.run(args);
+      assert_eq!(out.status.code(), Some(2), "{:?}", args);
+      let stderr = String::from_utf8_lossy(&out.stderr);
+      // The message, without the usage that follows it.
+      let message: Vec<&str> =
+        stderr.lines().take_while(|l| !l.starts_with("Usage:")).filter(|l| !l.is_empty()).collect();
+      format!("{}\n  {}\n", args.join(" "), message.join("\n  "))
+    })
+    .collect();
+  insta::assert_snapshot!("option_conflicts", report);
+}

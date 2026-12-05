@@ -12,15 +12,15 @@ use clap::{ArgGroup, CommandFactory, Parser, Subcommand, ValueEnum};
 #[clap(author, version, about, long_about = None)]
 struct Cli {
   /// The VCS level
-  #[arg(short = 'l', long, value_enum)]
+  #[arg(short = 'l', long, value_enum, conflicts_with_all = ["vcs_level_min", "vcs_level_max"])]
   vcs_level: Option<VcsLevelArg>,
 
   /// The minimum VCS level
-  #[arg(short = 'm', long, value_enum)]
+  #[arg(short = 'm', long, value_enum, requires = "vcs_level_max")]
   vcs_level_min: Option<VcsLevelBound>,
 
   /// The maximum VCS level
-  #[arg(short = 'x', long, value_enum)]
+  #[arg(short = 'x', long, value_enum, requires = "vcs_level_min")]
   vcs_level_max: Option<VcsLevelBound>,
 
   /// Ignore local repo changes
@@ -93,7 +93,7 @@ enum Commands {
   #[command(group(ArgGroup::new("ident").args(["name", "id", "exact"]),))]
   Get {
     /// Whether to show prev versions
-    #[arg(short, long)]
+    #[arg(short, long, requires = "ident")]
     prev: bool,
 
     /// Only show the version number
@@ -173,13 +173,13 @@ enum Commands {
     #[arg(long)]
     abort: bool,
 
-    #[arg(short, long)]
+    #[arg(short, long, conflicts_with_all = ["pause", "resume", "abort", "changelog_only"])]
     dry_run: bool,
 
-    #[arg(short, long)]
+    #[arg(short, long, conflicts_with_all = ["pause", "resume", "abort"])]
     changelog_only: bool,
 
-    #[arg(short, long)]
+    #[arg(short, long, conflicts_with_all = ["pause", "resume", "abort"])]
     lock_tags: bool
   },
 
@@ -349,21 +349,10 @@ async fn execute(early_info: &EarlyInfo) -> Result<()> {
 /// Exits with a usage error, as clap does for the errors it finds itself.
 fn fail(msg: &str) -> ! { Cli::command().error(ErrorKind::ValueValidation, msg).exit() }
 
+/// Checks what depends on the config: the conflicts between options are declared to clap.
 fn verify_cli(cli: &Cli, id_required: bool) {
-  if cli.vcs_level.is_some() && (cli.vcs_level_min.is_some() || cli.vcs_level_max.is_some()) {
-    fail("Cannot use vcs-level-min or -max when vcs-level is set.");
-  }
-
-  if cli.vcs_level_max.is_some() != cli.vcs_level_min.is_some() {
-    fail("vcs-level-min and vcs-level-max must both be set, or neither.");
-  }
-
-  if let Commands::Get { prev, name, id, exact, .. } = &cli.command {
+  if let Commands::Get { name, id, exact, .. } = &cli.command {
     let is_idented = name.is_some() || id.is_some() || exact.is_some();
-    if *prev && !is_idented {
-      fail("Unable to use `prev` without a name or ID.");
-    }
-
     if !is_idented && id_required {
       fail("Name or ID required for multi-project config.");
     }
@@ -382,20 +371,6 @@ fn verify_cli(cli: &Cli, id_required: bool) {
     && id_required
   {
     fail("Choose an ID for template plan.");
-  }
-
-  if let Commands::Release { dry_run, changelog_only, lock_tags, pause, resume, abort, .. } = &cli.command {
-    if *dry_run && (pause.is_some() || *resume || *abort || *changelog_only) {
-      fail("dry-run can't be used with pause, resume, abort, or changelog-only");
-    }
-
-    if *changelog_only && (pause.is_some() || *resume || *abort) {
-      fail("changelog-only can't be used with pause, resume, or abort");
-    }
-
-    if *lock_tags && (pause.is_some() || *resume || *abort) {
-      fail("lock-tags can't be used with pause, resume, or abort");
-    }
   }
 }
 
