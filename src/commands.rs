@@ -253,18 +253,28 @@ pub async fn release(
     return Ok(());
   }
 
+  // The previous config borrows the monorepo, which the loop below alters: read the previous versions first, and
+  // raise their errors in the loop, in the same order as the current versions' errors.
+  let prev_versions: Vec<_> = {
+    let prev_config = mono.config().slice_to_prev(mono.repo())?;
+    plan
+      .incrs()
+      .keys()
+      .map(|id| prev_config.get_value(id).with_context(|| format!("Unable to find prev {} value.", id)))
+      .collect()
+  };
+
   let mut final_sizes = std::collections::BTreeMap::new();
-  for (id, (size, changelog)) in plan.incrs() {
+  for ((id, (size, changelog)), prev_vers) in plan.incrs().iter().zip(prev_versions) {
     let proj = mono.get_project(id)?;
     let name = proj.name().to_string();
-    let curt_config = mono.config();
-    let prev_config = curt_config.slice_to_prev(mono.repo())?;
 
-    let curt_vers = curt_config
+    let curt_vers = mono
+      .config()
       .get_value(id)
       .with_context(|| format!("Unable to find project {} value.", id))?
       .ok_or_else(|| bad!("No such project {}.", id))?;
-    let prev_vers = prev_config.get_value(id).with_context(|| format!("Unable to find prev {} value.", id))?;
+    let prev_vers = prev_vers?;
     let new_vers = if size == &Size::Empty {
       output.write_no_change(all, false, name.clone(), prev_vers.clone(), curt_vers.clone());
       curt_vers

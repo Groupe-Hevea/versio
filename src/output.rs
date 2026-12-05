@@ -328,6 +328,9 @@ impl PlanOutput {
       return Ok(());
     }
 
+    let curt_config = mono.config();
+    let prev_config = curt_config.slice_to_prev(mono.repo())?;
+
     for (id, (size, changelog)) in plan.incrs() {
       if let Some(self_id) = self.id.as_ref()
         && id != self_id
@@ -338,8 +341,6 @@ impl PlanOutput {
       let curt_proj = mono.get_project(id)?;
       println!("{} : {}", curt_proj.name(), size);
 
-      let curt_config = mono.config();
-      let prev_config = curt_config.slice_to_prev(mono.repo())?;
       let prev_vers = prev_config.get_value(id).with_context(|| format!("Unable to find prev {} value.", id))?;
       let curt_vers = curt_config
         .get_value(id)
