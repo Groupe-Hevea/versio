@@ -228,7 +228,7 @@ fn pr_keyed_files(repo: &Repo, pr: &FullPr) -> Result<Vec<(String, String)>> {
   let Some(head_oid) = pr.head_oid() else { return Ok(Vec::new()) };
 
   let mut keyed = Vec::new();
-  for cmt in repo.commits_between(pr.base_oid(), *head_oid, false)? {
+  for cmt in repo.commits_between(pr.base(), *head_oid, false)? {
     let cmt = cmt?;
     if pr.has_exclude(&cmt.id()) {
       continue;

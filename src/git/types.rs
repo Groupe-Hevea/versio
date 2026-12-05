@@ -135,8 +135,10 @@ pub struct FullPr {
   title: String,
   head_ref: String,
   head_oid: Option<ObjectId>,
-  /// The oid of the base commit, as a revision spec rather than an `ObjectId`.
-  base_oid: FromTagBuf,
+  /// Where the pull request starts, as a revision spec: a commit id, or the previous release tag for "PR zero".
+  base: FromTagBuf,
+  /// The commit `base` points at, if any.
+  base_commit: Option<ObjectId>,
   base_time: Timestamp,
   commits: Vec<CommitInfoBuf>,
   excludes: Vec<String>,
@@ -146,17 +148,18 @@ pub struct FullPr {
 impl FullPr {
   #[allow(clippy::too_many_arguments)]
   pub fn new(
-    number: u32, title: String, head_ref: String, head_oid: Option<ObjectId>, base_oid: FromTagBuf,
-    base_time: Timestamp, commits: Vec<CommitInfoBuf>, discovery_order: usize
+    number: u32, title: String, head_ref: String, head_oid: Option<ObjectId>, base: FromTagBuf,
+    base_commit: Option<ObjectId>, base_time: Timestamp, commits: Vec<CommitInfoBuf>, discovery_order: usize
   ) -> FullPr {
-    FullPr { number, title, head_ref, head_oid, base_oid, base_time, commits, excludes: Vec::new(), discovery_order }
+    let excludes = Vec::new();
+    FullPr { number, title, head_ref, head_oid, base, base_commit, base_time, commits, excludes, discovery_order }
   }
 
   pub fn number(&self) -> u32 { self.number }
   pub fn title(&self) -> &str { &self.title }
   pub fn head_ref(&self) -> &str { &self.head_ref }
   pub fn head_oid(&self) -> &Option<ObjectId> { &self.head_oid }
-  pub fn base_oid(&self) -> FromTag<'_> { self.base_oid.as_from_tag() }
+  pub fn base(&self) -> FromTag<'_> { self.base.as_from_tag() }
   pub fn commits(&self) -> &[CommitInfoBuf] { &self.commits }
   pub fn excludes(&self) -> &[String] { &self.excludes }
   pub fn best_guess(&self) -> bool { self.head_oid.is_none() }
@@ -168,7 +171,7 @@ impl FullPr {
   }
 
   pub fn span(&self) -> Option<Span> {
-    self.head_oid.map(|hoid| Span::new(self.number, hoid, self.base_time, self.base_oid.clone()))
+    self.head_oid.map(|hoid| Span::new(self.number, hoid, self.base_time, self.base_commit))
   }
 
   pub fn add_commit(&mut self, data: CommitInfoBuf) {
@@ -191,17 +194,18 @@ pub struct Span {
   number: u32,
   end: ObjectId,
   since: Timestamp,
-  begin: FromTagBuf
+  /// The commit the span starts from, excluded with all its ancestors; none if its start doesn't exist (yet).
+  begin: Option<ObjectId>
 }
 
 impl Span {
-  pub fn new(number: u32, end: ObjectId, since: Timestamp, begin: FromTagBuf) -> Span {
+  pub fn new(number: u32, end: ObjectId, since: Timestamp, begin: Option<ObjectId>) -> Span {
     Span { number, end, since, begin }
   }
 
   pub fn number(&self) -> u32 { self.number }
   pub fn end(&self) -> ObjectId { self.end }
-  pub fn begin(&self) -> FromTag<'_> { self.begin.as_from_tag() }
+  pub fn begin(&self) -> Option<ObjectId> { self.begin }
   pub fn since(&self) -> &Timestamp { &self.since }
 }
 

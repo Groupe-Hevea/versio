@@ -132,7 +132,7 @@ pub fn changes(changes: &Changes) -> String {
   writeln!(out, "\ngroups:").unwrap();
   for g in changes.groups().values() {
     let head_oid = g.head_oid().as_ref().map(|o| o.to_string()).unwrap_or_else(|| "<not found>".to_string());
-    writeln!(out, "  {}: {} ({} -> {})", g.number(), g.head_ref(), g.base_oid(), head_oid).unwrap();
+    writeln!(out, "  {}: {} ({} -> {})", g.number(), g.head_ref(), g.base(), head_oid).unwrap();
     writeln!(out, "    commits:").unwrap();
     for cmt in g.commits() {
       writeln!(out, "      {}", cmt.id()).unwrap();

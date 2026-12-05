@@ -200,7 +200,7 @@ async fn commits_from_v4_api(octo: &Octocrab, github_info: &GithubInfo, span: &S
 
   // Remove anything reachable by span.begin()
   let mut remqueue = VecDeque::new();
-  remqueue.push_back(span.begin().tag().to_string());
+  remqueue.extend(span.begin().map(|begin| begin.to_string()));
   while let Some(rem) = remqueue.pop_front() {
     if let Some(commit) = changes.remove(&rem) {
       for edge in commit.parents.edges {

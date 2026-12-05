@@ -170,5 +170,9 @@ fn several_pull_requests() {
   insta::assert_snapshot!("several_plan", sort_blocks(&sb.versio_with(&["-l", "smart", "plan"], &env), 2));
   insta::assert_snapshot!("several_files", sort_blocks(&sb.versio_with(&["-l", "smart", "files"], &env), 0));
   let changes = sb.versio_with(&["-l", "smart", "changes"], &env);
+  // The commit of the previous release, and those before it, are not changes.
+  let prev = sb.git(&["rev-parse", "versio-prev^{commit}"]);
+  let (_, commits) = changes.split_once("\ncommits:\n").unwrap();
+  assert!(!commits.contains(prev.trim()), "{}", changes);
   insta::assert_snapshot!("several_changes", sort_blocks(&sort_blocks(&changes, 6), 2));
 }

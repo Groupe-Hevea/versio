@@ -524,17 +524,19 @@ impl FullPr {
       Ok(head) => head,
       Err(e) => {
         warn!("Couldn't fetch {}: using best-guess instead: {:#}", headref, e);
-        return Ok(FullPr::new(number, title, headref, None, base, epoch(), Vec::new(), discovery_order));
+        return Ok(FullPr::new(number, title, headref, None, base, None, epoch(), Vec::new(), discovery_order));
       }
     };
 
+    // The span of the pull request starts from a commit, even when `base` names a tag.
+    let base_commit = repo.repo().ok().and_then(|r| peel_to_commit_id(r, base.tag()).ok());
     let base_time = repo.slice(base.clone()).date()?;
     let (commits, base_time) = match repo.commits_between_buf(base.as_from_tag(), head)? {
       Some((commits, earliest)) => (commits, base_time.map_or(earliest, |b| b.min(earliest))),
       None => (Vec::new(), base_time.unwrap_or_else(epoch))
     };
     trace!("lookup from {} to {}: {:?}", base, head, commits.iter().map(|c| c.id()).collect::<Vec<_>>());
-    Ok(FullPr::new(number, title, headref, Some(head), base, base_time, commits, discovery_order))
+    Ok(FullPr::new(number, title, headref, Some(head), base, base_commit, base_time, commits, discovery_order))
   }
 }
 
