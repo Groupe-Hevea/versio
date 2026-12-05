@@ -239,6 +239,7 @@ pub fn extract_kind(message: &str) -> String {
 
 // The message and identity of the commits of a release. (Not a doc comment, which would end up in the JSON schema.)
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone)]
+#[serde(deny_unknown_fields)]
 pub struct CommitConfig {
   #[serde(default = "CommitConfig::default_message")]
   message: String,

@@ -209,3 +209,107 @@ bad commit:
   |
 1 | commit: "message"
   |         ^ expected mapping start
+unknown top-level key:
+  error: line 6 column 1: unknown field `colour`, expected one of options, projects, commit, sizes
+ --> <input>:6:1
+  |
+4 |     tag_prefix: p
+5 |     version: { file: f }
+6 | colour: blue
+  | ^ unknown field `colour`, expected one of options, projects, commit, sizes
+unknown project key:
+  error: line 6 column 5: unknown field `colour`, expected one of name, id, root, includes, excludes, depends, changelog, version, also, labels, tag_prefix, tag_prefix_separator, floating_tags, subs, hooks
+ --> <input>:6:5
+  |
+4 |     tag_prefix: p
+5 |     version: { file: f }
+6 |     colour: blue
+  |     ^ unknown field `colour`, expected one of name, id, root, includes, excludes, depends, changelog, version, also, labels, tag_prefix, tag_prefix_separator, floating_tags, subs, hooks
+unknown changelog key:
+  error: line 6 column 27: unknown field `colour`, expected one of file, template
+ --> <input>:6:27
+  |
+4 |     tag_prefix: p
+5 |     version: { file: f }
+6 |     changelog: { file: c, colour: blue }
+  |                           ^ unknown field `colour`, expected one of file, template
+unknown options key:
+  error: line 6 column 12: unknown field `brnach`, expected one of prev_tag, branch
+ --> <input>:6:12
+  |
+4 |     tag_prefix: p
+5 |     version: { file: f }
+6 | options: { brnach: main }
+  |            ^ unknown field `brnach`, expected one of prev_tag, branch
+unknown commit key:
+  error: line 6 column 11: unknown field `mesage`, expected one of message, author, email
+ --> <input>:6:11
+  |
+4 |     tag_prefix: p
+5 |     version: { file: f }
+6 | commit: { mesage: x }
+  |           ^ unknown field `mesage`, expected one of message, author, email
+unknown depends key:
+  error: line 6 column 21: unknown field `sizes`, expected one of files, size
+ --> <input>:6:21
+  |
+4 |     tag_prefix: p
+5 |     version: { file: f }
+6 |     depends: { 2: { sizes: minor } }
+  |                     ^ unknown field `sizes`, expected one of files, size
+unknown subs key:
+  error: line 6 column 13: unknown field `dir`, expected one of dirs, tops
+ --> <input>:6:13
+  |
+4 |     tag_prefix: p
+5 |     version: { tags: { majors: [0] } }
+6 |     subs: { dir: v<> }
+  |             ^ unknown field `dir`, expected one of dirs, tops
+unknown default tags key:
+  error: line 5 column 22: data did not match any variant of untagged enum TagSpec
+ --> <input>:5:22
+  |
+3 |     id: 1
+4 |     tag_prefix: p
+5 |     version: { tags: { default: 1.0.0, colour: blue } }
+  |                      ^ data did not match any variant of untagged enum TagSpec
+tags and pattern:
+  error: line 5 column 14: can't have 'pattern' or parts field in 'tags' location
+ --> <input>:5:14
+  |
+3 |     id: 1
+4 |     tag_prefix: p
+5 |     version: { tags: { default: 1.0.0 }, pattern: x }
+  |              ^ can't have 'pattern' or parts field in 'tags' location
+tags and parts:
+  error: line 5 column 14: can't have 'pattern' or parts field in 'tags' location
+ --> <input>:5:14
+  |
+3 |     id: 1
+4 |     tag_prefix: p
+5 |     version: { tags: { default: 1.0.0 }, json: version }
+  |              ^ can't have 'pattern' or parts field in 'tags' location
+get/set and pattern:
+  error: line 5 column 14: can't have 'pattern', parts field or 'format' in 'get'/'set' location
+ --> <input>:5:14
+  |
+3 |     id: 1
+4 |     tag_prefix: p
+5 |     version: { get: cat f, set: tee f, pattern: x }
+  |              ^ can't have 'pattern', parts field or 'format' in 'get'/'set' location
+get/set and parts:
+  error: line 5 column 14: can't have 'pattern', parts field or 'format' in 'get'/'set' location
+ --> <input>:5:14
+  |
+3 |     id: 1
+4 |     tag_prefix: p
+5 |     version: { get: cat f, set: tee f, toml: version }
+  |              ^ can't have 'pattern', parts field or 'format' in 'get'/'set' location
+get/set and format:
+  error: line 5 column 14: can't have 'pattern', parts field or 'format' in 'get'/'set' location
+ --> <input>:5:14
+  |
+3 |     id: 1
+4 |     tag_prefix: p
+5 |     version: { get: cat f, set: tee f, format: x }
+  |              ^ can't have 'pattern', parts field or 'format' in 'get'/'set' location

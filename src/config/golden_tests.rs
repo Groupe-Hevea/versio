@@ -134,9 +134,9 @@ fn missing_config() {
 }
 
 #[test]
-fn unknown_project_keys_are_ignored() {
+fn unknown_project_keys_are_refused() {
   let config = "projects:\n  - name: p\n    id: 1\n    colour: blue\n    version: { file: f }\n";
-  assert!(ConfigFile::read(config).is_ok());
+  assert!(ConfigFile::read(config).is_err());
 }
 
 /// YAML scalars that aren't strings (`1`, `true`) are read as strings where a string is expected, even in lists.
@@ -211,6 +211,19 @@ fn invalid_configs() {
     ("unknown sizes key", "sizes:\n  huge: [feat]\n".to_string()),
     ("unknown size", "sizes:\n  minor: feat\n".to_string()),
     ("bad commit", "commit: \"message\"\n".to_string()),
+    ("unknown top-level key", format!("{}{}", location("{ file: f }"), "colour: blue\n")),
+    ("unknown project key", location("{ file: f }\n    colour: blue")),
+    ("unknown changelog key", location("{ file: f }\n    changelog: { file: c, colour: blue }")),
+    ("unknown options key", format!("{}{}", location("{ file: f }"), "options: { brnach: main }\n")),
+    ("unknown commit key", format!("{}{}", location("{ file: f }"), "commit: { mesage: x }\n")),
+    ("unknown depends key", location("{ file: f }\n    depends: { 2: { sizes: minor } }")),
+    ("unknown subs key", location("{ tags: { majors: [0] } }\n    subs: { dir: v<> }")),
+    ("unknown default tags key", location("{ tags: { default: 1.0.0, colour: blue } }")),
+    ("tags and pattern", location("{ tags: { default: 1.0.0 }, pattern: x }")),
+    ("tags and parts", location("{ tags: { default: 1.0.0 }, json: version }")),
+    ("get/set and pattern", location("{ get: cat f, set: tee f, pattern: x }")),
+    ("get/set and parts", location("{ get: cat f, set: tee f, toml: version }")),
+    ("get/set and format", location("{ get: cat f, set: tee f, format: x }")),
   ];
 
   let report: String = cases

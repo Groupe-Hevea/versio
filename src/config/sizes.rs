@@ -1,6 +1,5 @@
 //! The `sizes` section: the size of each kind of commit.
 
-use super::location::open_keys;
 use crate::version::Size;
 use schemars::{JsonSchema, Schema, SchemaGenerator};
 use serde::Deserialize;
@@ -56,7 +55,7 @@ pub(super) fn deser_sizes<'de, D: Deserializer<'de>>(desr: D) -> std::result::Re
   RawSizes::deserialize(desr)?.into_sizes().map_err(de::Error::custom)
 }
 
-pub(super) fn schema_sizes(generator: &mut SchemaGenerator) -> Schema { open_keys(RawSizes::json_schema(generator)) }
+pub(super) fn schema_sizes(generator: &mut SchemaGenerator) -> Schema { RawSizes::json_schema(generator) }
 
 pub(super) fn insert_angular(result: &mut HashMap<String, Size>) {
   insert_if_missing(result, "!", Size::Major);

@@ -142,6 +142,7 @@ impl TryFrom<RawLocation> for Location {
   fn try_from(raw: RawLocation) -> std::result::Result<Location, &'static str> {
     let RawLocation { file, tags, json, yaml, toml, xml, pattern, format, optional, get, set } = raw;
     let optional = optional.unwrap_or(false);
+    let picks = pattern.is_some() || json.is_some() || yaml.is_some() || toml.is_some() || xml.is_some();
 
     if optional && file.is_none() {
       return Err("only 'file' locations can be optional");
@@ -175,11 +176,15 @@ impl TryFrom<RawLocation> for Location {
     } else if let Some(tags) = tags {
       if format.is_some() {
         Err("cant have 'format' in 'tags' location")
+      } else if picks {
+        Err("can't have 'pattern' or parts field in 'tags' location")
       } else if get.is_some() || set.is_some() {
         Err("cant have both 'tags' and 'get'/'set' for location")
       } else {
         Ok(Location::Tag(TagLocation { tags }))
       }
+    } else if get.is_some() && set.is_some() && (picks || format.is_some()) {
+      Err("can't have 'pattern', parts field or 'format' in 'get'/'set' location")
     } else {
       match (get, set) {
         (Some(get), Some(set)) => Ok(Location::Cmd(get.trim().into(), set.trim().into())),
@@ -194,13 +199,7 @@ impl TryFrom<RawLocation> for Location {
 impl JsonSchema for Location {
   fn schema_name() -> Cow<'static, str> { "Location".into() }
 
-  fn json_schema(generator: &mut SchemaGenerator) -> Schema { open_keys(RawLocation::json_schema(generator)) }
-}
-
-/// As before, the schema of a section leaves its keys open, even when unknown ones are refused.
-pub(super) fn open_keys(mut schema: Schema) -> Schema {
-  schema.remove("additionalProperties");
-  schema
+  fn json_schema(generator: &mut SchemaGenerator) -> Schema { RawLocation::json_schema(generator) }
 }
 
 #[derive(Clone, Debug)]
@@ -243,11 +242,13 @@ impl TagSpec {
 }
 
 #[derive(Clone, Deserialize, JsonSchema, Debug)]
+#[serde(deny_unknown_fields)]
 struct DefaultTagSpec {
   default: String
 }
 
 #[derive(Clone, Deserialize, JsonSchema, Debug)]
+#[serde(deny_unknown_fields)]
 struct MajorTagSpec {
   majors: Vec<u32>
 }

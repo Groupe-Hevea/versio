@@ -26,6 +26,7 @@ use std::path::Path;
 pub const CONFIG_FILENAME: &str = ".versio.yaml";
 
 #[derive(Deserialize, JsonSchema, Debug)]
+#[serde(deny_unknown_fields)]
 pub struct ConfigFile {
   #[serde(default)]
   options: Options,
@@ -191,6 +192,7 @@ impl ConfigFile {
 }
 
 #[derive(Deserialize, JsonSchema, Debug)]
+#[serde(deny_unknown_fields)]
 struct Options {
   #[serde(default = "default_prev_tag")]
   prev_tag: String,

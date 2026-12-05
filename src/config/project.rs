@@ -22,6 +22,7 @@ use std::iter::once;
 use std::path::PathBuf;
 
 #[derive(Deserialize, JsonSchema, Debug)]
+#[serde(deny_unknown_fields)]
 pub struct Project {
   pub(super) name: String,
   pub(super) id: ProjectId,
@@ -287,6 +288,7 @@ impl<'de> Deserialize<'de> for ChangelogConfig {
 
       fn visit_map<M: MapAccess<'de>>(self, map: M) -> R<T, M::Error> {
         #[derive(Deserialize)]
+        #[serde(deny_unknown_fields)]
         struct InnerConfig {
           file: String,
           #[serde(default = "default_changelog_template")]
@@ -320,12 +322,14 @@ impl JsonSchema for ChangelogConfig {
       "properties": {
         "file": { "type": "string" },
         "template": { "type": "string" }
-      }
+      },
+      "additionalProperties": false
     })
   }
 }
 
 #[derive(Deserialize, JsonSchema, Debug, Clone)]
+#[serde(deny_unknown_fields)]
 pub struct Depends {
   #[serde(default)]
   files: Vec<Location>,
@@ -415,6 +419,7 @@ impl FloatingTag {
 }
 
 #[derive(Deserialize, JsonSchema, Debug)]
+#[serde(deny_unknown_fields)]
 pub(super) struct Subs {
   #[serde(default)]
   dirs: Option<String>,
