@@ -49,7 +49,7 @@ struct Pending {
 }
 
 enum GitVcsLevel {
-  None { root: PathBuf },
+  None,
   Local { repo: gix::Repository, root: PathBuf, branch_name: Option<String> },
   Remote { repo: gix::Repository, root: PathBuf, branch_name: Option<String>, remote_name: String, smart: bool }
 }
@@ -99,7 +99,11 @@ impl Repo {
 
   pub fn open<P: AsRef<Path>>(path: P, vcs: VcsState, commit_config: CommitConfig) -> Result<Repo> {
     let level = match vcs.level() {
-      VcsLevel::None => GitVcsLevel::None { root: find_root_blind(path.as_ref())? },
+      VcsLevel::None => {
+        // Only checks that this is a versio project.
+        find_root_blind(path.as_ref())?;
+        GitVcsLevel::None
+      }
       level => {
         let repo = open_repo(path.as_ref())?;
         let root = workdir_of(&repo)?;
@@ -126,32 +130,13 @@ impl Repo {
     })
   }
 
-  pub fn working_dir(&self) -> Result<&Path> {
-    match &self.vcs {
-      GitVcsLevel::None { root } | GitVcsLevel::Local { root, .. } | GitVcsLevel::Remote { root, .. } => Ok(root)
-    }
-  }
-
-  /// The commit or object id that `spec` resolves to.
-  pub fn revparse_oid(&self, spec: FromTag) -> Result<String> {
-    let repo = self.repo()?;
-    if !self.ignore_current {
-      self.verify_current().context("Can't complete revparse.")?;
-    }
-    Ok(rev_parse(repo, spec.tag())?.to_string())
-  }
-
   pub fn slice(&self, refspec: FromTagBuf) -> Slice<'_> { Slice { repo: self, refspec } }
 
-  /// Names of the tags matching the fnmatch-style `pattern` (where `*` also matches `/`), sorted.
-  pub fn tag_names(&self, pattern: Option<&str>) -> Result<Vec<String>> {
-    Ok(self.tags_matching(pattern)?.into_iter().map(|(name, _)| name).collect())
-  }
-
-  /// The tags matching `pattern` (see `tag_names`), each with the commit it points at.
+  /// The tags matching the fnmatch-style `pattern` (where `*` also matches `/`), sorted, each with the commit it
+  /// points at.
   pub fn tags_matching(&self, pattern: Option<&str>) -> Result<Vec<(String, ObjectId)>> {
     let repo = match &self.vcs {
-      GitVcsLevel::None { .. } => return Ok(Vec::new()),
+      GitVcsLevel::None => return Ok(Vec::new()),
       GitVcsLevel::Local { repo, .. } => repo,
       GitVcsLevel::Remote { repo, remote_name, .. } => {
         if !*self.fetched_tags.borrow() {
@@ -211,7 +196,7 @@ impl Repo {
   pub fn commits_to_head<'r>(
     &'r self, from: FromTag, incl_from: bool
   ) -> Result<Box<dyn Iterator<Item = Result<CommitInfo<'r>>> + 'r>> {
-    if let GitVcsLevel::None { .. } = self.vcs {
+    if let GitVcsLevel::None = self.vcs {
       return Ok(Box::new(std::iter::empty()));
     }
     let head = self.get_oid_head()?;
@@ -229,7 +214,7 @@ impl Repo {
   /// is fast-forwarded to its remote counterpart.
   pub fn get_oid(&self, spec: &str) -> Result<ObjectId> {
     match &self.vcs {
-      GitVcsLevel::None { .. } => bail!("Can't get OID at `none`."),
+      GitVcsLevel::None => bail!("Can't get OID at `none`."),
       GitVcsLevel::Local { repo, .. } => {
         if !self.ignore_current {
           self.verify_current().context("Can't complete get.")?;
@@ -342,7 +327,7 @@ impl Repo {
 
   pub fn branch_name(&self) -> Result<&Option<String>> {
     match &self.vcs {
-      GitVcsLevel::None { .. } => err!("No branch name at `none` level."),
+      GitVcsLevel::None => err!("No branch name at `none` level."),
       GitVcsLevel::Local { branch_name, .. } | GitVcsLevel::Remote { branch_name, .. } => Ok(branch_name)
     }
   }
@@ -353,7 +338,7 @@ impl Repo {
 
   fn repo(&self) -> Result<&gix::Repository> {
     match &self.vcs {
-      GitVcsLevel::None { .. } => err!("No repo at `none` level."),
+      GitVcsLevel::None => err!("No repo at `none` level."),
       GitVcsLevel::Local { repo, .. } | GitVcsLevel::Remote { repo, .. } => Ok(repo)
     }
   }
@@ -455,7 +440,6 @@ impl<'a> CommitInfo<'a> {
   }
 
   pub fn id(&self) -> String { self.id.to_string() }
-  pub fn summary(&self) -> &str { &self.summary }
   pub fn message(&self) -> &str { &self.message }
   pub fn kind(&self) -> String { extract_kind(self.message()) }
   pub fn time(&self) -> Timestamp { self.time }
@@ -489,14 +473,13 @@ impl FullPr {
   /// Gather the commits of a pull request from `base` to its head ref; if the ref can't be found, fall back to a
   /// best guess with no commits.
   pub fn lookup(
-    repo: &Repo, base: FromTagBuf, headref: String, number: u32, title: String, closed_at: Timestamp,
-    discovery_order: usize
+    repo: &Repo, base: FromTagBuf, headref: String, number: u32, title: String, discovery_order: usize
   ) -> Result<FullPr> {
     let head = match repo.get_oid(&headref) {
       Ok(head) => head,
       Err(e) => {
         warn!("Couldn't fetch {}: using best-guess instead: {:#}", headref, e);
-        return Ok(FullPr::new(number, title, headref, None, base, epoch(), Vec::new(), closed_at, discovery_order));
+        return Ok(FullPr::new(number, title, headref, None, base, epoch(), Vec::new(), discovery_order));
       }
     };
 
@@ -506,7 +489,7 @@ impl FullPr {
       None => (Vec::new(), base_time.unwrap_or_else(epoch))
     };
     trace!("lookup from {} to {}: {:?}", base, head, commits.iter().map(|c| c.id()).collect::<Vec<_>>());
-    Ok(FullPr::new(number, title, headref, Some(head), base, base_time, commits, closed_at, discovery_order))
+    Ok(FullPr::new(number, title, headref, Some(head), base, base_time, commits, discovery_order))
   }
 }
 
@@ -563,10 +546,6 @@ fn find_github_info(repo: &gix::Repository, remote_name: &str, auth: &Option<Aut
     .ok_or_else(|| bad!("Can't find github in remote url {}", url.to_bstring()))?;
   let token = auth.as_ref().and_then(|auth| auth.github_token().clone());
   Ok(GithubInfo::new(owner, name, token))
-}
-
-fn rev_parse(repo: &gix::Repository, spec: &str) -> Result<ObjectId> {
-  Ok(repo.rev_parse_single(spec).with_context(|| format!("Can't find {}", spec))?.detach())
 }
 
 fn peel_to_commit_id(repo: &gix::Repository, spec: &str) -> Result<ObjectId> {

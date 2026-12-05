@@ -2,12 +2,9 @@
 
 use crate::errors::Result;
 use crate::git::{Auth, CommitInfoBuf, FromTag, FromTagBuf, FullPr, GithubInfo, Repo, Span};
-use jiff::Timestamp;
 use octocrab::Octocrab;
 use serde::Deserialize;
-use serde::de::{self, Deserializer, Visitor};
 use std::collections::{HashMap, HashSet, VecDeque};
-use std::fmt;
 use tracing::warn;
 
 /// Find all changes in a repo more cleverly than `git rev-parse begin..end` using the GitHub v4 GraphQL API.
@@ -28,7 +25,7 @@ pub async fn changes(auth: &Option<Auth>, repo: &Repo, baseref: FromTagBuf, head
 
   let mut discover_order = 0;
   let mut queue = VecDeque::new();
-  let pr_zero = FullPr::lookup(repo, baseref, headref.clone(), 0, "".into(), Timestamp::now(), discover_order)?;
+  let pr_zero = FullPr::lookup(repo, baseref, headref.clone(), 0, "".into(), discover_order)?;
   discover_order += 1;
   queue.push_back(pr_zero.span().ok_or_else(|| bad!("Unable to get oid for seed ref \"{}\".", headref))?);
   all_prs.insert(pr_zero.number(), pr_zero);
@@ -132,7 +129,6 @@ fragment commitResult on Commit {
           state
           headRefName
           baseRefOid
-          closedAt
         }
       }
     }
@@ -304,9 +300,7 @@ struct PrEdgeNode {
   #[serde(rename = "headRefName")]
   head_ref_name: String,
   #[serde(rename = "baseRefOid")]
-  base_ref_oid: String,
-  #[serde(rename = "closedAt", deserialize_with = "deserialize_datetime")]
-  closed_at: Timestamp
+  base_ref_oid: String
 }
 
 impl PrEdgeNode {
@@ -320,33 +314,9 @@ impl PrEdgeNode {
       self.head_ref_name,
       self.number,
       self.title,
-      self.closed_at,
       discover_order
     )
   }
-}
-
-fn deserialize_datetime<'de, D: Deserializer<'de>>(desr: D) -> std::result::Result<Timestamp, D::Error> {
-  struct DateTimeVisitor;
-
-  impl Visitor<'_> for DateTimeVisitor {
-    type Value = Timestamp;
-
-    fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result { formatter.write_str("an RFC 3339 datetime") }
-
-    fn visit_str<E: de::Error>(self, v: &str) -> std::result::Result<Self::Value, E> {
-      if v.is_empty() || v.trim() == "null" {
-        return self.visit_none();
-      }
-      v.parse().map_err(|e| de::Error::custom(format!("Couldn't parse date {}: {}", v, e)))
-    }
-
-    fn visit_none<E: de::Error>(self) -> std::result::Result<Self::Value, E> { Ok(Timestamp::now()) }
-
-    fn visit_unit<E: de::Error>(self) -> std::result::Result<Self::Value, E> { self.visit_none() }
-  }
-
-  desr.deserialize_any(DateTimeVisitor)
 }
 
 #[cfg(test)]
@@ -361,7 +331,7 @@ mod test {
       r#"{"data":{"repository":{"commit":{"history":{
         "pageInfo":{"hasNextPage":true,"endCursor":"abc"},
         "nodes":[{"oid":"1234","associatedPullRequests":{"edges":[{"node":{"number":7,"title":"t","state":"MERGED",
-          "headRefName":"feat","baseRefOid":"5678","closedAt":"2026-01-02T03:04:05Z"}}]},
+          "headRefName":"feat","baseRefOid":"5678"}}]},
           "parents":{"edges":[{"node":{"oid":"5678"}}]}}]}}}}}"#
     )
     .into_history()

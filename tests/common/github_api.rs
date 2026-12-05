@@ -82,7 +82,7 @@ fn answer(repo: &PathBuf, prs: &HashMap<String, Pr>, body: &serde_json::Value) -
         .map(|pr| {
           serde_json::json!({"node": {
             "number": pr.number, "title": pr.title, "state": "MERGED", "headRefName": pr.head_ref,
-            "baseRefOid": pr.base_oid, "closedAt": "2026-01-02T00:00:00Z"
+            "baseRefOid": pr.base_oid
           }})
         })
         .into_iter()

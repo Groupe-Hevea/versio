@@ -137,7 +137,6 @@ pub struct FullPr {
   base_time: Timestamp,
   commits: Vec<CommitInfoBuf>,
   excludes: Vec<String>,
-  closed_at: Timestamp,
   discovery_order: usize
 }
 
@@ -145,20 +144,9 @@ impl FullPr {
   #[allow(clippy::too_many_arguments)]
   pub fn new(
     number: u32, title: String, head_ref: String, head_oid: Option<ObjectId>, base_oid: FromTagBuf,
-    base_time: Timestamp, commits: Vec<CommitInfoBuf>, closed_at: Timestamp, discovery_order: usize
+    base_time: Timestamp, commits: Vec<CommitInfoBuf>, discovery_order: usize
   ) -> FullPr {
-    FullPr {
-      number,
-      title,
-      head_ref,
-      head_oid,
-      base_oid,
-      base_time,
-      commits,
-      excludes: Vec::new(),
-      closed_at,
-      discovery_order
-    }
+    FullPr { number, title, head_ref, head_oid, base_oid, base_time, commits, excludes: Vec::new(), discovery_order }
   }
 
   pub fn number(&self) -> u32 { self.number }
@@ -170,7 +158,6 @@ impl FullPr {
   pub fn excludes(&self) -> &[String] { &self.excludes }
   pub fn best_guess(&self) -> bool { self.head_oid.is_none() }
   pub fn has_exclude(&self, oid: &str) -> bool { self.excludes.iter().any(|c| c == oid) }
-  pub fn closed_at(&self) -> &Timestamp { &self.closed_at }
   pub fn discovery_order(&self) -> usize { self.discovery_order }
 
   pub fn included_commits(&self) -> impl Iterator<Item = &CommitInfoBuf> + '_ {
