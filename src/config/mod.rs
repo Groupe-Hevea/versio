@@ -16,14 +16,23 @@ use crate::errors::Result;
 use crate::git::CommitConfig;
 use crate::snapshot::Files;
 use crate::version::Size;
+use path_slash::PathBufExt as _;
 use schemars::JsonSchema;
 use serde::Deserialize;
 use sizes::{deser_sizes, insert_angular, schema_sizes};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::iter::once;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 pub const CONFIG_FILENAME: &str = ".versio.yaml";
+
+/// The path of `rel` under `root` (the top if `None`), both slash-separated as the config writes them.
+fn rooted(root: Option<&str>, rel: &str) -> PathBuf {
+  match root {
+    Some(root) => PathBuf::from_slash(root).join(PathBuf::from_slash(rel)),
+    None => PathBuf::from_slash(rel)
+  }
+}
 
 #[derive(Deserialize, JsonSchema, Debug)]
 #[serde(deny_unknown_fields)]
@@ -113,7 +122,7 @@ impl ConfigFile {
     Ok(id)
   }
 
-  pub fn hooks(&self) -> BTreeMap<ProjectId, (Option<&String>, &HookSet)> {
+  pub fn hooks(&self) -> BTreeMap<ProjectId, (Option<&str>, &HookSet)> {
     self.projects.iter().map(|p| (p.id().clone(), (p.root(), p.hooks()))).collect()
   }
 

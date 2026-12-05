@@ -101,7 +101,7 @@ impl StateWrite {
 
     for proj_id in &self.proj_writes {
       if let Some((root, hooks)) = data.hooks.get(proj_id) {
-        hooks.execute_post_write(root)?;
+        hooks.execute_post_write(*root)?;
       }
     }
 
@@ -134,14 +134,14 @@ pub struct CommitArgs<'a> {
   last_commits: &'a BTreeMap<ProjectId, String>,
   old_tags: &'a BTreeMap<ProjectId, String>,
   advance_prev: bool,
-  hooks: &'a BTreeMap<ProjectId, (Option<&'a String>, &'a HookSet)>,
+  hooks: &'a BTreeMap<ProjectId, (Option<&'a str>, &'a HookSet)>,
   pause: bool
 }
 
 impl<'a> CommitArgs<'a> {
   pub fn new(
     prev_tag: &'a str, last_commits: &'a BTreeMap<ProjectId, String>, old_tags: &'a BTreeMap<ProjectId, String>,
-    advance_prev: bool, hooks: &'a BTreeMap<ProjectId, (Option<&'a String>, &'a HookSet)>, pause: bool
+    advance_prev: bool, hooks: &'a BTreeMap<ProjectId, (Option<&'a str>, &'a HookSet)>, pause: bool
   ) -> CommitArgs<'a> {
     CommitArgs { prev_tag, last_commits, old_tags, advance_prev, hooks, pause }
   }

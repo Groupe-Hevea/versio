@@ -87,11 +87,11 @@ impl Files<'_> {
   }
 
   /// The names of the entries of the directory `root` (the top if `None`) that match `regex`.
-  pub fn subdirs(&self, root: Option<&String>, regex: &str) -> Result<Vec<String>> {
+  pub fn subdirs(&self, root: Option<&str>, regex: &str) -> Result<Vec<String>> {
     match self {
       Files::Worktree(top) => {
         let filter = Regex::new(regex)?;
-        let root = root.map(|s| s.as_str()).unwrap_or(".");
+        let root = root.unwrap_or(".");
         top
           .join(PathBuf::from_slash(root))
           .read_dir()?

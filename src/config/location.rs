@@ -1,6 +1,7 @@
 //! Where the version of a project is: a file, tags, or commands that get and set it.
 
 use super::id::ProjectId;
+use super::rooted;
 use crate::errors::Result;
 use crate::mark::{FilePicker, LinePicker, Picker};
 use crate::release::staging::{PickPath, StateWrite};
@@ -10,11 +11,9 @@ use crate::shell::bash;
 use crate::snapshot::Files;
 use crate::snapshot::tags::OldTags;
 use liquid::ParserBuilder;
-use path_slash::PathBufExt as _;
 use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
 use serde::Deserialize;
 use std::borrow::Cow;
-use std::path::PathBuf;
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(try_from = "RawLocation")]
@@ -34,8 +33,8 @@ impl From<&str> for Getter {
 }
 
 impl Getter {
-  pub fn exec(&self, root: Option<&String>) -> Result<String> {
-    let output = bash(&self.cmd, root.map(String::as_str), &[]).output()?;
+  pub fn exec(&self, root: Option<&str>) -> Result<String> {
+    let output = bash(&self.cmd, root, &[]).output()?;
     if !output.status.success() {
       bail!("Unable to run getter {}.", &self.cmd);
     } else {
@@ -54,8 +53,8 @@ impl From<&str> for Setter {
 }
 
 impl Setter {
-  pub fn exec(&self, write: &mut StateWrite, root: Option<&String>, vers: &str, id: &ProjectId) -> Result<()> {
-    write.send_cmd(self.cmd.clone(), vers.to_string(), root.cloned(), id)
+  pub fn exec(&self, write: &mut StateWrite, root: Option<&str>, vers: &str, id: &ProjectId) -> Result<()> {
+    write.send_cmd(self.cmd.clone(), vers.to_string(), root.map(str::to_string), id)
   }
 }
 
@@ -75,7 +74,7 @@ impl Location {
     }
   }
 
-  pub fn write_value(&self, write: &mut StateWrite, root: Option<&String>, vers: &str, id: &ProjectId) -> Result<()> {
+  pub fn write_value(&self, write: &mut StateWrite, root: Option<&str>, vers: &str, id: &ProjectId) -> Result<()> {
     match self {
       Location::File(l) => l.write_value(write, root, vers, id),
       Location::Tag(_) => Ok(()),
@@ -83,7 +82,7 @@ impl Location {
     }
   }
 
-  pub fn read_value(&self, files: &Files, tags: &OldTags, root: Option<&String>, proj: &ProjectId) -> Result<String> {
+  pub fn read_value(&self, files: &Files, tags: &OldTags, root: Option<&str>, proj: &ProjectId) -> Result<String> {
     match self {
       Location::File(l) => l.read_value(files, root),
       Location::Tag(l) => Ok(l.read_value(tags, proj)),
@@ -269,8 +268,8 @@ pub(super) struct FileLocation {
 }
 
 impl FileLocation {
-  pub fn write_value(&self, write: &mut StateWrite, root: Option<&String>, vers: &str, id: &ProjectId) -> Result<()> {
-    let file = self.rooted(root);
+  pub fn write_value(&self, write: &mut StateWrite, root: Option<&str>, vers: &str, id: &ProjectId) -> Result<()> {
+    let file = rooted(root, &self.file);
     let val = self.format_vers(vers)?;
     write.update_mark(PickPath::new(file, self.picker.clone(), self.optional), val, id)
   }
@@ -285,16 +284,9 @@ impl FileLocation {
     }
   }
 
-  pub fn read_value(&self, files: &Files, root: Option<&String>) -> Result<String> {
-    let file = self.rooted(root);
+  pub fn read_value(&self, files: &Files, root: Option<&str>) -> Result<String> {
+    let file = rooted(root, &self.file);
     let data: String = files.read_file(&file)?;
     self.picker.find(&data).map(|m| m.into_value())
-  }
-
-  pub fn rooted(&self, root: Option<&String>) -> PathBuf {
-    match root {
-      Some(root) => PathBuf::from_slash(root).join(PathBuf::from_slash(&self.file)),
-      None => PathBuf::from_slash(&self.file)
-    }
   }
 }

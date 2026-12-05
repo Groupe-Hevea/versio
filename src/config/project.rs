@@ -4,6 +4,7 @@ use super::coverage::{Coverage, match_opts};
 use super::hooks::HookSet;
 use super::id::ProjectId;
 use super::location::Location;
+use super::rooted;
 use crate::errors::{Context as _, Result};
 use crate::release::staging::StateWrite;
 use crate::snapshot::Files;
@@ -19,7 +20,6 @@ use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap};
 use std::fmt;
 use std::iter::once;
-use std::path::PathBuf;
 
 #[derive(Deserialize, JsonSchema, Debug)]
 #[serde(deny_unknown_fields)]
@@ -55,7 +55,7 @@ impl Project {
   pub fn id(&self) -> &ProjectId { &self.id }
   pub fn name(&self) -> &str { &self.name }
   pub fn depends(&self) -> &BTreeMap<ProjectId, Depends> { &self.depends }
-  pub fn root(&self) -> Option<&String> { self.root.as_ref().filter(|&r| r != ".") }
+  pub fn root(&self) -> Option<&str> { self.root.as_deref().filter(|&r| r != ".") }
   pub fn hooks(&self) -> &HookSet { &self.hooks }
   pub fn labels(&self) -> &[String] { &self.labels }
 
@@ -70,16 +70,11 @@ impl Project {
 
   pub fn changelog(&self) -> Option<(Cow<'_, str>, &str)> {
     self.changelog.as_ref().map(|changelog| {
-      if let Some(root) = self.root() {
-        (
-          Cow::Owned(
-            PathBuf::from_slash(root).join(PathBuf::from_slash(changelog.file())).to_slash_lossy().into_owned()
-          ),
-          changelog.template()
-        )
-      } else {
-        (Cow::Borrowed(changelog.file()), changelog.template())
-      }
+      let file = match self.root() {
+        Some(root) => Cow::Owned(rooted(Some(root), changelog.file()).to_slash_lossy().into_owned()),
+        None => Cow::Borrowed(changelog.file())
+      };
+      (file, changelog.template())
     })
   }
 
@@ -98,8 +93,8 @@ impl Project {
 
   /// The files the project covers, from its patterns under its root.
   pub fn coverage(&self) -> Coverage {
-    let rooted = |patterns: &[String]| patterns.iter().map(|p| self.rooted_pattern(p)).collect();
-    Coverage::new(self.id.clone(), rooted(&self.includes), rooted(&self.excludes))
+    let under_root = |patterns: &[String]| patterns.iter().map(|p| self.rooted_pattern(p)).collect();
+    Coverage::new(self.id.clone(), under_root(&self.includes), under_root(&self.excludes))
   }
 
   pub fn check(&self, files: &Files, tags: &OldTags) -> Result<()> {
@@ -187,10 +182,9 @@ impl Project {
   }
 
   fn rooted_pattern(&self, pat: &str) -> String {
-    if let Some(root) = self.root() {
-      PathBuf::from_slash(root).join(PathBuf::from_slash(pat)).to_slash_lossy().into_owned()
-    } else {
-      pat.to_string()
+    match self.root() {
+      Some(root) => rooted(Some(root), pat).to_slash_lossy().into_owned(),
+      None => pat.to_string()
     }
   }
 
@@ -338,9 +332,7 @@ pub struct Depends {
 }
 
 impl Depends {
-  pub fn write_values(
-    &self, write: &mut StateWrite, root: Option<&String>, val: &str, proj_id: &ProjectId
-  ) -> Result<()> {
+  pub fn write_values(&self, write: &mut StateWrite, root: Option<&str>, val: &str, proj_id: &ProjectId) -> Result<()> {
     for file in &self.files {
       file.write_value(write, root, val, proj_id)?;
     }
@@ -359,11 +351,11 @@ fn expand_name(name: &str, sub: &SubExtent) -> String {
   }
 }
 
-fn expand_root(root: Option<&String>, sub: &SubExtent) -> Option<String> {
+fn expand_root(root: Option<&str>, sub: &SubExtent) -> Option<String> {
   match root {
     Some(root) => match sub.dir() {
-      Some(subdir) => Some(PathBuf::from_slash(root).join(subdir).to_slash_lossy().into_owned()),
-      None => Some(root.clone())
+      Some(subdir) => Some(rooted(Some(root), subdir).to_slash_lossy().into_owned()),
+      None => Some(root.to_string())
     },
     None => sub.dir().clone()
   }

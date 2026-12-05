@@ -380,11 +380,11 @@ impl<'r> Slice<'r> {
   }
 
   /// Names of the entries of the directory at `path` (the root if `None`) matching `regex`.
-  pub fn subdirs(&self, path: Option<&String>, regex: &str) -> Result<Vec<String>> {
+  pub fn subdirs(&self, path: Option<&str>, regex: &str) -> Result<Vec<String>> {
     trace!("Finding git subdirs at {:?}", path);
     let regex = regex::Regex::new(regex)?;
     let tree = self.tree()?;
-    let tree = match path.map(|p| p.as_str()).filter(|p| !p.is_empty()) {
+    let tree = match path.filter(|p| !p.is_empty()) {
       None => tree,
       Some(path) => {
         let entry = tree.lookup_entry_by_path(normalize(path))?.ok_or_else(|| bad!("No directory {}.", path))?;

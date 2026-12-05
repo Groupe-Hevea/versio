@@ -46,7 +46,7 @@ impl ProjLine {
     let tag_prefix = p.tag_prefix().clone();
     let tag_prefix_separator = p.tag_prefix_separator().to_string();
     let full_version = p.full_version(&version);
-    let root = p.root().cloned();
+    let root = p.root().map(str::to_string);
     ProjLine { id, name, tag_prefix, tag_prefix_separator, version, full_version, root }
   }
 }

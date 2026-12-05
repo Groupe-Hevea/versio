@@ -32,7 +32,7 @@ impl From<HookSet> for HashMap<String, Hook> {
 }
 
 impl HookSet {
-  pub fn execute(&self, which: &str, root: &Option<&String>) -> Result<()> {
+  pub fn execute(&self, which: &str, root: Option<&str>) -> Result<()> {
     if let Some(hook) = self.hooks.get(which) {
       hook.execute(root)?;
     }
@@ -40,7 +40,7 @@ impl HookSet {
     Ok(())
   }
 
-  pub fn execute_post_write(&self, root: &Option<&String>) -> Result<()> { self.execute("post_write", root) }
+  pub fn execute_post_write(&self, root: Option<&str>) -> Result<()> { self.execute("post_write", root) }
 }
 
 impl JsonSchema for HookSet {
@@ -62,8 +62,8 @@ pub struct Hook {
 }
 
 impl Hook {
-  pub fn execute(&self, root: &Option<&String>) -> Result<()> {
-    let status = bash(&self.cmd, root.map(String::as_str), &[]).status()?;
+  pub fn execute(&self, root: Option<&str>) -> Result<()> {
+    let status = bash(&self.cmd, root, &[]).status()?;
     if !status.success() {
       bail!("Unable to run hook {}.", self.cmd);
     } else {
