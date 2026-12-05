@@ -1,7 +1,6 @@
 //! The way we output things to the user.
 
 use crate::analyze::Analysis;
-use crate::commands::{InfoShow, failed_hashes};
 use crate::config::{Project, ProjectId};
 use crate::errors::{Context as _, Result};
 use crate::github::Changes;
@@ -50,6 +49,18 @@ impl ResumeOutput {
     println!("Release complete.");
     Ok(())
   }
+}
+
+/// Which projects `info` picks, and which of their fields it shows.
+#[derive(Default)]
+pub struct InfoShow {
+  pub pick_all: bool,
+  pub show_id: bool,
+  pub show_root: bool,
+  pub show_name: bool,
+  pub show_tag_prefix: bool,
+  pub show_full_version: bool,
+  pub show_version: bool
 }
 
 pub struct ProjOutput {
@@ -351,7 +362,7 @@ impl PlanOutput {
       // Unlike a release, the plan doesn't check the restrictions of a new project.
       let released = match decide(*size, prev_vers.as_deref(), &curt_vers)? {
         Decision::Fail => {
-          println!("  ! Non-parseable conventional commits: {}", failed_hashes(plan));
+          println!("  ! Non-parseable conventional commits: {}", plan.failed_hashes());
           None
         }
         Decision::Bump { target, .. } => Some(target),

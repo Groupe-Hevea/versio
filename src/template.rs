@@ -1,11 +1,37 @@
 //! Template and changelog management for Versio.
 
+use crate::config::Project;
 use crate::errors::Result;
 use crate::mono::{Changelog, ChangelogEntry};
 use crate::output::ProjLine;
+use crate::state::StateWrite;
 use liquid::ParserBuilder;
 use path_slash::PathBufExt;
 use std::path::{Path, PathBuf};
+
+/// Stages the changelog of a project's new version, unless it has no changelog or nothing to log: returns its path.
+pub async fn write_changelog(
+  proj: &Project, write: &mut StateWrite, cl: &Changelog, new_vers: &str
+) -> Result<Option<PathBuf>> {
+  if cl.is_empty() {
+    return Ok(None);
+  }
+
+  if let Some((log_path, template)) = proj.changelog().as_ref() {
+    let log_path = PathBuf::from_slash(log_path.as_ref());
+    let old_content = extract_old_content(&log_path)?;
+    let tmpl = read_template(template, proj.root().map(PathBuf::from_slash).as_deref(), true).await?;
+    write.write_file(
+      log_path.clone(),
+      construct_changelog_html(cl, ProjLine::from_version(proj, new_vers.to_string())?, new_vers, old_content, tmpl)?,
+      proj.id(),
+      true
+    )?;
+    Ok(Some(log_path))
+  } else {
+    Ok(None)
+  }
+}
 
 /// Extract everything in an old changelog between the `BEGIN CONTENT` and `END CONTENT` lines.
 pub fn extract_old_content(path: &Path) -> Result<String> {

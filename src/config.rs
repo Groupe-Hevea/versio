@@ -4,13 +4,10 @@ use crate::analyze::AnnotatedMark;
 use crate::errors::{Context as _, Result};
 use crate::git::{FromTagBuf, Repo, Slice};
 use crate::mark::{FilePicker, LinePicker, Picker, ScanningPicker};
-use crate::mono::Changelog;
-use crate::output::ProjLine;
 use crate::scan::parts::{Part, deserialize_parts};
 use crate::shell::bash;
 use crate::state::{CurrentFiles, CurrentState, FilesRead, OldTags, PickPath, PrevFiles, PrevState, StateRead,
                    StateWrite};
-use crate::template::{construct_changelog_html, extract_old_content, read_template};
 use crate::version::{RelativeSize, Size, Version};
 use glob::{MatchOptions, Pattern, glob_with};
 use liquid::ParserBuilder;
@@ -394,29 +391,6 @@ impl Project {
   pub fn tag_prefix(&self) -> &Option<String> { &self.tag_prefix }
   pub fn tag_prefix_separator(&self) -> &str { self.tag_prefix_separator.as_deref().unwrap_or("-") }
   pub fn tag_majors(&self) -> Option<&[u32]> { self.version.tag_majors() }
-
-  pub async fn write_changelog(
-    &self, write: &mut StateWrite, cl: &Changelog, new_vers: &str
-  ) -> Result<Option<PathBuf>> {
-    if cl.is_empty() {
-      return Ok(None);
-    }
-
-    if let Some((log_path, template)) = self.changelog().as_ref() {
-      let log_path = PathBuf::from_slash(log_path.as_ref());
-      let old_content = extract_old_content(&log_path)?;
-      let tmpl = read_template(template, self.root().map(PathBuf::from_slash).as_deref(), true).await?;
-      write.write_file(
-        log_path.clone(),
-        construct_changelog_html(cl, ProjLine::from_version(self, new_vers.to_string())?, new_vers, old_content, tmpl)?,
-        self.id(),
-        true
-      )?;
-      Ok(Some(log_path))
-    } else {
-      Ok(None)
-    }
-  }
 
   pub fn size(&self, parent_sizes: &HashMap<String, Size>, kind: &str) -> Result<Size> {
     let kind = kind.trim();

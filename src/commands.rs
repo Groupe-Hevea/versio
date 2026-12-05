@@ -3,7 +3,8 @@
 use crate::config::{Config, ConfigFile, ProjectId};
 use crate::errors::{Context as _, Result};
 use crate::git::Repo;
-use crate::mono::{Mono, Plan};
+use crate::mono::Mono;
+pub use crate::output::InfoShow;
 use crate::output::{Output, ProjLine};
 use crate::plan::decide::{Decision, decide};
 use crate::state::{CommitState, StateRead};
@@ -225,18 +226,6 @@ pub fn schema() -> Result<()> {
   Ok(())
 }
 
-/// Which projects `info` picks, and which of their fields it shows.
-#[derive(Default)]
-pub struct InfoShow {
-  pub pick_all: bool,
-  pub show_id: bool,
-  pub show_root: bool,
-  pub show_name: bool,
-  pub show_tag_prefix: bool,
-  pub show_full_version: bool,
-  pub show_version: bool
-}
-
 pub async fn release(
   pref_vcs: Option<VcsRange>, all: bool, dry: &Engagement, locktags: bool, pause: bool
 ) -> Result<()> {
@@ -282,7 +271,7 @@ pub async fn release(
         output.write_no_change(all, false, name.clone(), prev_vers.clone(), curt_vers.clone());
         curt_vers
       }
-      Decision::Fail => bail!("Couldn't parse conventional commit(s): {}", failed_hashes(&plan)),
+      Decision::Fail => bail!("Couldn't parse conventional commit(s): {}", plan.failed_hashes()),
       Decision::Bump { prev, target } => {
         proj.verify_restrictions(&target)?;
         mono.set_by_id(id, target.as_str())?;
@@ -405,20 +394,6 @@ fn combine_vcs(
   let pref_vcs = user_pref_vcs.unwrap_or_else(move || VcsRange::new(my_pref_lo, my_pref_hi));
   let reqd_vcs = VcsRange::new(my_reqd_lo, my_reqd_hi);
   VcsRange::detect_and_combine(&pref_vcs, &reqd_vcs)
-}
-
-pub fn failed_hashes(plan: &Plan) -> String {
-  let mut commits =
-    plan.info().failed_commits().iter().rev().take(5).map(|c| c.id()[.. 7].to_string()).collect::<Vec<_>>().join(",");
-  if plan.info().failed_commits().len() > 5 {
-    commits.push_str(",...");
-  }
-  if commits.is_empty() {
-    // This shouldn't happen.
-    commits.push_str("<unfound>");
-  }
-
-  commits
 }
 
 pub enum NameMatch {

@@ -6,6 +6,7 @@ use crate::errors::Result;
 use crate::git::{Auth, CommitInfoBuf, FromTag, FromTagBuf, FullPr, GithubInfo, Repo};
 use crate::github::{Changes, changes, line_commits_head};
 use crate::state::{CommitArgs, CurrentState, OldTags, PrevFiles, PrevTagMessage, StateRead, StateWrite};
+use crate::template::write_changelog;
 use crate::vcs::VcsState;
 use crate::version::{Size, Version};
 use serde::Deserialize;
@@ -138,7 +139,7 @@ impl Mono {
     &mut self, id: &ProjectId, changelog: &Changelog, new_vers: &str
   ) -> Result<Option<PathBuf>> {
     let proj = self.current.get_project(id).ok_or_else(|| bad!("No such project {}", id))?;
-    proj.write_changelog(&mut self.next, changelog, new_vers).await
+    write_changelog(proj, &mut self.next, changelog, new_vers).await
   }
 
   fn do_project_write<F, T>(&mut self, id: &ProjectId, f: F) -> Result<T>
@@ -297,6 +298,21 @@ impl Plan {
   pub fn ineffective(&self) -> &[LoggedPr] { &self.ineffective }
   pub fn chain_writes(&self) -> &[(ProjectId, ProjectId)] { &self.chain_writes }
   pub fn info(&self) -> &PlanInfo { &self.info }
+
+  /// The short hashes of the commits that couldn't be sized, for the error messages.
+  pub fn failed_hashes(&self) -> String {
+    let mut commits =
+      self.info().failed_commits().iter().rev().take(5).map(|c| c.id()[.. 7].to_string()).collect::<Vec<_>>().join(",");
+    if self.info().failed_commits().len() > 5 {
+      commits.push_str(",...");
+    }
+    if commits.is_empty() {
+      // This shouldn't happen.
+      commits.push_str("<unfound>");
+    }
+
+    commits
+  }
 }
 
 pub struct Changelog {
