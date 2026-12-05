@@ -18,7 +18,6 @@ pub fn find_old_tags<'s, I: Iterator<Item = &'s Project>>(projects: I, prev_tag:
     for fnmatch in tag_fnmatches(proj) {
       trace!("Searching tags for proj {} matching \"{}\".", proj.id(), fnmatch);
       for (tag, oid) in repo.tags_matching(Some(fnmatch.as_str()))? {
-        let oid = oid.to_string();
         trace!("Found proj {} tag {} at {}.", proj.id(), tag, oid);
         let by_id = by_proj_oid.entry(proj.id().clone()).or_insert_with(|| (version_stem(proj), HashMap::new()));
         by_id.1.entry(oid).or_insert_with(Vec::new).push(tag.to_string());
@@ -26,8 +25,13 @@ pub fn find_old_tags<'s, I: Iterator<Item = &'s Project>>(projects: I, prev_tag:
     }
   }
 
+  // Walk back from HEAD: the first tagged commit of each project holds its latest version. Stop once every project
+  // with tags has one.
   let mut current = BTreeMap::new();
-  for commit_oid in repo.commits_to_head(FromTag::new(prev_tag, true), false)?.map(|c| c.map(|c| c.id())) {
+  for commit_oid in repo.commit_ids_to_head(FromTag::new(prev_tag, true), false)? {
+    if by_proj_oid.is_empty() {
+      break;
+    }
     let commit_oid = commit_oid?;
     by_proj_oid.retain(|proj_id, (stem, by_id)| {
       let Some(tags) = by_id.remove(&commit_oid) else { return true };

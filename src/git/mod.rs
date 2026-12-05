@@ -170,9 +170,17 @@ impl Repo {
     &self, from: FromTag, to_oid: ObjectId, incl_from: bool
   ) -> Result<impl Iterator<Item = Result<CommitInfo<'_>>> + '_ + use<'_>> {
     let repo = self.repo()?;
+    Ok(self.commit_ids_between(from, to_oid, incl_from)?.map(move |id| CommitInfo::new(repo, id?)))
+  }
+
+  /// The ids of the commits of `commits_between`, without reading the commits.
+  fn commit_ids_between(
+    &self, from: FromTag, to_oid: ObjectId, incl_from: bool
+  ) -> Result<impl Iterator<Item = Result<ObjectId>> + '_ + use<'_>> {
+    let repo = self.repo()?;
     let hidden = hidden_from(repo, &from, incl_from)?;
     let walk = repo.rev_walk([to_oid]).sorting(gix::revision::walk::Sorting::TopoOrder).with_hidden(hidden).all()?;
-    Ok(walk.map(move |info| CommitInfo::new(repo, info?.id)))
+    Ok(walk.map(|info| Ok(info?.id)))
   }
 
   /// Return all commits as in `git rev-list from..HEAD`.
@@ -184,6 +192,17 @@ impl Repo {
       _ => Some(self.commits_between(from, self.get_oid_head()?, incl_from)?)
     };
     Ok(commits.into_iter().flatten())
+  }
+
+  /// The ids of the commits of `commits_to_head`, without reading the commits.
+  pub fn commit_ids_to_head(
+    &self, from: FromTag, incl_from: bool
+  ) -> Result<impl Iterator<Item = Result<ObjectId>> + '_ + use<'_>> {
+    let ids = match self.vcs {
+      GitVcsLevel::None => None,
+      _ => Some(self.commit_ids_between(from, self.get_oid_head()?, incl_from)?)
+    };
+    Ok(ids.into_iter().flatten())
   }
 
   pub fn get_oid_head(&self) -> Result<ObjectId> {
