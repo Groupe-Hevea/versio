@@ -281,7 +281,7 @@ pub fn resume(user_pref_vcs: Option<VcsRange>) -> Result<()> {
   let commit = paused::read()?;
   // We must remove the pausefile before resuming, or else it will be committed.
   remove_file(PAUSED_FILE)?;
-  let repo = Repo::open(".", VcsState::new(vcs.max(), false), commit.commit_config().clone())?;
+  let repo = Repo::open(".", VcsState::writing(vcs.max()), commit.commit_config().clone())?;
   if commit.resume(&repo)? {
     println!("Changes committed.");
   }
@@ -312,15 +312,17 @@ const PREFER_SMART: Levels = Levels { prefer: VcsLevel::Smart, require: VcsLevel
 const PREFER_LOCAL_NEED_LOCAL: Levels = Levels { prefer: VcsLevel::Local, require: VcsLevel::Local };
 const PREFER_SMART_NEED_LOCAL: Levels = Levels { prefer: VcsLevel::Smart, require: VcsLevel::Local };
 
+/// Opens the monorepo for a command that only reads it.
 fn with_opts(user_pref_vcs: Option<VcsRange>, levels: Levels, ignore_current: bool) -> Result<Mono> {
   let vcs = combine_vcs(user_pref_vcs, levels)?;
-  Mono::here(VcsState::new(vcs.max(), ignore_current))
+  Mono::here(VcsState::reading(vcs.max(), ignore_current))
 }
 
 /// Opens the monorepo for a command that commits what it changes (`set` and `release`): those ignore
 /// `--no-current`, as a commit needs a clean working tree, and warn that they do.
 fn for_writing(user_pref_vcs: Option<VcsRange>, levels: Levels) -> Result<Mono> {
-  with_opts(user_pref_vcs, levels, false)
+  let vcs = combine_vcs(user_pref_vcs, levels)?;
+  Mono::here(VcsState::writing(vcs.max()))
 }
 
 fn combine_vcs(user_pref_vcs: Option<VcsRange>, levels: Levels) -> Result<VcsRange> {

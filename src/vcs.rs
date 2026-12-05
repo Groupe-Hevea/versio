@@ -8,13 +8,23 @@ use tracing::debug;
 #[derive(PartialEq, PartialOrd, Eq, Ord, Clone, Copy, Debug)]
 pub struct VcsState {
   level: VcsLevel,
-  ignore_current: bool
+  ignore_current: bool,
+  /// Whether the command commits and tags: only then may it change the local tags and branch to match the remote.
+  writes: bool
 }
 
 impl VcsState {
-  pub fn new(level: VcsLevel, ignore_current: bool) -> VcsState { VcsState { level, ignore_current } }
+  /// For a command that only reads the repository.
+  pub fn reading(level: VcsLevel, ignore_current: bool) -> VcsState {
+    VcsState { level, ignore_current, writes: false }
+  }
+
+  /// For a command that commits and tags, which needs a clean working tree.
+  pub fn writing(level: VcsLevel) -> VcsState { VcsState { level, ignore_current: false, writes: true } }
+
   pub fn level(&self) -> &VcsLevel { &self.level }
   pub fn ignore_current(&self) -> bool { self.ignore_current }
+  pub fn writes(&self) -> bool { self.writes }
 }
 
 #[derive(Debug)]

@@ -17,7 +17,11 @@ There are four such levels, ordered from minimal to maximal:
 
 - **Remote**: The command interacts fully with the VCS system, including
   a guarantee that the local repository is fully synced with the remote
-  both before and after the command executes.
+  both before and after the command executes. A command that only reads
+  (all but `set` and `release`) reads the tags of the remote without
+  changing the local ones: it fetches them apart, under
+  `refs/versio/tags/<remote>/`, and reads them in place of the local
+  tags of the same names.
 
 - **Smart**: As "Remote", but also applies intelligence that requires
   interaction with other VCS-related entities e.g. the GitHub API. For

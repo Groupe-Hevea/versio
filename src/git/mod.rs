@@ -18,7 +18,7 @@ use gix::bstr::ByteSlice as _;
 use gix::remote::Direction;
 use jiff::Timestamp;
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
@@ -28,6 +28,8 @@ use types::{epoch, extract_kind, git_time};
 pub struct Repo {
   vcs: GitVcsLevel,
   ignore_current: bool,
+  /// Whether the command commits and tags. Only then do fetches update the local tags, and the current branch.
+  writes: bool,
   commit_config: CommitConfig,
   /// Whether the working tree was clean: computed once, as it's costly on big repositories.
   clean: RefCell<Option<std::result::Result<(), String>>>,
@@ -35,6 +37,9 @@ pub struct Repo {
   tags: RefCell<Option<Vec<(String, ObjectId)>>>,
   /// At the remote levels: whether all tags were fetched yet.
   fetched_tags: RefCell<bool>,
+  /// At the remote levels, for a command that only reads: the tags of the remote, fetched apart from the local ones
+  /// (see `remote_tags_prefix`), which they stand in for.
+  remote_tags: RefCell<BTreeSet<String>>,
   /// At the remote levels: remote refs already fetched, with where they pointed.
   fetches: RefCell<HashMap<String, ObjectId>>,
   /// What a release changed locally, to push in one go.
@@ -105,10 +110,12 @@ impl Repo {
     Ok(Repo {
       vcs: level,
       ignore_current: vcs.ignore_current(),
+      writes: vcs.writes(),
       commit_config,
       clean: RefCell::new(None),
       tags: RefCell::new(None),
       fetched_tags: RefCell::new(false),
+      remote_tags: RefCell::new(BTreeSet::new()),
       fetches: RefCell::new(HashMap::new()),
       pending: RefCell::new(Pending::default())
     })
@@ -119,26 +126,75 @@ impl Repo {
   /// The tags matching the fnmatch-style `pattern` (where `*` also matches `/`), sorted, each with the commit it
   /// points at.
   pub fn tags_matching(&self, pattern: Option<&str>) -> Result<Vec<(String, ObjectId)>> {
-    let repo = match &self.vcs {
-      GitVcsLevel::None => return Ok(Vec::new()),
-      GitVcsLevel::Local { repo, .. } => repo,
-      GitVcsLevel::Remote { repo, remote_name, .. } => {
-        if !*self.fetched_tags.borrow() {
-          fetch(repo, remote_name, &["+refs/tags/*:refs/tags/*"]).context("Can't fetch all tags")?;
-          *self.fetched_tags.borrow_mut() = true;
-          self.tags.borrow_mut().take();
-        }
-        repo
-      }
-    };
+    let (GitVcsLevel::Local { repo, .. } | GitVcsLevel::Remote { repo, .. }) = &self.vcs else { return Ok(Vec::new()) };
+    self.fetch_tags()?;
 
     let pattern = pattern.map(glob::Pattern::new).transpose()?;
     let mut cache = self.tags.borrow_mut();
     let all = match cache.as_ref() {
       Some(all) => all,
-      None => cache.insert(list_tags(repo)?)
+      None => cache.insert(self.list_tags(repo)?)
     };
     Ok(all.iter().filter(|(name, _)| pattern.as_ref().is_none_or(|p| p.matches(name))).cloned().collect())
+  }
+
+  /// At the remote levels, fetches all tags, once. A command that writes fetches them over the local tags: it builds
+  /// on them, and pushes its own tags with leases taken from them. A command that only reads leaves the local tags
+  /// alone: it fetches the remote's apart, and reads them in place of the local ones of the same names.
+  fn fetch_tags(&self) -> Result<()> {
+    let GitVcsLevel::Remote { repo, remote_name, .. } = &self.vcs else { return Ok(()) };
+    if *self.fetched_tags.borrow() {
+      return Ok(());
+    }
+    if self.writes {
+      fetch(repo, remote_name, &["+refs/tags/*:refs/tags/*"]).context("Can't fetch all tags")?;
+    } else {
+      let prefix = remote_tags_prefix(remote_name);
+      let outcome =
+        fetch(repo, remote_name, &[&format!("+refs/tags/*:{}*", prefix)]).context("Can't fetch all tags")?;
+      // Only the tags that the remote has now: the refs left from an earlier fetch may be stale.
+      let names =
+        outcome.ref_map.mappings.iter().filter_map(|m| m.local.as_ref()?.to_str().ok()?.strip_prefix(&prefix));
+      *self.remote_tags.borrow_mut() = names.map(str::to_string).collect();
+    }
+    *self.fetched_tags.borrow_mut() = true;
+    self.tags.borrow_mut().take();
+    Ok(())
+  }
+
+  /// All tags, sorted, with the commit each points at: those of the remote in place of the local ones, if fetched apart.
+  fn list_tags(&self, repo: &gix::Repository) -> Result<Vec<(String, ObjectId)>> {
+    let remote_tags = self.remote_tags.borrow();
+    let mut tags = list_refs(repo, "refs/tags/")?;
+    if let GitVcsLevel::Remote { remote_name, .. } = &self.vcs
+      && !remote_tags.is_empty()
+    {
+      tags.retain(|(name, _)| !remote_tags.contains(name));
+      let remote = list_refs(repo, &remote_tags_prefix(remote_name))?;
+      tags.extend(remote.into_iter().filter(|(name, _)| remote_tags.contains(name)));
+      tags.sort();
+    }
+    Ok(tags)
+  }
+
+  /// The ref of the tag `tag`: the one fetched apart from the remote, if any, or else the local one.
+  fn tag_ref(&self, tag: &str) -> String {
+    match &self.vcs {
+      GitVcsLevel::Remote { remote_name, .. } if self.remote_tags.borrow().contains(tag) => {
+        format!("{}{}", remote_tags_prefix(remote_name), tag)
+      }
+      _ => format!("refs/tags/{}", tag)
+    }
+  }
+
+  /// The commit that `spec` (any revision) points at; a tag is read as `tag_ref` says.
+  fn commit_id(&self, spec: &str) -> Result<ObjectId> {
+    let repo = self.repo()?;
+    self.fetch_tags()?;
+    if self.remote_tags.borrow().contains(spec) {
+      return peel_to_commit_id(repo, &self.tag_ref(spec));
+    }
+    peel_to_commit_id(repo, spec)
   }
 
   pub fn github_info(&self, auth: &Option<Auth>) -> Result<GithubInfo> {
@@ -179,7 +235,7 @@ impl Repo {
     &self, from: FromTag, to_oid: ObjectId, incl_from: bool
   ) -> Result<impl Iterator<Item = Result<ObjectId>> + '_ + use<'_>> {
     let repo = self.repo()?;
-    let hidden = hidden_from(repo, &from, incl_from)?;
+    let hidden = self.hidden_from(&from, incl_from)?;
     let walk = repo.rev_walk([to_oid]).sorting(gix::revision::walk::Sorting::TopoOrder).with_hidden(hidden).all()?;
     Ok(walk.map(|info| Ok(info?.id)))
   }
@@ -294,7 +350,8 @@ impl Repo {
 
   pub fn annotation_of(&self, tag: &str) -> Option<String> {
     let repo = self.repo().ok()?;
-    let reference = repo.try_find_reference(format!("refs/tags/{}", tag).as_str()).ok()??;
+    self.fetch_tags().ok()?;
+    let reference = repo.try_find_reference(self.tag_ref(tag).as_str()).ok()??;
     let tag = reference.id().object().ok()?.try_into_tag().ok()?;
     let message = tag.decode().ok()?.message.to_str_lossy().into_owned();
     Some(message)
@@ -398,6 +455,16 @@ impl Repo {
     };
     clean.clone().map_err(|e| bad!("{}", e))
   }
+
+  /// The commits to hide from a walk starting at `from`: `from` itself, or its parents if it's included.
+  fn hidden_from(&self, from: &FromTag, incl_from: bool) -> Result<Vec<ObjectId>> {
+    match self.commit_id(from.tag()) {
+      Ok(oid) if incl_from => Ok(self.repo()?.find_commit(oid)?.parent_ids().map(|p| p.detach()).collect()),
+      Ok(oid) => Ok(vec![oid]),
+      Err(_) if from.else_none() => Ok(Vec::new()),
+      Err(e) => Err(e).with_context(|| format!("Can't find commits start {}", from.tag()))
+    }
+  }
 }
 
 /// A view of the repository at a given commit.
@@ -442,7 +509,7 @@ impl<'r> Slice<'r> {
 
   pub fn date(&self) -> Result<Option<Timestamp>> {
     let repo = self.repo.repo()?;
-    match peel_to_commit_id(repo, self.refspec.tag()) {
+    match self.repo.commit_id(self.refspec.tag()) {
       Ok(oid) => Ok(Some(git_time(repo.find_commit(oid)?.time()?)?)),
       Err(_) if self.refspec.as_from_tag().else_none() => Ok(None),
       Err(e) => Err(e)
@@ -451,7 +518,7 @@ impl<'r> Slice<'r> {
 
   fn tree(&self) -> Result<gix::Tree<'r>> {
     let repo = self.repo.repo()?;
-    let oid = peel_to_commit_id(repo, self.refspec.tag())?;
+    let oid = self.repo.commit_id(self.refspec.tag())?;
     Ok(repo.find_commit(oid)?.tree()?)
   }
 
@@ -532,7 +599,7 @@ impl FullPr {
     };
 
     // The span of the pull request starts from a commit, even when `base` names a tag.
-    let base_commit = repo.repo().ok().and_then(|r| peel_to_commit_id(r, base.tag()).ok());
+    let base_commit = repo.commit_id(base.tag()).ok();
     let base_time = repo.slice(base.clone()).date()?;
     let (commits, base_time) = match repo.commits_between_buf(base.as_from_tag(), head)? {
       Some((commits, earliest)) => (commits, base_time.map_or(earliest, |b| b.min(earliest))),
@@ -595,22 +662,17 @@ fn peel_to_commit_id(repo: &gix::Repository, spec: &str) -> Result<ObjectId> {
   Ok(id.object()?.peel_to_commit().with_context(|| format!("{} isn't a commit", spec))?.id)
 }
 
-/// The commits to hide from a walk starting at `from`: `from` itself, or its parents if it's included.
-fn hidden_from(repo: &gix::Repository, from: &FromTag, incl_from: bool) -> Result<Vec<ObjectId>> {
-  match peel_to_commit_id(repo, from.tag()) {
-    Ok(oid) if incl_from => Ok(repo.find_commit(oid)?.parent_ids().map(|p| p.detach()).collect()),
-    Ok(oid) => Ok(vec![oid]),
-    Err(_) if from.else_none() => Ok(Vec::new()),
-    Err(e) => Err(e).with_context(|| format!("Can't find commits start {}", from.tag()))
-  }
-}
+/// Where a command that only reads fetches the tags of `remote`, apart from the local tags.
+fn remote_tags_prefix(remote: &str) -> String { format!("refs/versio/tags/{}/", remote) }
 
-fn list_tags(repo: &gix::Repository) -> Result<Vec<(String, ObjectId)>> {
+/// The tags under `prefix`, sorted by their names without it, with the commit each points at.
+fn list_refs(repo: &gix::Repository, prefix: &str) -> Result<Vec<(String, ObjectId)>> {
   let platform = repo.references()?;
   let mut tags = Vec::new();
-  for reference in platform.tags()? {
+  for reference in platform.prefixed(prefix)? {
     let mut reference = reference.map_err(|e| bad!("Can't read tag: {}", e))?;
-    let name = reference.name().shorten().to_str_lossy().into_owned();
+    let full = reference.name().as_bstr().to_str_lossy().into_owned();
+    let name = full.strip_prefix(prefix).unwrap_or(&full).to_string();
     match reference.peel_to_commit() {
       Ok(commit) => tags.push((name, commit.id)),
       Err(e) => trace!("Ignoring tag {}, which isn't on a commit: {:#}", name, e)

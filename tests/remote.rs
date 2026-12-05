@@ -5,6 +5,18 @@ mod common;
 use common::Sandbox;
 use common::monorepo::{feature_work, seed};
 
+/// The commands that only read, each at the remote level.
+const READS: &[&[&str]] = &[
+  &["-l", "remote", "check"],
+  &["-l", "remote", "show"],
+  &["-l", "remote", "get", "-i", "1"],
+  &["-l", "remote", "diff"],
+  &["-l", "remote", "files"],
+  &["-l", "remote", "changes"],
+  &["-l", "remote", "plan"],
+  &["-l", "remote", "info", "-a", "-N", "-V"]
+];
+
 /// A remote with main and the given other branches pushed, whose remote-tracking branches are then forgotten.
 fn remote_with_branches(branches: &[&str]) -> Sandbox {
   let sb = Sandbox::with_remote();
@@ -27,4 +39,45 @@ fn fetches_only_what_it_needs() {
   sb.versio(&["-l", "remote", "plan"]);
   assert!(has_ref(&sb, "refs/remotes/origin/main"), "the current branch is fetched");
   assert!(!has_ref(&sb, "refs/remotes/origin/side"), "another branch is not");
+}
+
+/// The tags and the current branch, with what they point at.
+fn local_refs(sb: &Sandbox) -> String {
+  sb.git(&["for-each-ref", "--format=%(refname) %(objectname)", "refs/tags", "refs/heads"])
+}
+
+/// A release made elsewhere moved versio-prev on the remote to its main: there is nothing left to release.
+fn released_elsewhere(sb: &Sandbox) {
+  let annotation = r#"{"versions":{"1":"0.2.0","2":"0.3.1","3":"1.1.0"}}"#;
+  sb.remote_git(&["tag", "-f", "-a", "-m", annotation, "versio-prev", "main"]);
+}
+
+/// Reading at the remote levels looks at the remote's tags without touching the local ones.
+#[test]
+fn reads_leave_local_tags_alone() {
+  let sb = remote_with_branches(&[]);
+  released_elsewhere(&sb);
+  // A local tag that the remote has elsewhere.
+  sb.git(&["tag", "-f", "alpha/v0.1.0", "HEAD~1"]);
+  let before = local_refs(&sb);
+
+  for args in READS {
+    sb.versio(args);
+    assert_eq!(local_refs(&sb), before, "{:?} changed local refs", args);
+  }
+  // The plan starts from the remote's versio-prev: there's nothing since.
+  let plan = sb.versio(&["-l", "remote", "plan"]);
+  assert!(!plan.contains("commit"), "{}", plan);
+}
+
+/// A release, which publishes tags, takes the remote's tags as they are, to lease what it moves from there.
+#[test]
+fn release_takes_the_remote_tags() {
+  let sb = remote_with_branches(&[]);
+  released_elsewhere(&sb);
+
+  sb.versio(&["-l", "remote", "release"]);
+  let at = |sb: &Sandbox, git: fn(&Sandbox, &[&str]) -> String| git(sb, &["rev-parse", "versio-prev"]);
+  assert_eq!(at(&sb, Sandbox::git), at(&sb, Sandbox::remote_git), "the local versio-prev is the remote's");
+  assert_eq!(sb.tags(), sb.remote_tags());
 }
