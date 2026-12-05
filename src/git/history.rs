@@ -15,8 +15,12 @@ impl Repo {
   fn commits_between_buf(&self, from: FromTag, to_oid: ObjectId) -> Result<Option<(Vec<CommitInfoBuf>, Timestamp)>> {
     let mut earliest: Option<Timestamp> = None;
     let mut datas = Vec::new();
-    for commit in self.commits_between(from, to_oid, false)? {
-      let commit = commit?;
+    // The ids first, to diff the commits ahead of reading them; an error in the walk still comes where it did.
+    let ids: Vec<Result<ObjectId>> = self.commit_ids_between(from, to_oid, false)?.collect();
+    let walked: Vec<ObjectId> = ids.iter().map_while(|id| id.as_ref().ok().copied()).collect();
+    self.diff_ahead(&walked)?;
+    for id in ids {
+      let commit = CommitInfo::new(self, id?)?;
       earliest = Some(earliest.map_or(commit.time(), |e| e.min(commit.time())));
       datas.push(commit.buffer()?);
     }
@@ -57,24 +61,46 @@ impl Repo {
     if let Some(changes) = self.changed.borrow().get(&id) {
       return Ok(changes.clone());
     }
-    let repo = self.repo()?;
-    let commit = repo.find_commit(id)?;
-    let parents: Vec<_> = commit.parent_ids().map(|p| p.detach()).collect();
-    let (parent, changes) = match parents.as_slice() {
-      [parent] => {
-        let old = repo.find_commit(*parent)?.tree()?;
-        let new = commit.tree()?;
-        let options = gix::diff::Options::default().with_rewrites(None);
-        (Some(*parent), repo.diff_tree_to_tree(&old, &new, options)?)
-      }
-      _ => (None, Vec::new())
-    };
-    let mut files: Vec<String> =
-      changes.iter().filter(|c| !c.entry_mode().is_tree()).map(|c| c.location().to_str_lossy().into_owned()).collect();
-    files.dedup();
+    let (parent, files) = changes_in(self.repo()?, id)?;
     let changes = (parent, files.into());
     self.changed.borrow_mut().insert(id, changes.clone());
     Ok(changes)
+  }
+
+  /// Diffs the commits of `ids` on several threads, ahead of `changes_of`: diffing is most of what walking a long
+  /// history costs, and each commit is diffed apart. A commit that fails is left to `changes_of`, so that the error
+  /// shows where it did.
+  fn diff_ahead(&self, ids: &[ObjectId]) -> Result<()> {
+    let missing: Vec<ObjectId> = {
+      let changed = self.changed.borrow();
+      ids.iter().filter(|id| !changed.contains_key(*id)).copied().collect()
+    };
+    let cores = std::thread::available_parallelism().map_or(1, |n| n.get());
+    let threads = cores.min(MAX_DIFF_THREADS).min(missing.len() / MIN_DIFFS_PER_THREAD);
+    if threads < 2 {
+      return Ok(());
+    }
+    let shared = self.repo()?.clone().into_sync();
+    let diffed: Vec<Vec<Diffed>> = std::thread::scope(|scope| {
+      let workers: Vec<_> = missing
+        .chunks(missing.len().div_ceil(threads))
+        .map(|ids| {
+          let shared = &shared;
+          scope.spawn(move || {
+            let mut repo = shared.to_thread_local();
+            repo.object_cache_size_if_unset(super::OBJECT_CACHE_BYTES / threads);
+            let diffed = ids.iter().map(|&id| changes_in(&repo, id).map(|(parent, files)| (id, parent, files)));
+            diffed.map_while(|diffed| diffed.ok()).collect()
+          })
+        })
+        .collect();
+      workers.into_iter().map(|w| w.join().unwrap_or_else(|e| std::panic::resume_unwind(e))).collect()
+    });
+    let mut changed = self.changed.borrow_mut();
+    for (id, parent, files) in diffed.into_iter().flatten() {
+      changed.insert(id, (parent, files.into()));
+    }
+    Ok(())
   }
 
   /// The ids of the commits as in `git rev-list from..HEAD`, without reading the commits.
@@ -97,6 +123,33 @@ impl Repo {
       Err(e) => Err(e).with_context(|| format!("Can't find commits start {}", from.tag()))
     }
   }
+}
+
+/// The most threads that diff commits, and the fewest commits that are worth one.
+const MAX_DIFF_THREADS: usize = 8;
+const MIN_DIFFS_PER_THREAD: usize = 256;
+
+/// A commit diffed on another thread, with its single parent if it has one, and the files it changed.
+type Diffed = (ObjectId, Option<ObjectId>, Vec<String>);
+
+/// The single parent of the commit `id` if it has only one, and the files the commit changed compared to it: none for
+/// root and merge commits.
+fn changes_in(repo: &gix::Repository, id: ObjectId) -> Result<(Option<ObjectId>, Vec<String>)> {
+  let commit = repo.find_commit(id)?;
+  let parents: Vec<_> = commit.parent_ids().map(|p| p.detach()).collect();
+  let (parent, changes) = match parents.as_slice() {
+    [parent] => {
+      let old = repo.find_commit(*parent)?.tree()?;
+      let new = commit.tree()?;
+      let options = gix::diff::Options::default().with_rewrites(None);
+      (Some(*parent), repo.diff_tree_to_tree(&old, &new, options)?)
+    }
+    _ => (None, Vec::new())
+  };
+  let mut files: Vec<String> =
+    changes.iter().filter(|c| !c.entry_mode().is_tree()).map(|c| c.location().to_str_lossy().into_owned()).collect();
+  files.dedup();
+  Ok((parent, files))
 }
 
 /// A walk of the history, from where it starts to the commits it hides: going on, recording the commits it meets so
