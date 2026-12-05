@@ -276,6 +276,77 @@ fn no_current_is_ignored_by_writing_commands() {
   assert!(!String::from_utf8_lossy(&out.stderr).contains(warning), "a reading command takes it");
 }
 
+/// An untracked file changes nothing that a reading command reads, at the local and the remote levels; a command that
+/// commits refuses it, as it would commit it (and remove it, if the release failed).
+#[test]
+fn untracked_files_only_stop_the_commands_that_commit() {
+  let sb = monorepo();
+  sb.write(".vscode/settings.json", "{}\n");
+  let reads: [&[&str]; 8] = [
+    &["-l", "local", "show"],
+    &["-l", "local", "plan"],
+    &["-l", "local", "get", "--prev", "-i", "1"],
+    &["-l", "local", "info", "--all"],
+    &["-l", "local", "diff"],
+    &["-l", "local", "files"],
+    &["-l", "local", "changes"],
+    &["-l", "local", "check"]
+  ];
+  for args in reads {
+    sb.versio(args);
+  }
+  let tags = sb.tags();
+  let head = sb.git(&["rev-parse", "HEAD"]);
+  for args in [&["-l", "local", "set", "-i", "2", "-v", "0.4.0"][..], &["-l", "local", "release"]] {
+    let out = sb.run(args);
+    assert!(!out.status.success(), "{:?} took an untracked file", args);
+    assert_eq!(sb.git(&["rev-parse", "HEAD"]), head, "{:?} committed", args);
+    assert_eq!(sb.tags(), tags, "{:?} tagged", args);
+    assert_eq!(sb.git(&["status", "--porcelain", "--untracked-files=no"]), "", "{:?} wrote", args);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+      stderr.contains(".vscode/settings.json is untracked, and versio would commit it"),
+      "{:?}: {}",
+      args,
+      stderr
+    );
+  }
+  assert_eq!(sb.read(".vscode/settings.json"), "{}\n");
+
+  // Whatever git's configuration says about showing them.
+  sb.git(&["config", "status.showUntrackedFiles", "no"]);
+  let out = sb.run(&["-l", "local", "release"]);
+  assert!(!out.status.success(), "release took an untracked file hidden by status.showUntrackedFiles");
+  assert_eq!(sb.git(&["rev-parse", "HEAD"]), head);
+  sb.git(&["config", "--unset", "status.showUntrackedFiles"]);
+
+  // A change to a tracked file still stops a reading command, unless --no-current.
+  sb.write("README.md", "changed\n");
+  let out = sb.run(&["-l", "local", "show"]);
+  assert!(String::from_utf8_lossy(&out.stderr).contains("README.md has changed"));
+  sb.versio(&["-c", "-l", "local", "show"]);
+}
+
+#[test]
+fn untracked_files_dont_stop_reading_at_the_remote_level() {
+  let sb = Sandbox::with_remote();
+  seed(&sb);
+  sb.git(&["push", "-q", "origin", "HEAD"]);
+  sb.write("notes.txt", "mine\n");
+  sb.versio(&["-l", "remote", "plan"]);
+  sb.versio(&["-l", "remote", "show"]);
+
+  let (head, remote_head) = (sb.git(&["rev-parse", "HEAD"]), sb.remote_git(&["rev-parse", "HEAD"]));
+  for args in [&["-l", "remote", "set", "-i", "2", "-v", "0.4.0"][..], &["-l", "remote", "release"]] {
+    let out = sb.run(args);
+    assert!(!out.status.success(), "{:?} took an untracked file", args);
+    assert!(String::from_utf8_lossy(&out.stderr).contains("notes.txt is untracked"), "{:?}", args);
+    assert_eq!(sb.git(&["rev-parse", "HEAD"]), head, "{:?} committed", args);
+    assert_eq!(sb.remote_git(&["rev-parse", "HEAD"]), remote_head, "{:?} pushed", args);
+  }
+  assert_eq!(sb.read("notes.txt"), "mine\n");
+}
+
 /// The latest commit of each project, where a release puts the tags of the projects it doesn't change, is only looked
 /// for by the commands that commit: a past config that can't be read doesn't fail the commands that only show versions.
 #[test]

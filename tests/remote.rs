@@ -116,7 +116,7 @@ fn reads_leave_the_branch_alone() {
   assert!(plan.contains("fix: beta stops crashing"), "the plan reads the remote branch: {}", plan);
 
   // Nothing moves, so a read can ignore local changes, as at the local level.
-  sb.write("README.md", "local change\n");
+  sb.write("actions/alpha/action.sh", "local change\n");
   assert!(!sb.run(&["-l", "remote", "plan"]).status.success(), "the working tree must be current");
   sb.versio(&["-c", "-l", "remote", "plan"]);
 }
