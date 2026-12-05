@@ -47,10 +47,10 @@ struct PlanBuilder<'s> {
   /// What the projects covered at the commit being planned.
   prev: Option<Rc<[Coverage]>>,
   current: &'s ConfigFile,
+  /// The size of each project's change, and its changelog.
   incrs: BTreeMap<ProjectId, (Size, Changelog)>,
-  // proj ID, incr size, changelog
+  /// The PRs that didn't apply to any project.
   ineffective: Vec<LoggedPr>,
-  // PRs that didn't apply to any project
   github_info: Option<GithubInfo>,
   chain_writes: Vec<(ProjectId, ProjectId)>,
   info: PlanInfo

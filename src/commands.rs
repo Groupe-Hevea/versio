@@ -1,4 +1,4 @@
-//! The command-line options for the executable.
+//! The subcommands of the executable, each run on the monorepo opened at the VCS levels it needs.
 
 use crate::config::{ConfigFile, ProjectId};
 use crate::errors::{Context as _, Result};

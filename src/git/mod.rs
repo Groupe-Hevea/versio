@@ -55,15 +55,12 @@ enum GitVcsLevel {
 }
 
 impl Repo {
-  // All member methods of `Repo` should do the "best thing" for the current VCS level. For example,
-  // `commits_to_head` will: if None, return an empty list; if Local, return all commits found from the given
-  // spec to HEAD; if Remote or Smart, first fetch the spec from the remote (fast-forwarding the current directory
-  // if on the current branch), then return everything from the fetched commit to HEAD.
+  // The methods of `Repo` do the best they can at the current VCS level. For example, `commits_to_head` returns
+  // nothing at None, and the commits from the given spec to HEAD at Local. At Remote and Smart, it first fetches the
+  // current branch (fast-forwarding the working tree to it), then returns the commits from the spec to its head.
   //
-  // If a method deals with git OIDs in either in their argument or return, then that method will return an
-  // `Err` if the VCS level is None: OIDs are an opaque artifact of git, and you really need some sort of
-  // repository to do anything with them. On the other hand, methods that only deal with refspecs or other
-  // symbolic references such as `commits_to_head` or `tag_names` must work at any VCS level.
+  // Methods that take or return git OIDs fail at None: OIDs only make sense in a repository. Methods that only deal
+  // with names, such as `commits_to_head` or `tags_matching`, work at any VCS level.
 
   pub fn commit_config(&self) -> &CommitConfig { &self.commit_config }
 

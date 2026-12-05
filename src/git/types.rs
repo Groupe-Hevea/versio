@@ -134,6 +134,7 @@ pub struct FullPr {
   title: String,
   head_ref: String,
   head_oid: Option<ObjectId>,
+  /// The oid of the base commit, as a revision spec rather than an `ObjectId`.
   base_oid: FromTagBuf,
   base_time: Timestamp,
   commits: Vec<CommitInfoBuf>,

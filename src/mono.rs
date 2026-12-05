@@ -32,7 +32,7 @@ impl Mono {
   pub fn open<P: AsRef<Path>>(dir: P, vcs: VcsState) -> Result<Mono> {
     let root = Repo::find_working_dir(dir.as_ref(), *vcs.level(), false)?;
 
-    // A little dance to construct a state and config.
+    // The config comes first: the repository needs its commit settings.
     let file = ConfigFile::from_dir(&root)?;
     trace!("Using commit message: {}", file.commit_config().message());
 

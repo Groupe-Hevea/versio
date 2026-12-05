@@ -5,8 +5,7 @@ use crate::git::{CommitInfoBuf, FullPr};
 use crate::version::Size;
 use std::collections::{BTreeMap, BTreeSet};
 
-/// Additional information about a plan that doesn't contribute to plan's execution, but may still be of
-/// interested to the user.
+/// Additional information about a plan that doesn't contribute to its execution, but may still interest the user.
 #[derive(Default)]
 pub struct PlanInfo {
   failed_commits: BTreeSet<CommitInfoBuf>

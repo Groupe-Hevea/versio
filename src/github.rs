@@ -50,7 +50,7 @@ pub async fn changes(auth: &Option<Auth>, repo: &Repo, baseref: FromTagBuf, head
 
         let mut retain = true;
         let (oid, prs) = commit.extract();
-        for pr in prs.merged_only() {
+        for pr in prs.merged_or_open() {
           let number = pr.number();
           if !all_prs.contains_key(&number) {
             let full_pr = match pr.lookup(repo, discover_order) {
@@ -282,7 +282,8 @@ struct PrList {
 }
 
 impl PrList {
-  fn merged_only(self) -> impl Iterator<Item = PrEdgeNode> {
+  /// The merged and the open PRs: only the closed ones are left out.
+  fn merged_or_open(self) -> impl Iterator<Item = PrEdgeNode> {
     self.edges.into_iter().map(|e| e.node).filter(|n| n.state() == "MERGED" || n.state() == "OPEN")
   }
 }

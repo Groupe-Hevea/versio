@@ -77,10 +77,7 @@ fn fill_from_prev(
   }
 }
 
-/// Construct a fnmatch pattern for a project that can be used to retrieve the project's tags.
-///
-/// This will return an empty iterator if the project doesn't have a tag_prefix. The resulting patterns are
-/// usable by both `Repository::tag_names` and as a git fetch refspec `refs/tags/{pattern}`.
+/// The fnmatch patterns of a project's tags, for `Repo::tags_matching`: none if the project has no tag_prefix.
 fn tag_fnmatches(proj: &Project) -> Vec<String> {
   let majors_v: Vec<String> = match proj.tag_majors() {
     Some(majors) => majors.iter().map(|major| format!("v{}.*", major)).collect(),
