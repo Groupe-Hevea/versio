@@ -1,0 +1,107 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": [
+    "renovate.json, not renovate.json5: on a fork, Renovate only looks for forkProcessing in renovate.json.",
+    "Updates merge themselves through GitHub's auto-merge, once the required check ci-ok is green, and only a week after their release. Security fixes don't wait. Breaking updates wait together in one pull request that never merges itself."
+  ],
+  "extends": [
+    "config:recommended",
+    "github>aquaproj/aqua-renovate-config#2.15.0",
+    "github>aquaproj/aqua-renovate-config:file#2.15.0(^aqua/imports/.*\\.ya?ml$)",
+    "helpers:pinGitHubActionDigests",
+    ":semanticCommitTypeAll(build)"
+  ],
+  "forkProcessing": "enabled",
+  "dependencyDashboard": {
+    "enabled": true
+  },
+  "schedule": [
+    "every weekend"
+  ],
+  "timezone": "Europe/Paris",
+  "automerge": true,
+  "platformAutomerge": true,
+  "minimumReleaseAge": "7 days",
+  "internalChecksFilter": "strict",
+  "osvVulnerabilityAlerts": true,
+  "vulnerabilityAlerts": {
+    "description": "Security fixes: a pull request at once, whatever the schedule or the age; a fix, so that a release follows.",
+    "semanticCommitType": "fix",
+    "minimumReleaseAge": null,
+    "schedule": [
+      "at any time"
+    ],
+    "automerge": true
+  },
+  "lockFileMaintenance": {
+    "description": "Transitive crates only move with the lock file.",
+    "enabled": true,
+    "schedule": [
+      "every weekend"
+    ]
+  },
+  "gitIgnoredAuthors": [
+    "29139614+renovate[bot]@users.noreply.github.com",
+    "41898282+github-actions[bot]@users.noreply.github.com"
+  ],
+  "customManagers": [
+    {
+      "description": "The Rust toolchain pinned for builds and CI.",
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^rust-toolchain\\.toml$/"
+      ],
+      "matchStrings": [
+        "channel = \"(?<currentValue>\\d+\\.\\d+\\.\\d+)\""
+      ],
+      "depNameTemplate": "rust",
+      "packageNameTemplate": "rust-lang/rust",
+      "datasourceTemplate": "github-releases"
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "The organization's Mend settings ask for a dashboard approval of every update: this repository updates itself, the checks above stand in for it.",
+      "matchPackageNames": [
+        "*"
+      ],
+      "dependencyDashboardApproval": false
+    },
+    {
+      "description": "Crates are part of the binaries: their updates are fixes, so that a release follows.",
+      "matchManagers": [
+        "cargo"
+      ],
+      "semanticCommitType": "fix"
+    },
+    {
+      "groupName": "cargo (non-major)",
+      "matchManagers": [
+        "cargo"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch"
+      ]
+    },
+    {
+      "description": "Updates that may break: every major version, and the minor versions of crates before 1.0. They wait together in a single pull request, which never merges itself: the code is adapted to them there.",
+      "groupName": "breaking updates",
+      "matchUpdateTypes": [
+        "major"
+      ],
+      "automerge": false
+    },
+    {
+      "groupName": "breaking updates",
+      "matchManagers": [
+        "cargo"
+      ],
+      "matchCurrentVersion": "/^0\\./",
+      "matchUpdateTypes": [
+        "minor"
+      ],
+      "automerge": false
+    }
+  ]
+}

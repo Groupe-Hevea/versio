@@ -45,7 +45,7 @@ jobs:
         run: |
           git add aqua/aqua-checksums.json
           if git diff --cached --quiet; then echo "checksums up to date"; exit 0; fi
-          # renovate.json5 lists this author in gitIgnoredAuthors: Renovate goes on rebasing the branch.
+          # renovate.json lists this author in gitIgnoredAuthors: Renovate goes on rebasing the branch.
           git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
             commit --message 'build(aqua): update checksums'
           git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:refs/heads/${BRANCH}"
