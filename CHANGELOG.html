@@ -107,9 +107,130 @@ html {
 <body>
 
 <h1>Changelog</h1>
-<p>The latest release was 2026-12-05.</p>
+<p>The latest release was 2026-12-07.</p>
 
 <!-- ### VERSIO BEGIN CONTENT ### -->
+<!-- ### VERSIO CONTENT 2026-12-07 ### -->
+<div class="release">
+  <div class="release-head"><span class="caret caret-down"></span>Release 1.0.1 : 2026-12-07</div>
+  <div class="nested active">
+    
+    
+    <div class="pr">
+      <div class="pr-head"><span class="caret"></span><a href="https://github.com/Groupe-Hevea/versio/pull/4">PR 4</a> (patch): fix: let untracked files through the commands that only read</div>
+      <div class="nested">
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/b091fa9528d0aeda34182d40d8c0125985d897e7">b091fa9</a> (patch): fix: find untracked files whatever status.showUntrackedFiles says</div>
+          <pre class="msg nested">fix: find untracked files whatever status.showUntrackedFiles says
+
+With status.showUntrackedFiles=no, gix drops the directory walk of its
+status, so set and release didn&#39;t see untracked files: a release
+committed them, and a failed one would have removed them. The walk is
+now set explicitly. Found in review.
+
+The tests cover every reading command, the remote level for set and
+release, tags left alone, and an untracked major subdirectory, which a
+read shows and a release refuses. The doc says what reads see, and that
+--dry-run, --changelog-only and --resume don&#39;t refuse untracked files.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/221d4ab67ab6b82f694b50b8b960efd33bc76598">221d4ab</a> (patch): fix: let untracked files through the commands that only read</div>
+          <pre class="msg nested">fix: let untracked files through the commands that only read
+
+An untracked file (an editor&#39;s .vscode/, notes...) changes nothing that
+show, plan, get or info read, yet they refused to run, at the local and
+remote levels, unless --no-current. Only set and release still refuse
+one: they commit with git add --all, and remove untracked files when a
+release fails. Their error now says the file is untracked and what to
+do, instead of &quot;has changed&quot;.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+      </div>
+    </div>
+    
+    <div class="pr">
+      <div class="pr-head"><span class="caret"></span><a href="https://github.com/Groupe-Hevea/versio/pull/5">PR 5</a> (none): test: cover init, path parts, nth and vcs ranges; raise the coverage bar</div>
+      <div class="nested">
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/5db025fc45ad8615f105f77a6e6bc5eb13b0e62f">5db025f</a> (none): test: cover init, path parts, nth and vcs ranges; raise the coverage bar</div>
+          <pre class="msg nested">test: cover init, path parts, nth and vcs ranges; raise the coverage bar
+
+- init: every kind of project it finds (a Cargo workspace root has no
+  package, a Go module inside another is part of it, pom.xml, setup.py,
+  three kinds of gemspec), the placeholder left for gem versions it
+  can&#39;t find, and the second run refused.
+- scan::parts: paths, indexes read from config (negative, fractional
+  and too large ones refused) and written back.
+- scan::nth: keys and indexes followed, missing fields, short
+  sequences, the wrong shape.
+- vcs: empty ranges, preferred below required, intersections.
+
+Coverage goes from 94.0% to 95.2% of the lines and 87.8% to 89.6% of
+the regions: CI now fails under 95% and 89%.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+      </div>
+    </div>
+    
+    <div class="pr">
+      <div class="pr-head"><span class="caret"></span><a href="https://github.com/Groupe-Hevea/versio/pull/6">PR 6</a> (none): build(renovate): move the config to renovate.json, so the fork is processed</div>
+      <div class="nested">
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/c2940fd7e335ef299bf9bd1bdc6ce037952e7b2c">c2940fd</a> (none): build(renovate): move the config to renovate.json, so the fork is processed</div>
+          <pre class="msg nested">build(renovate): move the config to renovate.json, so the fork is processed
+
+On a fork, the Mend-hosted Renovate only looks for forkProcessing in
+renovate.json: with renovate.json5, it skipped the repository (&quot;Repository
+is a fork and not manually configured&quot;). The comments become
+description fields.
+
+The organization&#39;s Mend settings ask for a dashboard approval of every
+update: this repository opts out, so that its updates merge themselves.
+gitIgnoredAuthors keeps Renovate&#39;s own author, which the global config
+lists.
+
+Co-Authored-By: Claude Opus 5.5 &lt;noreply@anthropic.com&gt;</pre>
+        </div>
+        
+      </div>
+    </div>
+    
+    <div class="pr">
+      <div class="pr-head"><span class="caret"></span><a href="https://github.com/Groupe-Hevea/versio/pull/7">PR 7</a> (patch): fix(deps): lock file maintenance</div>
+      <div class="nested">
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/38b484263be0d7a49fb4034cb3721d236a99dee8">38b4842</a> (patch): fix(deps): lock file maintenance</div>
+          <pre class="msg nested">fix(deps): lock file maintenance</pre>
+        </div>
+        
+      </div>
+    </div>
+    
+    <div class="pr">
+      <div class="pr-head"><span class="caret"></span><a href="https://github.com/Groupe-Hevea/versio/pull/9">PR 9</a> (patch): fix(deps): lock file maintenance</div>
+      <div class="nested">
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/790553975e31e3ef13275573563ac49ec29bbf07">7905539</a> (patch): fix(deps): lock file maintenance</div>
+          <pre class="msg nested">fix(deps): lock file maintenance</pre>
+        </div>
+        
+      </div>
+    </div>
+    
+  </div>
+</div>
 <!-- ### VERSIO CONTENT 2026-12-05 ### -->
 <div class="release">
   <div class="release-head"><span class="caret caret-down"></span>Release 1.0.0 : 2026-12-05</div>
