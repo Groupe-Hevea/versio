@@ -6,8 +6,8 @@
   ],
   "extends": [
     "config:recommended",
-    "github>aquaproj/aqua-renovate-config#2.15.0",
-    "github>aquaproj/aqua-renovate-config:file#2.15.0(^aqua/imports/.*\\.ya?ml$)",
+    "github>aquaproj/aqua-renovate-config#2.16.0",
+    "github>aquaproj/aqua-renovate-config:file#2.16.0(^aqua/imports/.*\\.ya?ml$)",
     "helpers:pinGitHubActionDigests",
     ":semanticCommitTypeAll(build)"
   ],
