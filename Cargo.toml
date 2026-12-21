@@ -1,6 +1,6 @@
 [package]
 name = "versio"
-version = "1.0.2"
+version = "1.0.3"
 authors = ["Charlie Ozinga <ozchaz@gmail.com>"]
 edition = "2024"
 rust-version = "1.100"
