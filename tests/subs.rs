@@ -131,3 +131,41 @@ fn untracked_major_is_read_but_not_released() {
   let out = sb.run(&["-l", "local", "release"]);
   assert!(String::from_utf8_lossy(&out.stderr).contains("lib/v3/src.txt is untracked"));
 }
+
+/// The labels of a project are those of its subprojects.
+#[test]
+fn subs_keep_the_labels() {
+  let sb = Sandbox::local();
+  sb.write("lib/v2/x", "x\n");
+  let config = "projects:\n  - name: lib\n    id: 1\n    root: lib\n    tag_prefix: lib\n    labels: go\n    subs: \
+                {}\n    version:\n      tags:\n        default: \"0.0.0\"\n";
+  sb.commit("chore: seed", &[(".versio.yaml", config)]);
+  let info = sb.versio(&["-l", "local", "info", "-l", "go", "-N"]);
+  assert_eq!(info, "[{\"name\":\"lib\"},{\"name\":\"lib/v2\"}]\n");
+}
+
+/// The root of a project moves in a commit, and its config follows in the next one.
+#[test]
+fn root_moved_before_the_config() {
+  let config = |root: &str| {
+    format!(
+      "projects:\n  - name: lib\n    id: 1\n    root: {}\n    tag_prefix: lib\n    subs: {{}}\n    version:\n      \
+       tags:\n        default: \"0.0.0\"\nsizes:\n  use_angular: true\n",
+      root
+    )
+  };
+  let sb = Sandbox::local();
+  sb.commit("chore: seed", &[(".versio.yaml", &config("old")), ("old/x", "x\n")]);
+  sb.git(&["tag", "-a", "-m", r#"{"versions":{}}"#, "versio-prev"]);
+  sb.git(&["mv", "old", "new"]);
+  sb.commit("feat: move", &[]);
+  sb.commit("chore: follow", &[(".versio.yaml", &config("new"))]);
+
+  let out = sb.run(&["-l", "local", "plan"]);
+  assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+  assert!(
+    String::from_utf8_lossy(&out.stdout).starts_with("lib : minor\n"),
+    "{}",
+    String::from_utf8_lossy(&out.stdout)
+  );
+}

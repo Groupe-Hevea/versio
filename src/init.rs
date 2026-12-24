@@ -1,7 +1,7 @@
 //! Simple implementation of the `init` command.
 
 use crate::config::CONFIG_FILENAME;
-use crate::errors::{Error, Result};
+use crate::errors::{Context as _, Error, Result};
 use crate::mark::Mark;
 use crate::scan::{JsonScanner, Scanner, TomlScanner, XmlScanner, find_reg_data};
 use ignore::WalkBuilder;
@@ -12,14 +12,14 @@ use std::fmt::Write as _;
 use std::fs::OpenOptions;
 use std::io::Write;
 use std::path::Path;
-use tracing::warn;
 
 pub fn init(max_depth: u16) -> Result<()> {
   if Path::new(CONFIG_FILENAME).exists() {
     bail!("Versio is already initialized.");
   }
 
-  let walk = WalkBuilder::new("./").max_depth(Some(max_depth as usize)).build();
+  // Sorted: the ids of the projects follow the order of the walk.
+  let walk = WalkBuilder::new("./").max_depth(Some(max_depth as usize)).sort_by_file_name(OsStr::cmp).build();
   let mut projs: Vec<_> = walk
     .filter_map(|r| r.map_err(Error::from).and_then(|e| find_project(e.file_name(), e.path())).transpose())
     .collect::<Result<_>>()?;
@@ -33,15 +33,33 @@ pub fn init(max_depth: u16) -> Result<()> {
   Ok(())
 }
 
+/// The project of `file`, if it is a manifest. One that can't be read as such (a test fixture, say, or a package that
+/// has its version from elsewhere) is left out with a warning, rather than stopping there or breaking the config.
 fn find_project(name: &OsStr, file: &Path) -> Result<Option<ProjSummary>> {
-  let fname = match name.to_str() {
-    Some(n) => n,
-    None => return Ok(None)
-  };
+  let Some(fname) = name.to_str() else { return Ok(None) };
+  Ok(read_project(fname, file).unwrap_or_else(|e| {
+    warn(&format!("Skipping \"{}\": {:#}.", file.to_slash_lossy(), e));
+    None
+  }))
+}
 
+/// Not a log, which is off by default: the config that init writes needs a look.
+fn warn(message: &str) {
+  eprintln!("Warning: {}", message);
+}
+
+/// Checks that a manifest has a version where the config is to look for it.
+fn check_version(found: Result<Mark>) -> Result<()> {
+  found.and_then(|mark| mark.validate_version()).context("no version found")
+}
+
+fn read_project(fname: &str, file: &Path) -> Result<Option<ProjSummary>> {
   if fname == "package.json" {
-    let name = extract_name(file, |d| JsonScanner::new("name").find(&d))?;
+    let data = std::fs::read_to_string(file)?;
+    check_version(JsonScanner::new("version").find(&data))?;
     let dir = file.parent().unwrap();
+    // The name of a private package is optional.
+    let name = JsonScanner::new("name").find(&data).map_or_else(|_| dir_name(dir), |mark| mark.value().to_string());
     let mut proj = ProjSummary::new_file(name, dir.to_slash_lossy(), "package.json", "json", "version", &["npm"]);
     proj.hook("post_write", "npm install --package-lock-only");
     return Ok(Some(proj));
@@ -53,7 +71,8 @@ fn find_project(name: &OsStr, file: &Path) -> Result<Option<ProjSummary>> {
     if !data.parse::<toml::Table>()?.contains_key("package") {
       return Ok(None);
     }
-    let name = TomlScanner::new("package.name").find(&data)?.value().to_string();
+    check_version(TomlScanner::new("package.version").find(&data))?;
+    let name = TomlScanner::new("package.name").find(&data).context("no name found")?.value().to_string();
     let dir = file.parent().unwrap();
     let mut proj =
       ProjSummary::new_file(name, dir.to_slash_lossy(), "Cargo.toml", "toml", "package.version", &["cargo"]);
@@ -63,14 +82,15 @@ fn find_project(name: &OsStr, file: &Path) -> Result<Option<ProjSummary>> {
 
   if fname == "go.mod" {
     let dir = file.parent().unwrap();
-    let is_subdir = if let Some(parent) = dir.parent() { parent.join("go.mod").exists() } else { false };
+    // The parent of the top (`.`) is empty, which would name the top again.
+    let is_subdir = dir.parent().is_some_and(|parent| !parent.as_os_str().is_empty() && parent.join("go.mod").exists());
     if !is_subdir {
-      let name = dir.file_name().and_then(|n| n.to_str()).unwrap_or("project");
-      return Ok(Some(ProjSummary::new_tags(name, dir.to_slash_lossy(), true, &["go"])));
+      return Ok(Some(ProjSummary::new_tags(dir_name(dir), dir.to_slash_lossy(), true, &["go"])));
     }
   }
 
   if fname == "pom.xml" {
+    check_version(XmlScanner::new("project.version").find(&std::fs::read_to_string(file)?))?;
     let name = extract_name(file, |d| XmlScanner::new("project.artifactId").find(&d))?;
     let dir = file.parent().unwrap().to_slash_lossy();
     return Ok(Some(ProjSummary::new_file(name, dir, "pom.xml", "xml", "project.version", &["mvn"])));
@@ -79,6 +99,7 @@ fn find_project(name: &OsStr, file: &Path) -> Result<Option<ProjSummary>> {
   if fname == "setup.py" {
     let name_reg = r#"name *= *['"]([^'"]*)['"]"#;
     let version_reg = r#"version *= *['"](\d+\.\d+\.\d+)['"]"#;
+    check_version(find_reg_data(&std::fs::read_to_string(file)?, version_reg))?;
     let name = extract_name(file, |d| find_reg_data(&d, name_reg))?;
     let dir = file.parent().unwrap().to_slash_lossy();
     return Ok(Some(ProjSummary::new_file(name, dir, "setup.py", "pattern", version_reg, &["pip"])));
@@ -105,13 +126,17 @@ fn find_project(name: &OsStr, file: &Path) -> Result<Option<ProjSummary>> {
   Ok(None)
 }
 
+/// The name of a directory, for a project whose manifest gives it none.
+fn dir_name(dir: &Path) -> String { dir.file_name().and_then(|n| n.to_str()).unwrap_or("project").to_string() }
+
 fn add_gemspec(fname: &str, file: &Path) -> Result<Option<ProjSummary>> {
   let spec_suffix = ".gemspec";
   if let Some(fname_pref) = fname.strip_suffix(spec_suffix) {
     let name_reg = r#"spec\.name *= *['"]([^'"]*)['"]"#;
     let version_reg = r"spec\.version *= *(\S*)";
     let name = extract_name(file, |d| find_reg_data(&d, name_reg))?;
-    let mut vers = extract_name(file, |d| find_reg_data(&d, version_reg))?;
+    let mut vers =
+      find_reg_data(&std::fs::read_to_string(file)?, version_reg).context("no version found")?.value().to_string();
     let dir = file.parent().unwrap();
     let dirn = dir.to_slash_lossy();
 
@@ -131,12 +156,15 @@ fn add_gemspec(fname: &str, file: &Path) -> Result<Option<ProjSummary>> {
         let vfn = vers_file.to_slash_lossy();
         return Ok(Some(ProjSummary::new_file(name, dirn, vfn, "pattern", version_reg, &["gem"])));
       } else {
-        warn!("Couldn't find VERSION file \"{}\". Please edit the .versio.yaml file.", vers_file.to_slash_lossy());
+        warn(&format!(
+          "Couldn't find VERSION file \"{}\". Please edit the .versio.yaml file.",
+          vers_file.to_slash_lossy()
+        ));
         return Ok(Some(ProjSummary::new_file(name, dirn, "EDIT_ME", "pattern", "EDIT_ME", &["gem"])));
       }
     } else {
       // Still other times, it's too tough to find.
-      warn!("Couldn't find version in \"{}\" from \"{}\". Please edit the .versio.yaml file.", fname, vers);
+      warn(&format!("Couldn't find version in \"{}\" from \"{}\". Please edit the .versio.yaml file.", fname, vers));
       return Ok(Some(ProjSummary::new_file(name, dir.to_slash_lossy(), "EDIT_ME", "pattern", "EDIT_ME", &["gem"])));
     }
   }
@@ -173,7 +201,11 @@ fn first_free(base: String, taken: &mut HashSet<String>) -> String {
 }
 
 fn extract_name<F: FnOnce(String) -> Result<Mark>>(file: &Path, find: F) -> Result<String> {
-  std::fs::read_to_string(file).map_err(|e| e.into()).and_then(find).map(|mark| mark.value().to_string())
+  std::fs::read_to_string(file)
+    .map_err(|e| e.into())
+    .and_then(find)
+    .context("no name found")
+    .map(|mark| mark.value().to_string())
 }
 
 fn write_yaml(projs: &[ProjSummary]) -> Result<()> {
@@ -309,13 +341,9 @@ impl ProjSummary {
   fn tag_prefix_separator(&self) -> &str { &self.tag_prefix_separator }
 
   fn root(&self) -> Option<&str> {
-    if &self.root == "." {
-      None
-    } else if self.root.starts_with("./") {
-      Some(&self.root[2 ..])
-    } else {
-      Some(&self.root)
-    }
+    // The walk starts from `./`, which a directory found at the top is named after.
+    let root = self.root.strip_prefix("./").unwrap_or(&self.root);
+    if root.is_empty() || root == "." { None } else { Some(root) }
   }
 
   fn tag_prefix(&self, projs_len: usize, prefixes: &mut HashSet<String>) -> String {

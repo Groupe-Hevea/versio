@@ -175,8 +175,8 @@ targets: the four scanners (`scan_json`, `scan_yaml`, `scan_toml`,
 `scan_xml`: a path, a newline, then the file), `.versio.yaml` reading
 (`config`), versions (`version`), conventional commit types
 (`commit_kind`), GitHub remote URLs (`github_remote`), the annotation of
-the previous release tag (`prev_annotation`) and the builtin changelog
-templates (`changelog`). Besides not panicking, each checks invariants:
+the previous release tag (`prev_annotation`), the paths and patterns of
+the projects (`paths`) and the builtin changelog templates (`changelog`). Besides not panicking, each checks invariants:
 a scanner's release replaces exactly the value it found, a bumped
 version is greater, and so on. They reach versio through the
 `fuzzing` feature, which is not part of its API.

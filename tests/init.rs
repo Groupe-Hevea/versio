@@ -139,3 +139,58 @@ fn init_runs_once() {
   assert!(!out.status.success());
   assert!(String::from_utf8_lossy(&out.stderr).contains("Versio is already initialized."));
 }
+
+/// The ids follow the names of the files, not the order in which the file system lists them; the module at the top is a
+/// project.
+#[test]
+fn init_is_deterministic_and_finds_the_top() {
+  let sb = Sandbox::local();
+  let files = ["go.mod", "e/go.mod", "d/main.tf", "c/Dockerfile", "b/x/go.mod", "a/y/go.mod"];
+  sb.commit("chore: seed", &files.map(|f| (f, "")));
+
+  sb.versio(&["-l", "none", "init"]);
+
+  let show = sb.versio(&["-l", "none", "show"]);
+  let names: Vec<_> = show.lines().map(|l| l.split_whitespace().next().unwrap()).collect();
+  assert_eq!(names, ["y", "x", "docker", "terraform", "project"], "{}", sb.read(".versio.yaml"));
+}
+
+/// A terraform module at the top has no root to be named after.
+#[test]
+fn init_finds_terraform_at_the_top() {
+  let sb = Sandbox::local();
+  sb.commit("chore: seed", &[("main.tf", ""), ("infra/main.tf", "")]);
+  sb.versio(&["-l", "none", "init"]);
+  assert!(!sb.read(".versio.yaml").contains("root: \"\""), "{}", sb.read(".versio.yaml"));
+  assert_eq!(sb.versio(&["-l", "none", "show"]).lines().count(), 2);
+}
+
+/// Manifests that hold no version of their own are left out, and named: the config must load.
+#[test]
+fn init_skips_what_it_cannot_version() {
+  let sb = Sandbox::local();
+  sb.commit(
+    "chore: seed",
+    &[
+      ("a/package.json", "{ \"private\": true }"),
+      ("b/package.json", "{ \"version\": \"1.0.0\" }"),
+      ("c/package.json", "not json"),
+      ("d/Cargo.toml", "[package]\nname = \"d\"\nversion.workspace = true\n"),
+      ("e/Cargo.toml", "not toml"),
+      ("f/pom.xml", "<project><artifactId>f</artifactId></project>"),
+      ("g/setup.py", "setup(name='g')"),
+      ("h/h.gemspec", "nothing"),
+      ("i/pom.xml", "<project><artifactId>i</artifactId><version>1.0-SNAPSHOT</version></project>")
+    ]
+  );
+
+  let out = sb.run(&["-l", "none", "init"]);
+
+  let stderr = String::from_utf8_lossy(&out.stderr);
+  assert!(out.status.success(), "{}", stderr);
+  for skipped in ["a/package.json", "c/package.json", "d/Cargo.toml", "e/Cargo.toml", "f/pom.xml", "g/setup.py"] {
+    assert!(stderr.contains(&format!("Warning: Skipping \"./{}\": ", skipped)), "{}: {}", skipped, stderr);
+  }
+  assert_eq!(stderr.matches("Skipping").count(), 8, "{}", stderr);
+  assert_eq!(sb.versio(&["-l", "none", "show"]), "b : 1.0.0\n");
+}

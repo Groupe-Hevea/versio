@@ -11,6 +11,7 @@ use crate::release::paused::{self, PAUSED_FILE};
 use crate::snapshot::{ProjLine, Snapshot};
 use crate::template::read_template;
 use crate::vcs::{VcsLevel, VcsRange, VcsState};
+use crate::version::Version;
 use schemars::schema_for;
 use std::fs::remove_file;
 use std::path::{Path, PathBuf};
@@ -87,6 +88,8 @@ fn show_using(snap: &Snapshot, wide: bool) -> Result<()> {
 }
 
 pub fn set(pref_vcs: Option<VcsRange>, ident: &Ident, value: &str) -> Result<()> {
+  // The value ends up in tags and in the annotation of the previous release, where every command reads it back.
+  Version::parse(value).context("Can't set the version")?;
   let mut mono = for_writing(pref_vcs, PREFER_NONE)?;
   let id = mono.current().config().resolve(ident)?;
   mono.set_by_id(&id, value)?;
@@ -114,15 +117,17 @@ pub async fn plan(
   early_info: &EarlyInfo, pref_vcs: Option<VcsRange>, id: Option<&u32>, template: Option<&str>, ignore_current: bool
 ) -> Result<()> {
   let mono = with_opts(pref_vcs, PREFER_SMART_NEED_LOCAL, ignore_current)?;
-  let plan = mono.build_plan().await?;
   let id = id.map(|i| ProjectId::from_id(*i));
+  if let Some(id) = &id {
+    mono.get_project(id)?;
+  }
+  let plan = mono.build_plan().await?;
 
   output::emit(&output::plan(&plan, &mono, id.as_ref(), template, early_info.orig_dir()).await?)
 }
 
-pub async fn template(early_info: &EarlyInfo, template: &str) -> Result<()> {
-  let orig_dir = early_info.orig_dir();
-  let template = read_template(template, Some(orig_dir), false).await?;
+pub async fn template(template: &str) -> Result<()> {
+  let template = read_template(template, Some(&std::env::current_dir()?), false).await?;
   output::emit(&format!("{}\n", template))
 }
 
@@ -187,6 +192,7 @@ pub async fn release(
     if let Some(released) = decision.released(&curt_vers)? {
       proj.verify_restrictions(&released)?;
     }
+    let keeps_version = decision.keeps_version();
     let new_vers = match decision {
       Decision::Unchanged => {
         report.push(ReleaseEvent::NoChange { locked: false, name, prev: prev_vers, curt: curt_vers.clone() });
@@ -235,8 +241,8 @@ pub async fn release(
       }
     };
 
-    if let Some(wrote) = mono.write_changelog(id, changelog, &new_vers).await? {
-      report.push(ReleaseEvent::Logged(wrote));
+    if !keeps_version && let Some(wrote) = mono.write_changelog(id, changelog, &new_vers).await? {
+      report.push(ReleaseEvent::Logged { path: wrote, dry: matches!(dry, Engagement::Dry) });
     }
 
     final_sizes.insert(id.clone(), new_vers);

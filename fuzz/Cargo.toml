@@ -80,6 +80,13 @@ doc = false
 bench = false
 
 [[bin]]
+name = "paths"
+path = "fuzz_targets/paths.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "changelog"
 path = "fuzz_targets/changelog.rs"
 test = false

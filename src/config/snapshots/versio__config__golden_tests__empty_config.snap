@@ -15,5 +15,19 @@ ConfigFile {
     },
     sizes: {},
 }
-sizes: {}
+sizes: {
+    "!": Major,
+    "*": Fail,
+    "build": None,
+    "chore": None,
+    "ci": None,
+    "docs": None,
+    "feat": Minor,
+    "fix": Patch,
+    "perf": None,
+    "refactor": None,
+    "revert": Patch,
+    "style": None,
+    "test": None,
+}
 hooks: {}

@@ -348,7 +348,7 @@ fn untracked_files_dont_stop_reading_at_the_remote_level() {
 }
 
 /// The latest commit of each project, where a release puts the tags of the projects it doesn't change, is only looked
-/// for by the commands that commit: a past config that can't be read doesn't fail the commands that only show versions.
+/// for by the commands that commit: the others don't read the past configs, nor warn of one that can't be read.
 #[test]
 fn only_commits_look_for_the_latest_commits() {
   let sb = monorepo();
@@ -356,9 +356,168 @@ fn only_commits_look_for_the_latest_commits() {
   sb.commit("chore: repair the config", &[(".versio.yaml", CONFIG)]);
 
   for args in [&["-l", "local", "show"][..], &["-l", "local", "get", "-i", "1"], &["-l", "local", "check"]] {
-    sb.versio(args);
+    let out = sb.run(args);
+    assert!(out.status.success() && out.stderr.is_empty(), "{:?}: {}", args, String::from_utf8_lossy(&out.stderr));
   }
-  assert!(!sb.run(&["-l", "local", "set", "-i", "1", "-v", "0.2.0"]).status.success());
+  let out = sb.run(&["-l", "local", "set", "-i", "1", "-v", "0.2.0"]);
+  let stderr = String::from_utf8_lossy(&out.stderr);
+  assert!(out.status.success(), "{}", stderr);
+  assert_eq!(stderr.matches("Warning: using the current .versio.yaml for commit ").count(), 1, "{}", stderr);
+}
+
+/// Commits can't be changed once released from: one with a broken config is planned with the current one.
+#[test]
+fn a_broken_past_config_does_not_stop_the_release() {
+  for broken in ["projects: [", &CONFIG.replace("wf/*.yml", "wf/[")] {
+    let sb = Sandbox::local();
+    seed(&sb);
+    sb.commit(
+      "feat: alpha learns a trick",
+      &[(".versio.yaml", broken), ("actions/alpha/action.sh", "echo alpha trick\n")]
+    );
+    sb.commit("chore: repair the config", &[(".versio.yaml", CONFIG)]);
+
+    let plan = sb.versio(&["-l", "local", "plan"]);
+    assert!(plan.contains("alpha : minor\n"), "{}", plan);
+    sb.versio(&["-l", "local", "release"]);
+    assert_eq!(sb.versio(&["-l", "none", "get", "-v", "-e", "alpha"]), "0.2.0\n");
+  }
+}
+
+/// A value that no command could read back is refused before anything is written.
+#[test]
+fn set_refuses_what_is_not_a_version() {
+  let sb = monorepo();
+  let before = (sb.tags(), sb.log());
+  for value in ["junk", "1.2", "v1.2.3", "1.2.3-rc1", ""] {
+    let out = sb.run(&["-l", "local", "set", "-i", "1", "-v", value]);
+    assert!(!out.status.success(), "{:?}", value);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("Can't set the version"), "{}", stderr);
+  }
+  assert_eq!((sb.tags(), sb.log(), sb.git(&["status", "--porcelain"])), (before.0, before.1, String::new()));
+}
+
+/// The help, the version, the schema and the templates are what one needs to repair a config.
+#[test]
+fn a_broken_config_leaves_the_help() {
+  let sb = Sandbox::local();
+  sb.commit("chore: seed", &[(".versio.yaml", "projects: ["), ("sub/t.liquid", "text")]);
+  for args in [&["--help"][..], &["--version"], &["release", "--help"], &["schema"]] {
+    assert!(!sb.versio(args).is_empty(), "{:?}", args);
+  }
+  let out = sb.run_in("sub", &["template", "--template", "file:t.liquid"], &[]);
+  assert_eq!(String::from_utf8_lossy(&out.stdout), "text\n");
+  assert!(!sb.run(&["show"]).status.success());
+}
+
+/// A config of one project `app`, with `keys` added to it.
+fn solo(keys: &str) -> String {
+  format!(
+    "projects:\n  - name: app\n    id: 1\n{}    version:\n      file: VERSION\nsizes:\n  use_angular: true\n",
+    keys
+  )
+}
+
+/// Seeds a repository with `config` and `files`, then plans a feature that changes `changed`.
+fn plan_of(config: &str, files: &[(&str, &str)], changed: &str) -> (Sandbox, String) {
+  let sb = Sandbox::local();
+  sb.write(".versio.yaml", config);
+  sb.commit("chore: seed", files);
+  sb.git(&["tag", "-a", "-m", r#"{"versions":{}}"#, "versio-prev"]);
+  sb.commit("feat: change", &[(changed, "changed\n")]);
+  let plan = sb.versio(&["-l", "local", "plan"]);
+  (sb, plan)
+}
+
+/// The patterns match the paths as git writes them, however the config writes them.
+#[test]
+fn patterns_out_of_the_root_and_special_roots() {
+  let cases = [
+    ("    root: app\n    includes: [\"**/*\", \"../shared/**/*\"]\n", "app/VERSION", "shared/x"),
+    ("    root: \"app/[id]\"\n", "app/[id]/VERSION", "app/[id]/page"),
+    ("    root: ./pkg/\n", "pkg/VERSION", "pkg/x"),
+    ("    root: ./\n    includes: [\"./src/*\"]\n", "VERSION", "src/x")
+  ];
+  for (keys, version, changed) in cases {
+    let (sb, plan) = plan_of(&solo(keys), &[(version, "1.0.0\n"), (changed, "x\n")], changed);
+    assert!(plan.starts_with("app : minor\n"), "{}: {}", keys, plan);
+    sb.versio(&["-l", "local", "check"]);
+    sb.versio(&["-l", "local", "release"]);
+    assert_eq!(sb.read(version), "1.1.0\n", "{}", keys);
+  }
+}
+
+#[test]
+fn check_refuses_a_pattern_out_of_the_repository() {
+  for pattern in ["../../other/**/*", "/etc/*"] {
+    let config = solo(&format!("    root: app\n    includes: [\"{}\"]\n", pattern));
+    let sb = Sandbox::local();
+    sb.commit("chore: seed", &[(".versio.yaml", &config), ("app/VERSION", "1.0.0\n")]);
+    let out = sb.run(&["-l", "local", "check"]);
+    assert!(!out.status.success(), "{}", pattern);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("it isn't in the repository"), "{}", stderr);
+  }
+}
+
+/// Without a `sizes` section, the angular types have their sizes and the others fail.
+#[test]
+fn a_config_without_sizes_has_the_angular_ones() {
+  let config = "projects:\n  - name: app\n    id: 1\n    version:\n      file: VERSION\n";
+  let (sb, plan) = plan_of(config, &[("VERSION", "1.0.0\n")], "x");
+  assert!(plan.starts_with("app : minor\n"), "{}", plan);
+  sb.commit("whatever: x", &[("x", "again\n")]);
+  assert!(sb.versio(&["-l", "local", "plan"]).starts_with("app : fail\n"));
+}
+
+/// The message that `git revert` writes is a "revert", not a type that no config expects.
+#[test]
+fn git_revert_is_released_as_a_patch() {
+  let config = solo("").replace("  use_angular: true\n", "  use_angular: true\n  fail: [\"*\"]\n");
+  let (sb, _) = plan_of(&config, &[("VERSION", "1.0.0\n"), ("x", "x\n")], "x");
+  sb.versio(&["-l", "local", "release"]);
+  sb.git(&["revert", "--no-edit", "HEAD~1"]);
+  sb.versio(&["-l", "local", "release"]);
+  assert_eq!(sb.read("VERSION"), "1.1.1\n");
+}
+
+/// `get --prev` needs a name only where `get` does.
+#[test]
+fn get_prev_of_the_only_project() {
+  let (sb, _) = plan_of(&solo(""), &[("VERSION", "1.0.0\n")], "x");
+  sb.commit("chore: raise", &[("VERSION", "2.0.0\n")]);
+  assert_eq!(sb.versio(&["-l", "local", "get", "-v"]), "2.0.0\n");
+  assert_eq!(sb.versio(&["-l", "local", "get", "-v", "--prev"]), "1.0.0\n");
+}
+
+#[test]
+fn plan_of_an_unknown_id_fails() {
+  let sb = monorepo();
+  let out = sb.run(&["-l", "local", "plan", "--id", "99"]);
+  assert!(!out.status.success());
+  assert!(String::from_utf8_lossy(&out.stderr).contains("No such project 99."));
+}
+
+/// The dependencies of a changelog are in the order of their ids: 2 comes before 10.
+#[test]
+fn dependencies_are_in_numeric_order() {
+  let project = |id: u32, depends: &str| {
+    format!("  - name: p{id}\n    id: {id}\n    root: p{id}\n{depends}    version:\n      file: V\n")
+  };
+  let config = format!(
+    "projects:\n{}{}{}sizes:\n  use_angular: true\n",
+    project(1, "    depends:\n      10: {}\n      2: {}\n"),
+    project(2, ""),
+    project(10, "")
+  );
+  let sb = Sandbox::local();
+  sb.write(".versio.yaml", &config);
+  sb.commit("chore: seed", &[("p1/V", "1.0.0\n"), ("p2/V", "1.0.0\n"), ("p10/V", "1.0.0\n")]);
+  sb.git(&["tag", "-a", "-m", r#"{"versions":{}}"#, "versio-prev"]);
+  sb.commit("feat: both", &[("p2/x", "x\n"), ("p10/x", "x\n")]);
+  let plan = sb.versio(&["-l", "local", "plan", "--id", "1"]);
+  assert!(plan.contains("  Depends on: p2 (2)\n  Depends on: p10 (10)\n"), "{}", plan);
 }
 
 /// The logs go to the standard error: the standard output is what the command printed, for a machine to read.

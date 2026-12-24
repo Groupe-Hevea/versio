@@ -53,15 +53,21 @@ impl fmt::Display for FromTagBuf {
 
 #[derive(Clone)]
 pub struct GithubInfo {
+  /// The web address of GitHub, such as `https://github.com`.
+  server: String,
   owner_name: String,
   repo_name: String,
   token: Option<String>
 }
 
 impl GithubInfo {
-  pub fn new(owner_name: String, repo_name: String, token: Option<String>) -> GithubInfo {
-    GithubInfo { owner_name, repo_name, token }
+  pub fn new(server: String, owner_name: String, repo_name: String, token: Option<String>) -> GithubInfo {
+    GithubInfo { server, owner_name, repo_name, token }
   }
+
+  pub fn server(&self) -> &str { &self.server }
+  /// The web address of the repository.
+  pub fn repo_url(&self) -> String { format!("{}/{}/{}", self.server, self.owner_name, self.repo_name) }
 
   pub fn owner_name(&self) -> &str { &self.owner_name }
   pub fn repo_name(&self) -> &str { &self.repo_name }
@@ -240,17 +246,26 @@ pub(super) fn git_time(time: gix::date::Time) -> Result<Timestamp> {
 }
 
 static BREAKING: LazyLock<Regex> = LazyLock::new(|| {
-  Regex::new("^(?s).*?\\n\\n((BREAKING CHANGE|BREAKING-CHANGE):|.*\n(BREAKING CHANGE|BREAKING-CHANGE):)")
+  Regex::new("^(?s).*?\\r?\\n\\r?\\n((BREAKING CHANGE|BREAKING-CHANGE):|.*\n(BREAKING CHANGE|BREAKING-CHANGE):)")
     .expect("valid regex")
 });
 
 /// Finds a conventional commit "type" from a commit message.
 ///
 /// The type can be one of the special characters "-" (no type found) or "!" ("BREAKING CHANGE:" or
-/// "BREAKING-CHANGE:" starting footer, or "!" after type/scope)
+/// "BREAKING-CHANGE:" starting footer, or "!" after type/scope). The messages that git writes have one too: `Revert
+/// "feat: x"` is a "revert", and `Reapply "feat: x"` a "feat".
 pub(crate) fn extract_kind(message: &str) -> String {
   if BREAKING.is_match(message) {
     return "!".into();
+  }
+
+  let mut message = message;
+  while let Some(reapplied) = message.strip_prefix("Reapply \"") {
+    message = reapplied;
+  }
+  if message.starts_with("Revert \"") {
+    return "revert".into();
   }
 
   match message.char_indices().find(|(_, c)| *c == ':' || *c == '\n') {
@@ -350,6 +365,23 @@ mod test {
   #[test]
   fn test_kind_breaking_dash() {
     assert_eq!(&extract_kind("thing(scope): this is thing\n\nbody\n\nBREAKING-CHANGE: yup"), "!");
+  }
+
+  #[test]
+  fn test_kind_breaking_crlf() {
+    assert_eq!(&extract_kind("fix: this is thing\r\n\r\nBREAKING CHANGE: yup"), "!");
+    assert_eq!(&extract_kind("fix: this is thing\r\n\r\nbody\r\n\r\nfoot: 1\r\nBREAKING-CHANGE: yup\r\n"), "!");
+    assert_eq!(&extract_kind("fix: this is thing\r\nBREAKING CHANGE: not a footer"), "fix");
+  }
+
+  #[test]
+  fn test_kind_git_revert() {
+    assert_eq!(&extract_kind("Revert \"feat(scope)!: this is thing\"\n\nThis reverts commit 1234."), "revert");
+    assert_eq!(&extract_kind("Revert \"unconventional\""), "revert");
+    assert_eq!(&extract_kind("Reapply \"feat: this is thing\"\n\nThis reverts commit 1234."), "feat");
+    assert_eq!(&extract_kind("Reapply \"Reapply \"fix(a): this is thing\"\""), "fix");
+    assert_eq!(&extract_kind("revert: feat: this is thing"), "revert");
+    assert_eq!(&extract_kind("Revert that thing"), "-");
   }
 
   #[test]

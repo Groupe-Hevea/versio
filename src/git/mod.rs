@@ -235,10 +235,13 @@ fn find_remote_name(repo: &gix::Repository, branch_name: &Option<String>) -> Res
 fn find_github_info(repo: &gix::Repository, remote_name: &str, auth: &Option<Auth>) -> Result<GithubInfo> {
   let remote = repo.find_remote(remote_name)?;
   let url = remote.url(Direction::Fetch).ok_or_else(|| bad!("Remote {} has no url.", remote_name))?;
-  let (owner, name) =
-    github_url::github_remote(url).ok_or_else(|| bad!("Can't find github in remote url {}", url.to_bstring()))?;
+  // As for the credentials of the environment: github.com, or the GitHub Enterprise Server that the environment names.
+  let server = fetch::github_server(std::env::var("GITHUB_SERVER_URL").ok().as_deref())
+    .ok_or_else(|| bad!("GITHUB_SERVER_URL isn't a URL"))?;
+  let (owner, name) = github_url::github_remote(url, server.host_str().unwrap_or_default())
+    .ok_or_else(|| bad!("Can't find github in remote url {}", url.to_bstring()))?;
   let token = auth.as_ref().and_then(|auth| auth.github_token().clone());
-  Ok(GithubInfo::new(owner, name, token))
+  Ok(GithubInfo::new(server.origin().ascii_serialization(), owner, name, token))
 }
 
 fn peel_to_commit_id(repo: &gix::Repository, spec: &str) -> Result<ObjectId> {

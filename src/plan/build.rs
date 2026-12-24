@@ -92,10 +92,7 @@ impl<'s> PlanBuilder<'s> {
       pr.number(),
       self.github_info.as_ref().map(|gh| gh.repo_name()).unwrap_or("<no gh>")
     );
-    let url = self
-      .github_info
-      .as_ref()
-      .map(|gh| format!("https://github.com/{}/{}/pull/{}", gh.owner_name(), gh.repo_name(), pr.number()));
+    let url = self.github_info.as_ref().map(|gh| format!("{}/pull/{}", gh.repo_url(), pr.number()));
     self.on_pr_sizes = BTreeMap::new();
     self.on_ineffective = Some(LoggedPr::capture(pr, url));
     self.on_commit = None;
@@ -131,12 +128,9 @@ impl<'s> PlanBuilder<'s> {
 
   pub fn start_commit(&mut self, commit: &CommitInfoBuf) -> Result<()> {
     let id = commit.id();
-    self.prev = Some(self.past.at(self.repo, id)?);
+    self.prev = Some(self.past.at(self.repo, self.current, id)?);
 
-    let url = self
-      .github_info
-      .as_ref()
-      .map(|gh| format!("https://github.com/{}/{}/commit/{}", gh.owner_name(), gh.repo_name(), id));
+    let url = self.github_info.as_ref().map(|gh| format!("{}/commit/{}", gh.repo_url(), id));
     trace!("  planning commit {} at {}.", id, url.as_deref().unwrap_or("<no url>"));
 
     // The size of a commit doesn't depend on the project.
@@ -236,7 +230,7 @@ impl<'s> PlanBuilder<'s> {
           _ => Ordering::Greater
         },
         ChangelogEntry::Dep(pr_id1, _) => match entry2 {
-          ChangelogEntry::Dep(pr_id2, _) => pr_id1.to_string().cmp(&pr_id2.to_string()),
+          ChangelogEntry::Dep(pr_id2, _) => pr_id1.cmp(pr_id2),
           _ => Ordering::Less
         }
       });

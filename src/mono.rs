@@ -218,16 +218,16 @@ fn extract_old_content(path: &Path) -> Result<String> {
   if !path.exists() {
     return Ok("".into());
   }
+  Ok(content_between_markers(&std::fs::read_to_string(path)?))
+}
 
-  let full_content = std::fs::read_to_string(path)?;
-  let content = full_content
-    .split('\n')
-    .skip_while(|l| !l.contains("### VERSIO BEGIN CONTENT ###"))
-    .skip(1)
-    .take_while(|l| !l.contains("### VERSIO END CONTENT ###"))
-    .collect::<Vec<_>>()
-    .join("\n");
-  Ok(content)
+/// The lines between the first start marker and the last end marker: the content itself can hold markers, in the
+/// message of a commit that is about them.
+pub(crate) fn content_between_markers(full_content: &str) -> String {
+  let lines: Vec<&str> =
+    full_content.split('\n').skip_while(|l| !l.contains("### VERSIO BEGIN CONTENT ###")).skip(1).collect();
+  let end = lines.iter().rposition(|l| l.contains("### VERSIO END CONTENT ###")).unwrap_or(lines.len());
+  lines[.. end].join("\n")
 }
 
 fn pr_keyed_files(repo: &Repo, pr: &FullPr) -> Result<Vec<(String, String)>> {
@@ -244,4 +244,24 @@ fn pr_keyed_files(repo: &Repo, pr: &FullPr) -> Result<Vec<(String, String)>> {
     keyed.extend(files.iter().map(|f| (kind.clone(), f.clone())));
   }
   Ok(keyed)
+}
+
+#[cfg(test)]
+mod test {
+  use super::content_between_markers;
+
+  #[test]
+  fn content_with_markers_is_kept_whole() {
+    let content = "new\nfix: the ### VERSIO END CONTENT ### marker\nand ### VERSIO BEGIN CONTENT ###\nold";
+    let full =
+      format!("head\n<!-- ### VERSIO BEGIN CONTENT ### -->\n{}\n<!-- ### VERSIO END CONTENT ### -->\nfoot", content);
+    assert_eq!(content_between_markers(&full), content);
+  }
+
+  #[test]
+  fn content_without_a_marker() {
+    assert_eq!(content_between_markers("no\nmarker"), "");
+    assert_eq!(content_between_markers("### VERSIO BEGIN CONTENT ###\nno\nend"), "no\nend");
+    assert_eq!(content_between_markers("### VERSIO BEGIN CONTENT ###\n### VERSIO END CONTENT ###"), "");
+  }
 }

@@ -286,11 +286,15 @@ impl EnvCredentials {
   }
 }
 
+/// The web address of GitHub: `server_url` (`GITHUB_SERVER_URL`) when set, or else github.com. None when it isn't a URL.
+pub(super) fn github_server(server_url: Option<&str>) -> Option<reqwest::Url> {
+  reqwest::Url::parse(server_url.filter(|url| !url.is_empty()).unwrap_or("https://github.com")).ok()
+}
+
 /// The host of GitHub: that of `server_url` (`GITHUB_SERVER_URL`, which GitHub Actions sets, also for GitHub Enterprise
 /// Server) when set, or else github.com. None when it isn't a URL with a host.
 fn github_host(server_url: Option<&str>) -> Option<String> {
-  let Some(server_url) = server_url.filter(|url| !url.is_empty()) else { return Some("github.com".into()) };
-  let url = reqwest::Url::parse(server_url).ok()?;
+  let url = github_server(server_url)?;
   let host = url.host_str()?;
   Some(url.port().map_or_else(|| host.to_string(), |port| format!("{}:{}", host, port)))
 }
