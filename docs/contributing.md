@@ -228,8 +228,9 @@ only the release workflow creates, moves or deletes tags.
   version of the aqua registry, run `aqua update-checksum` and commit
   the result, or CI fails. On Renovate's pull requests, the `aqua
   checksums` workflow does it, then runs CI again.
-- Renovate types its updates of the cargo dependencies, and its
-  vulnerability alerts, as `fix`: the release workflow then publishes a
+- Renovate types its updates of the cargo dependencies and of the Rust
+  toolchain, and its vulnerability alerts, as `fix`, as these reach the
+  binaries: the release workflow then publishes a
   release with them. The updates of the tools (aqua, GitHub Actions)
   stay `build`, as they don't change the binaries.
 - Updates merge themselves, once `ci-ok` is green, and only a week
