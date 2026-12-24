@@ -93,7 +93,7 @@ enum Commands {
   #[command(group(ArgGroup::new("ident").args(["name", "id", "exact"]),))]
   Get {
     /// Whether to show prev versions
-    #[arg(short, long, requires = "ident")]
+    #[arg(short, long)]
     prev: bool,
 
     /// Only show the version number
@@ -280,14 +280,21 @@ enum PauseStage {
 
 /// Runs the command of the command line from the root of the projects.
 pub async fn run() -> Result<()> {
+  let cli = Cli::parse();
+  // These don't depend on the projects: they work without a config, or with one that needs them to be repaired.
+  match &cli.command {
+    Commands::Schema {} => return schema(),
+    Commands::Template { template: t } => return template(t).await,
+    _ => {}
+  }
+
   let info = early_info()?;
   std::env::set_current_dir(info.working_dir())?;
-  execute(&info).await
+  execute(cli, &info).await
 }
 
-async fn execute(early_info: &EarlyInfo) -> Result<()> {
+async fn execute(cli: Cli, early_info: &EarlyInfo) -> Result<()> {
   let id_required = early_info.project_count() != 1;
-  let cli = Cli::parse();
   verify_cli(&cli, id_required);
 
   if cli.command.requires_sanity() {
@@ -351,8 +358,7 @@ async fn execute(early_info: &EarlyInfo) -> Result<()> {
 
       info(pref_vcs, id, name, exact, label, show, no_current)?
     }
-    Commands::Template { template: t } => template(early_info, t).await?,
-    Commands::Schema {} => schema()?
+    Commands::Template { .. } | Commands::Schema {} => unreachable!("run before the config is read")
   }
 
   Ok(())

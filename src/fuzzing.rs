@@ -62,13 +62,32 @@ pub fn rewrite(format: Format, path: &str, data: &str, new_value: &str) -> Resul
 /// Reads a `.versio.yaml`.
 pub fn read_config(data: &str) -> Result<()> { ConfigFile::read(data).map(drop) }
 
+/// `path` as git writes it, as versio reads the paths of the config.
+pub fn normalized(path: &str) -> String { crate::config::normalized(path) }
+
+/// Whether a project with this `root` and include pattern covers `file`; none if the pattern doesn't compile.
+pub fn covers(root: &str, include: &str, file: &str) -> Option<bool> {
+  let quoted = |text: &str| serde_json::Value::from(text).to_string();
+  let config = format!(
+    "projects:\n  - {{ name: p, id: 1, root: {}, includes: [{}], version: {{ file: V }} }}\n",
+    quoted(root),
+    quoted(include)
+  );
+  let coverages = ConfigFile::read(&config).ok()?.coverages();
+  coverages.check_patterns().ok()?;
+  Some(coverages.candidates(file).any(|project| project.covers(file).expect("the patterns compile")))
+}
+
+/// What a release keeps of an old changelog.
+pub fn old_content(changelog: &str) -> String { crate::mono::content_between_markers(changelog) }
+
 /// The conventional commit type of a commit message: `!` for a breaking change, `-` if there is none.
 pub fn commit_kind(message: &str) -> String { crate::git::extract_kind(message) }
 
 /// The `(owner, repository)` of a remote URL, if it is a GitHub one.
 pub fn github_remote(url: &[u8]) -> Option<(String, String)> {
   let url = gix::url::parse(gix::bstr::BStr::new(url)).ok()?;
-  crate::git::github_remote(&url)
+  crate::git::github_remote(&url, "github.com")
 }
 
 /// The versions in the annotation of the previous release tag.

@@ -276,3 +276,39 @@ fn pull_request_from_a_fork() {
   assert!(plan.contains("alpha : minor\n"), "the feature of the pull request shows: {}", plan);
   assert!(plan.contains("feat: alpha learns a trick"), "{}", plan);
 }
+
+/// GitHub Enterprise Server, as its Actions name it: its pull requests are grouped, the links go to it, and its API gets
+/// the token, whatever its host.
+#[test]
+fn enterprise_server() {
+  let sb = Sandbox::with_github_remote();
+  sb.git(&["remote", "set-url", "origin", "git@ghe.example.com:acme/ci.git"]);
+  let prs = missing_branch(&sb);
+  sb.git(&["push", "-q", "origin", "main", "alpha-trick", "--tags"]);
+  let api = FakeApi::start(&sb, prs);
+  let env = [
+    ("GITHUB_SERVER_URL", "https://ghe.example.com"),
+    ("GITHUB_GRAPHQL_URL", api.url.as_str()),
+    ("GITHUB_TOKEN", "secret")
+  ];
+
+  let json = sb.versio_with(&["plan", "--id", "1", "--template", "builtin:json"], &env);
+  assert!(json.contains("https://ghe.example.com/acme/ci/pull/12"), "{}", json);
+  assert!(!json.contains("github.com"), "{}", json);
+  let tokens = api.tokens.lock().unwrap();
+  assert!(!tokens.is_empty() && tokens.iter().all(|t| t.as_deref() == Some("Bearer secret")), "{:?}", tokens);
+}
+
+/// An empty `GITHUB_TOKEN`, as a workflow sets for a secret that doesn't exist, leaves the token of the preferences.
+#[test]
+fn empty_token_leaves_the_one_of_the_preferences() {
+  let sb = Sandbox::with_github_remote();
+  let prs = missing_branch(&sb);
+  sb.git(&["push", "-q", "origin", "main", "alpha-trick", "--tags"]);
+  sb.write("../home/.versio/prefs.toml", "[auth]\ngithub_token = \"mine\"\n");
+  let api = FakeApi::start(&sb, prs);
+
+  sb.versio_with(&["plan"], &[("GITHUB_GRAPHQL_URL", api.url.as_str()), ("GITHUB_TOKEN", "")]);
+  let tokens = api.tokens.lock().unwrap();
+  assert!(!tokens.is_empty() && tokens.iter().all(|t| t.as_deref() == Some("Bearer mine")), "{:?}", tokens);
+}

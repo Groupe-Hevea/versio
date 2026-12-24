@@ -80,8 +80,8 @@ maintained. Compared with upstream 0.8.5, it:
   configuration (signing, credentials) applies; the release commit and
   tag are made by the identity of the `commit` config, not git's;
 - publishes a release in a single atomic push: the branch only moves
-  forward, tags are never forced, and the prev tag only moves if nobody
-  else moved it;
+  forward, and a tag only moves if nobody else moved it (with
+  `--lock-tags`, the version tags never move);
 - when a release fails, from writing its files (setters and `post_write`
   hooks included) to its push, puts the working tree, the branch and the
   tags back where they were (but the files that git ignores), so that it

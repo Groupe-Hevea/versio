@@ -41,11 +41,32 @@ pub fn find_root(path: &Path) -> Result<PathBuf> {
 
 /// The path of `rel` under `root` (the top if `None`), both slash-separated as the config writes them.
 fn rooted(root: Option<&str>, rel: &str) -> PathBuf {
-  match root {
+  let path = match root {
     Some(root) => PathBuf::from_slash(root).join(PathBuf::from_slash(rel)),
     None => PathBuf::from_slash(rel)
-  }
+  };
+  PathBuf::from_slash(normalized(&path.to_slash_lossy()))
 }
+
+/// The slash-separated `path` (or pattern) as git writes it, without `.` nor `..`. A `..` that leads out of the top, or
+/// that follows a `**`, stays: no file of the repository has such a path.
+pub(crate) fn normalized(path: &str) -> String {
+  let mut parts: Vec<&str> = Vec::new();
+  for part in path.split('/') {
+    match part {
+      "" | "." => {}
+      ".." if parts.last().is_some_and(|last| !matches!(*last, ".." | "**")) => {
+        parts.pop();
+      }
+      _ => parts.push(part)
+    }
+  }
+  let top = if path.starts_with('/') { "/" } else { "" };
+  format!("{}{}", top, parts.join("/"))
+}
+
+/// Whether a `normalized` path leads out of the repository.
+fn is_outside(path: &str) -> bool { path.starts_with('/') || path.split('/').any(|part| part == "..") }
 
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -59,7 +80,7 @@ pub struct ConfigFile {
   #[serde(default)]
   commit: CommitConfig,
 
-  #[serde(deserialize_with = "deser_sizes", default)]
+  #[serde(deserialize_with = "deser_sizes", default = "default_sizes")]
   #[schemars(schema_with = "schema_sizes", default)]
   sizes: HashMap<String, Size>,
 
@@ -81,17 +102,21 @@ impl fmt::Debug for ConfigFile {
   }
 }
 
+/// The sizes of a config without a `sizes` section: the angular ones, and any other type fails.
+fn default_sizes() -> HashMap<String, Size> {
+  let mut sizes = HashMap::new();
+  insert_angular(&mut sizes);
+  sizes.insert("*".into(), Size::Fail);
+  sizes
+}
+
 impl Default for ConfigFile {
   fn default() -> ConfigFile {
-    let mut sizes = HashMap::new();
-    insert_angular(&mut sizes);
-    sizes.insert("*".into(), Size::Fail);
-
     ConfigFile {
       options: Default::default(),
       projects: Default::default(),
       commit: Default::default(),
-      sizes,
+      sizes: default_sizes(),
       by_id: Default::default()
     }
   }
@@ -116,7 +141,8 @@ impl ConfigFile {
   }
 
   pub(crate) fn read(data: &str) -> Result<ConfigFile> {
-    let file: ConfigFile = serde_saphyr::from_str(data)?;
+    let mut file: ConfigFile = serde_saphyr::from_str(data)?;
+    file.projects.iter_mut().for_each(Project::normalize_root);
     file.validate()?;
     Ok(file.indexed())
   }
@@ -187,6 +213,9 @@ impl ConfigFile {
   pub fn hooks(&self) -> BTreeMap<ProjectId, (Option<&str>, &HookSet)> {
     self.projects.iter().map(|p| (p.id().clone(), (p.root(), p.hooks()))).collect()
   }
+
+  /// The files each project covers.
+  pub fn coverages(&self) -> Coverages { Coverages::new(self.projects.iter().map(Project::coverage).collect()) }
 
   pub fn commit_config(&self) -> &CommitConfig { &self.commit }
 

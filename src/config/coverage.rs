@@ -22,11 +22,15 @@ impl Coverage {
 
   pub fn id(&self) -> &ProjectId { &self.id }
 
+  /// The first pattern that doesn't compile, if any.
+  fn bad_pattern(&self) -> Option<&PatternError> {
+    self.includes.iter().chain(&self.excludes).find_map(|p| p.as_ref().err())
+  }
+
   /// The directories (each ending with `/`, or empty for the top) that every path it covers starts with: one for each
   /// include pattern. A pattern that doesn't compile gives the top, so that its error shows wherever it is reached.
   fn dirs(&self) -> Vec<&str> {
-    let failed = self.includes.iter().chain(&self.excludes).any(|p| p.is_err());
-    if failed {
+    if self.bad_pattern().is_some() {
       return vec![""];
     }
     self.includes.iter().flatten().map(|p| literal_dir(p.as_str())).collect()
@@ -89,6 +93,16 @@ impl Coverages {
       }
     }
     Coverages { all, by_dir }
+  }
+
+  /// Fails if a pattern of a project doesn't compile.
+  pub fn check_patterns(&self) -> Result<()> {
+    for coverage in &self.all {
+      if let Some(e) = coverage.bad_pattern() {
+        bail!("Bad pattern in project {}: {}", coverage.id, e);
+      }
+    }
+    Ok(())
   }
 
   /// The projects that may cover `path`, in their order: the others don't cover it.

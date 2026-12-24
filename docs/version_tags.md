@@ -41,6 +41,9 @@ commit only contains documentation changes. If you use `--lock-tags`,
 however, a project tag is never advanced: if no version-changing commits
 are made, then the project's tag is unchanged.
 
+Either way, such a release adds nothing to the project's changelog,
+which already has an entry for that version.
+
 This is helpful if you're using deploy tools that require tags to always
 refer to the same commit, but might mean that users who use your tags
 don't always get the latest changes. If you absolutely need to use

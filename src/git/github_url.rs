@@ -2,17 +2,19 @@
 
 use gix::bstr::ByteSlice as _;
 
-/// The `(owner, repository)` of a GitHub remote.
-pub fn github_remote(url: &gix::Url) -> Option<(String, String)> { owner_repo(url.host(), &url.path.to_str_lossy()) }
+/// The `(owner, repository)` of a remote on the GitHub at `github_host`.
+pub fn github_remote(url: &gix::Url, github_host: &str) -> Option<(String, String)> {
+  if !url.host().is_some_and(|host| host.eq_ignore_ascii_case(github_host)) {
+    return None;
+  }
+  owner_repo(&url.path.to_str_lossy())
+}
 
-/// The `(owner, repository)` of a GitHub remote, given the host and path of its URL.
+/// The `(owner, repository)` of a GitHub remote, given the path of its URL.
 ///
 /// Handles the path shapes git produces for `https://`, `ssh://` and scp-like (`git@github.com:o/r`) URLs, with or
 /// without a trailing `.git` or `/`.
-fn owner_repo(host: Option<&str>, path: &str) -> Option<(String, String)> {
-  if !host.is_some_and(|h| h.eq_ignore_ascii_case("github.com")) {
-    return None;
-  }
+fn owner_repo(path: &str) -> Option<(String, String)> {
   let path = path.trim_matches('/');
   let path = path.strip_suffix(".git").unwrap_or(path);
   let (owner, repo) = path.split_once('/')?;
@@ -26,8 +28,10 @@ fn owner_repo(host: Option<&str>, path: &str) -> Option<(String, String)> {
 mod test {
   use super::github_remote;
 
-  fn parse(url: &str) -> Option<(String, String)> {
-    github_remote(&gix::url::parse(gix::bstr::BStr::new(url)).expect("valid url"))
+  fn parse(url: &str) -> Option<(String, String)> { parse_on("github.com", url) }
+
+  fn parse_on(host: &str, url: &str) -> Option<(String, String)> {
+    github_remote(&gix::url::parse(gix::bstr::BStr::new(url)).expect("valid url"), host)
   }
 
   fn some(owner: &str, repo: &str) -> Option<(String, String)> { Some((owner.into(), repo.into())) }
@@ -55,6 +59,15 @@ mod test {
   #[test]
   fn ssh_scheme() {
     assert_eq!(parse("ssh://git@github.com/acme/ci.git"), some("acme", "ci"));
+  }
+
+  #[test]
+  fn enterprise_server() {
+    for url in ["https://ghe.example.com:8443/acme/ci.git", "git@GHE.example.com:acme/ci.git"] {
+      assert_eq!(parse_on("ghe.example.com", url), some("acme", "ci"), "{}", url);
+      assert_eq!(parse(url), None, "{}", url);
+    }
+    assert_eq!(parse_on("ghe.example.com", "https://github.com/acme/ci.git"), None);
   }
 
   #[test]

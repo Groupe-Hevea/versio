@@ -1,7 +1,7 @@
 #![no_main]
 
 use libfuzzer_sys::fuzz_target;
-use versio::fuzzing::{Commit, Size, render_changelog};
+use versio::fuzzing::{Commit, Size, old_content, render_changelog};
 
 /// The changelog of a pull request with one commit, as a builtin template renders it.
 fn render(builtin: &str, title: &str, summary: &str, url: &Option<String>, message: &str, old_content: &str) -> String {
@@ -31,4 +31,9 @@ fuzz_target!(|input: &[u8]| {
   let plain_url = url.as_ref().map(|_| "u".to_string());
   let plain = render("html", "t", "s", &plain_url, "m", "");
   assert_eq!(html.matches('<').count(), plain.matches('<').count(), "the texts add markup");
+
+  // The next release keeps all of this one, even if its texts hold the markers of the content.
+  let next = render("html", "t", "s", &None, "m", &old_content(&html));
+  let (kept, next) = (old_content(&html), old_content(&next));
+  assert!(next.contains(&kept) && kept.contains("class=\"release\""), "content is lost");
 });

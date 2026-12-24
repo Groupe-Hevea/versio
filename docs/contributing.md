@@ -175,8 +175,8 @@ targets: the four scanners (`scan_json`, `scan_yaml`, `scan_toml`,
 `scan_xml`: a path, a newline, then the file), `.versio.yaml` reading
 (`config`), versions (`version`), conventional commit types
 (`commit_kind`), GitHub remote URLs (`github_remote`), the annotation of
-the previous release tag (`prev_annotation`) and the builtin changelog
-templates (`changelog`). Besides not panicking, each checks invariants:
+the previous release tag (`prev_annotation`), the paths and patterns of
+the projects (`paths`) and the builtin changelog templates (`changelog`). Besides not panicking, each checks invariants:
 a scanner's release replaces exactly the value it found, a bumped
 version is greater, and so on. They reach versio through the
 `fuzzing` feature, which is not part of its API.
@@ -228,8 +228,9 @@ only the release workflow creates, moves or deletes tags.
   version of the aqua registry, run `aqua update-checksum` and commit
   the result, or CI fails. On Renovate's pull requests, the `aqua
   checksums` workflow does it, then runs CI again.
-- Renovate types its updates of the cargo dependencies, and its
-  vulnerability alerts, as `fix`: the release workflow then publishes a
+- Renovate types its updates of the cargo dependencies and of the Rust
+  toolchain, and its vulnerability alerts, as `fix`, as these reach the
+  binaries: the release workflow then publishes a
   release with them. The updates of the tools (aqua, GitHub Actions)
   stay `build`, as they don't change the binaries.
 - Updates merge themselves, once `ci-ok` is green, and only a week

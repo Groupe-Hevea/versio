@@ -1,6 +1,6 @@
 //! What the projects covered at past commits, read once for each distinct config.
 
-use crate::config::{CONFIG_FILENAME, ConfigFile, Coverages, Project};
+use crate::config::{CONFIG_FILENAME, ConfigFile, Coverages};
 use crate::errors::Result;
 use crate::git::{FromTagBuf, ObjectId, Repo};
 use crate::snapshot::Files;
@@ -10,6 +10,9 @@ use std::rc::Rc;
 /// The coverage of the projects at past commits, kept for each commit, as planning and finding the last commits of
 /// the projects both ask for them. The commits that share their `.versio.yaml` share its coverage, unless it has
 /// subprojects: they depend on the directories of each commit.
+///
+/// A commit whose config can't be read (it was fixed since, or its subprojects moved before their config did) is taken
+/// to cover what the current config does: it can't be changed anymore, and must not stop every later release.
 #[derive(Default)]
 pub struct PastCoverage {
   by_config: HashMap<Option<ObjectId>, Rc<Coverages>>,
@@ -19,17 +22,17 @@ pub struct PastCoverage {
 }
 
 impl PastCoverage {
-  /// The coverage of each project of the config at `commit_id`.
-  pub fn at(&mut self, repo: &Repo, commit_id: &str) -> Result<Rc<Coverages>> {
+  /// The coverage of each project of the config at `commit_id`, or of `current` if it can't be read.
+  pub fn at(&mut self, repo: &Repo, current: &ConfigFile, commit_id: &str) -> Result<Rc<Coverages>> {
     if let Some(coverage) = self.by_commit.get(commit_id) {
       return Ok(coverage.clone());
     }
-    let coverage = self.read(repo, commit_id)?;
+    let coverage = self.read(repo, current, commit_id)?;
     self.by_commit.insert(commit_id.to_string(), coverage.clone());
     Ok(coverage)
   }
 
-  fn read(&mut self, repo: &Repo, commit_id: &str) -> Result<Rc<Coverages>> {
+  fn read(&mut self, repo: &Repo, current: &ConfigFile, commit_id: &str) -> Result<Rc<Coverages>> {
     let slice = repo.slice(FromTagBuf::new(commit_id.to_string(), false));
     let oid = ObjectId::from_hex(commit_id.as_bytes())?;
     let config_id = match self.config_of.remove(&oid) {
@@ -48,9 +51,22 @@ impl PastCoverage {
     }
 
     let files = Files::Commit(slice);
-    let config = ConfigFile::unexpanded(&files)?;
-    let shared = !config.has_subs();
-    let coverage = Rc::new(Coverages::new(config.expand(&files)?.projects().iter().map(Project::coverage).collect()));
+    // Whether the coverage only depends on the text of the config.
+    let mut shared = true;
+    let read = ConfigFile::unexpanded(&files).and_then(|config| {
+      shared = !config.has_subs();
+      let coverage = config.expand(&files)?.coverages();
+      coverage.check_patterns()?;
+      Ok(coverage)
+    });
+    let coverage = Rc::new(read.unwrap_or_else(|e| {
+      // Not a log, which is off by default: the plan may not be the one that the author of the commit expects.
+      eprintln!(
+        "Warning: using the current {} for commit {}: its own can't be read: {:#}",
+        CONFIG_FILENAME, commit_id, e
+      );
+      current.coverages()
+    }));
     if shared {
       self.by_config.insert(config_id, coverage.clone());
     }

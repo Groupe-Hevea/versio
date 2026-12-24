@@ -75,6 +75,13 @@
       "semanticCommitType": "fix"
     },
     {
+      "description": "So is the standard library of the Rust toolchain that builds them.",
+      "matchDepNames": [
+        "rust"
+      ],
+      "semanticCommitType": "fix"
+    },
+    {
       "groupName": "cargo (non-major)",
       "matchManagers": [
         "cargo"

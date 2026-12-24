@@ -58,7 +58,8 @@ jobs:
 
           versio=./target/release/versio
           before=$("$versio" -l none info -i 0 -F | jq -r '.[0].full_version')
-          "$versio" release
+          # The tag of a published release is immutable: changes that don't raise the version leave it where it is.
+          "$versio" release --lock-tags
           tag=$("$versio" -l none info -i 0 -F | jq -r '.[0].full_version')
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           if [ "$tag" != "$before" ]; then echo "released=true"; else echo "released=false"; fi >> "$GITHUB_OUTPUT"

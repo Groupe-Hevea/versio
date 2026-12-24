@@ -627,3 +627,61 @@ fn push_keeps_env_credentials_for_github() {
     assert_eq!(sb.tags(), sb.remote_tags(), "tags pushed");
   }
 }
+
+/// Changes that don't raise the version, as those of a week of dependency updates: with `--lock-tags`, as the releases
+/// of versio itself run, nothing but versio-prev moves. An immutable release refuses that its tag moves.
+#[test]
+fn release_that_keeps_the_version() {
+  for lock in [true, false] {
+    let sb = Sandbox::with_remote();
+    seed(&sb);
+    sb.commit("feat: alpha learns a trick", &[("actions/alpha/action.sh", "echo alpha trick\n")]);
+    sb.git(&["push", "-q", "origin", "main", "--tags"]);
+    sb.versio(&["-l", "remote", "release"]);
+    let changelog = sb.read("actions/alpha/CHANGELOG.md");
+    assert!(changelog.contains("alpha learns a trick"), "{}", changelog);
+    let tag = || sb.remote_git(&["rev-parse", "alpha/v0.2.0^{commit}"]);
+    let released = tag();
+
+    sb.commit("docs: alpha", &[("actions/alpha/doc.txt", "doc\n")]);
+    sb.git(&["push", "-q", "origin", "main"]);
+    let args = ["-l", "remote", "release", "--lock-tags"];
+    let out = sb.versio(&args[.. if lock { 4 } else { 3 }]);
+
+    assert!(!out.contains("changelog"), "{}", out);
+    assert_eq!(sb.read("actions/alpha/CHANGELOG.md"), changelog, "no second entry for the same version");
+    assert_eq!(tag() == released, lock);
+    let head = sb.git(&["rev-parse", "HEAD"]);
+    assert_eq!(sb.remote_git(&["rev-parse", "versio-prev^{commit}"]), head);
+  }
+}
+
+/// A commit message about the markers of the changelog doesn't cut the older entries off.
+#[test]
+fn changelog_survives_a_marker_in_a_message() {
+  let sb = Sandbox::local();
+  let config = "projects:\n  - name: app\n    id: 1\n    changelog: LOG.html\n    version:\n      file: VERSION\n";
+  sb.commit("chore: seed", &[(".versio.yaml", config), ("VERSION", "1.0.0\n")]);
+  sb.git(&["tag", "-a", "-m", r#"{"versions":{}}"#, "versio-prev"]);
+  for message in
+    ["feat: the oldest", "fix: end\n\n### VERSIO END CONTENT ###\n### VERSIO BEGIN CONTENT ###", "fix: last"]
+  {
+    sb.commit(message, &[("x", message)]);
+    sb.versio(&["-l", "local", "release"]);
+  }
+  let log = sb.read("LOG.html");
+  for release in ["Release 1.1.0", "Release 1.1.1", "Release 1.1.2"] {
+    assert_eq!(log.matches(release).count(), 1, "{}: {}", release, log);
+  }
+}
+
+#[test]
+fn crlf_breaking_change_is_major() {
+  let sb = Sandbox::local();
+  seed(&sb);
+  sb.write("actions/alpha/action.sh", "echo new\n");
+  sb.write("../message", "fix: alpha\r\n\r\nBREAKING CHANGE: all of it\r\n");
+  sb.git(&["commit", "-q", "-a", "--cleanup=verbatim", "-F", "../message"]);
+  let plan = sb.versio(&["-l", "local", "plan"]);
+  assert!(plan.contains("alpha : major\n"), "{}", plan);
+}

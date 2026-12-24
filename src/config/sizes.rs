@@ -61,6 +61,7 @@ pub(super) fn insert_angular(result: &mut HashMap<String, Size>) {
   insert_if_missing(result, "!", Size::Major);
   insert_if_missing(result, "feat", Size::Minor);
   insert_if_missing(result, "fix", Size::Patch);
+  insert_if_missing(result, "revert", Size::Patch);
   insert_if_missing(result, "docs", Size::None);
   insert_if_missing(result, "style", Size::None);
   insert_if_missing(result, "refactor", Size::None);

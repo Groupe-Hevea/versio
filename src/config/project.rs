@@ -4,14 +4,14 @@ use super::coverage::{Coverage, match_opts};
 use super::hooks::HookSet;
 use super::id::ProjectId;
 use super::location::Location;
-use super::rooted;
 use super::string_or::{string_or_map, string_or_seq};
+use super::{is_outside, normalized, rooted};
 use crate::errors::{Context as _, Result};
 use crate::release::staging::StateWrite;
 use crate::snapshot::Files;
 use crate::snapshot::tags::OldTags;
 use crate::version::{RelativeSize, Version};
-use glob::glob_with;
+use glob::{Pattern, glob_with};
 use path_slash::PathBufExt as _;
 use regex::{Regex, escape};
 use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
@@ -59,6 +59,16 @@ impl Project {
   pub fn hooks(&self) -> &HookSet { &self.hooks }
   pub fn labels(&self) -> &[String] { &self.labels }
 
+  /// Writes the root as git does: `./pkg/` is `pkg`.
+  pub(super) fn normalize_root(&mut self) {
+    if let Some(root) = &mut self.root {
+      *root = normalized(root);
+      if root.is_empty() {
+        *root = ".".into();
+      }
+    }
+  }
+
   pub fn verify_restrictions(&self, vers: &Version) -> Result<()> {
     if let Some(tag_majors) = self.tag_majors()
       && !tag_majors.contains(&vers.major())
@@ -99,6 +109,9 @@ impl Project {
     // Check that each pattern includes at least one file.
     for cov in &self.includes {
       let pattern = self.rooted_pattern(cov);
+      if is_outside(&pattern) {
+        return err!("Proj. {} can't cover \"{}\": it isn't in the repository.", self.id, pattern);
+      }
       if !glob_with(&pattern, match_opts())?.any(|_| true) {
         return err!("No files in proj. {} covered by \"{}\".", self.id, pattern);
       }
@@ -189,10 +202,8 @@ impl Project {
   }
 
   fn rooted_pattern(&self, pat: &str) -> String {
-    match self.root() {
-      Some(root) => rooted(Some(root), pat).to_slash_lossy().into_owned(),
-      None => pat.to_string()
-    }
+    // The root is a path: its special characters stand for themselves.
+    rooted(self.root().map(Pattern::escape).as_deref(), pat).to_slash_lossy().into_owned()
   }
 
   pub(super) fn expand(self, files: &Files) -> Result<Vec<Project>> {
@@ -210,7 +221,7 @@ impl Project {
             changelog: self.changelog.clone(),
             version: expand_version(&self.version, &sub),
             also: expand_also(&self.also),
-            labels: Default::default(),
+            labels: self.labels.clone(),
             tag_prefix: self.tag_prefix.clone(),
             tag_prefix_separator: self.tag_prefix_separator.clone(),
             floating_tags: self.floating_tags.clone(),

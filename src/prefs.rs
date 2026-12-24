@@ -10,7 +10,8 @@ const USER_PREFS_FILE: &str = "prefs.toml";
 /// Read the user preferences file, with some values override with environment variables.
 pub fn read_env_prefs() -> Result<UserPrefs> {
   read_user_prefs().map(|mut prefs| {
-    if let Ok(token) = std::env::var("GITHUB_TOKEN") {
+    // A workflow sets an empty token when its secret doesn't exist: that is none.
+    if let Some(token) = std::env::var("GITHUB_TOKEN").ok().filter(|token| !token.is_empty()) {
       prefs.auth.get_or_insert_with(|| Auth::new(None)).set_github_token(Some(token));
     }
     prefs

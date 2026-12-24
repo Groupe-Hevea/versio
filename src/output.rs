@@ -301,8 +301,11 @@ pub struct ReleaseReport {
 }
 
 pub enum ReleaseEvent {
-  /// A changelog was written.
-  Logged(PathBuf),
+  /// A changelog was written, or would have been by a release that isn't `dry`.
+  Logged {
+    path: PathBuf,
+    dry: bool
+  },
   /// The project is bumped from `prev` to `target`, though its version was `curt`.
   Changed {
     name: String,
@@ -352,7 +355,10 @@ impl ReleaseReport {
   fn render_event(&self, out: &mut String, event: &ReleaseEvent) {
     let all = self.show_all;
     match event {
-      ReleaseEvent::Logged(p) => writeln!(out, "Wrote changelog at {}.", p.to_string_lossy()).unwrap(),
+      ReleaseEvent::Logged { path, dry } => {
+        let wrote = if *dry { "Would write" } else { "Wrote" };
+        writeln!(out, "{} changelog at {}.", wrote, path.to_string_lossy()).unwrap()
+      }
       ReleaseEvent::Done => writeln!(out, "Release complete.").unwrap(),
       ReleaseEvent::Commit => writeln!(out, "Changes committed.").unwrap(),
       ReleaseEvent::Pause => writeln!(out, "Paused for commit: use --resume to continue.").unwrap(),

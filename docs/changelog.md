@@ -190,7 +190,7 @@ time a release is performed.
 
 The entire content of the old changelog is not provided: instead, only
 lines between the first line that contains the start marker, and the
-first following line that contains the end marker is included. You can
+last line that contains the end marker is included. You can
 use this to good effect to create a growing changelog: for example, a
 simple HTML template might look something like:
 

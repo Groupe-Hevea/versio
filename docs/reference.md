@@ -82,12 +82,16 @@ authorization as well), or you can add it to your user preferences in
 github_token = "thisisa40charactertokeniamnotevenjokingg"
 ```
 
-The environment variable has precedence over the preferences file, but
+The environment variable has precedence over the preferences file when
+it is not empty, but
 the file approach may be more convenient for some users.
 
 Versio sends its queries to the GraphQL endpoint of `GITHUB_GRAPHQL_URL`
 when it is set, as GitHub Actions does (also for GitHub Enterprise
-Server), or else to `https://api.github.com/graphql`. The token goes
+Server), or else to `https://api.github.com/graphql`. Without GitHub
+Actions, set `GITHUB_SERVER_URL` (such as `https://ghe.example.com`) for
+Versio to recognize the remotes of a GitHub Enterprise Server: its
+queries then go to `/api/graphql` there by default. The token goes
 with each query, so that URL must be https: plain http is refused,
 except to this machine (`localhost` or a loopback address).
 
@@ -293,7 +297,9 @@ incorrectly. You might want to double check the `.versio.yaml` contents
 when this command completes.
 
 In some cases, `versio init` will emit a warning that it can't find or
-construct a legitimate project. You should definitely manually edit the
+construct a legitimate project: it leaves out a manifest that holds no
+name or `x.y.z` version of its own, such as a package with its version
+from its workspace. You should definitely manually edit the
 `.versio.yaml` in that case--questionable fields will have the value
 "EDIT\_ME" when this happens.
 
@@ -397,7 +403,9 @@ relative to the base of the repo; other paths are relative to that root
     single file, and `"**"` matches zero or more nested directories.
     Only files covered by `includes` and not by `excludes` are included.
     These patterns are used to determine which commits are applicable to
-    a project.
+    a project. A pattern may lead out of `root` (`"../shared/**/*"`), but
+    not out of the repository; special characters in `root` itself stand
+    for themselves.
   - `depends`: (optional, default `{}`) A list of projects on which the
     current project depends. Any version number increment in any
     dependency will result in an increment in the current project. Each
@@ -489,9 +497,14 @@ relative to the base of the repo; other paths are relative to that root
   and
   [angular.js](https://github.com/angular/angular.js/blob/master/DEVELOPERS.md#type)
   specifications) will be added to your sizes: `major: [ "!" ]`, `minor:
-  [ feat ]`, `patch: [ fix ]`, and `none: [ build, chore, ci, docs,
-  perf, refactor, style, test ]`. You can override these by placing
+  [ feat ]`, `patch: [ fix, revert ]`, and `none: [ build, chore, ci,
+  docs, perf, refactor, style, test ]`. You can override these by placing
   those specific types in different properties (as `docs` is done here).
+  If you leave the whole `sizes` section out, you get `use_angular: true`
+  and `fail: [ "*" ]`.
+
+  The messages that git writes have a type too: `Revert "feat: x"` is a
+  `revert`, and `Reapply "feat: x"` a `feat`.
 
   "!" is a special type which matches a commit whose type ends with "!"
   (as in `refactor!: remove NodeJS 6 support` or `chore(toil)!: delete

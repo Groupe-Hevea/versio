@@ -6,6 +6,7 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpListener;
 use std::path::PathBuf;
 use std::process::Command;
+use std::sync::{Arc, Mutex};
 
 /// A pull request, as the API reports it for the commits it's associated with.
 #[derive(Clone)]
@@ -57,7 +58,9 @@ pub fn pull_request(
 }
 
 pub struct FakeApi {
-  pub url: String
+  pub url: String,
+  /// The `Authorization` header of each request, if it has one.
+  pub tokens: Arc<Mutex<Vec<Option<String>>>>
 }
 
 impl FakeApi {
@@ -72,10 +75,13 @@ impl FakeApi {
     }
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!("http://{}/graphql", listener.local_addr().unwrap());
+    let tokens = Arc::new(Mutex::new(Vec::new()));
+    let seen = tokens.clone();
     std::thread::spawn(move || {
       for stream in listener.incoming() {
         let mut stream = stream.unwrap();
-        let body = read_body(&mut stream);
+        let (token, body) = read_request(&mut stream);
+        seen.lock().unwrap().push(token);
         let response = answer(&repo, &prs, &body).to_string();
         let reply = format!(
           "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
@@ -85,13 +91,15 @@ impl FakeApi {
         stream.write_all(reply.as_bytes()).unwrap();
       }
     });
-    FakeApi { url }
+    FakeApi { url, tokens }
   }
 }
 
-fn read_body(stream: &mut std::net::TcpStream) -> serde_json::Value {
+/// The token and the body of a request.
+fn read_request(stream: &mut std::net::TcpStream) -> (Option<String>, serde_json::Value) {
   let mut reader = BufReader::new(stream);
   let mut length = 0;
+  let mut token = None;
   loop {
     let mut line = String::new();
     reader.read_line(&mut line).unwrap();
@@ -99,15 +107,15 @@ fn read_body(stream: &mut std::net::TcpStream) -> serde_json::Value {
     if line.is_empty() {
       break;
     }
-    if let Some((name, value)) = line.split_once(':')
-      && name.eq_ignore_ascii_case("content-length")
-    {
-      length = value.trim().parse().unwrap();
+    match line.split_once(':') {
+      Some((name, value)) if name.eq_ignore_ascii_case("content-length") => length = value.trim().parse().unwrap(),
+      Some((name, value)) if name.eq_ignore_ascii_case("authorization") => token = Some(value.trim().to_string()),
+      _ => {}
     }
   }
   let mut body = vec![0; length];
   reader.read_exact(&mut body).unwrap();
-  serde_json::from_slice(&body).unwrap()
+  (token, serde_json::from_slice(&body).unwrap())
 }
 
 /// Commits per page: small, so that versio has to follow several pages.

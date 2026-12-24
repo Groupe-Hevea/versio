@@ -58,8 +58,8 @@ pub async fn changes(auth: &Option<Auth>, repo: &Repo, baseref: FromTagBuf, head
       return Ok(Changes::new(all_prs, all_commits));
     }
   };
-  let octo = client(&github_info)?;
-  let url = graphql_url(std::env::var("GITHUB_GRAPHQL_URL").ok().as_deref())?;
+  let url = graphql_url(std::env::var("GITHUB_GRAPHQL_URL").ok().as_deref(), github_info.server())?;
+  let octo = client(&github_info, &url)?;
 
   // A breadth-first search, one level at a time. The commits of a span only depend on the span, so a whole level is
   // fetched at once; the answers are then read in the order of the queue, and the spans they add wait for the next
@@ -139,7 +139,7 @@ impl Commits {
 
 /// The commits of each span of `level`, in its order, with at most `MAX_IN_FLIGHT` spans fetched at once.
 async fn commits_of_level(
-  octo: &Octocrab, github_info: &GithubInfo, url: &str, level: &[Span]
+  octo: &Octocrab, github_info: &GithubInfo, url: &reqwest::Url, level: &[Span]
 ) -> Vec<Result<Vec<ApiCommit>>> {
   let mut answers: Vec<Option<Result<Vec<ApiCommit>>>> = level.iter().map(|_| None).collect();
   let mut spans = level.iter().cloned().enumerate();
@@ -158,8 +158,9 @@ async fn commits_of_level(
   answers.into_iter().map(|answer| answer.expect("every span was fetched")).collect()
 }
 
-fn client(github_info: &GithubInfo) -> Result<Octocrab> {
-  let octo = Octocrab::builder();
+/// The client of the API at `url`: it only sends the token to the host of its base address.
+fn client(github_info: &GithubInfo, url: &reqwest::Url) -> Result<Octocrab> {
+  let octo = Octocrab::builder().base_uri(url.origin().ascii_serialization())?;
   let octo = match github_info.token() {
     Some(token) => octo.personal_token(token.clone()),
     None => octo
@@ -168,17 +169,22 @@ fn client(github_info: &GithubInfo) -> Result<Octocrab> {
 }
 
 /// The GraphQL endpoint: `var` (`GITHUB_GRAPHQL_URL`) when set, as GitHub Actions does (also for GitHub Enterprise
-/// Server). The token goes with each request: over https only, or to this machine.
-fn graphql_url(var: Option<&str>) -> Result<String> {
-  let Some(var) = var.filter(|var| !var.is_empty()) else { return Ok("/graphql".to_string()) };
-  let url = reqwest::Url::parse(var).map_err(|e| bad!("GITHUB_GRAPHQL_URL {:?} isn't a URL: {}", var, e))?;
+/// Server), or else the one of the GitHub at `server`. The token goes with each request: over https only, or to this
+/// machine.
+fn graphql_url(var: Option<&str>, server: &str) -> Result<reqwest::Url> {
+  let default = match server {
+    "https://github.com" => "https://api.github.com/graphql".to_string(),
+    server => format!("{}/api/graphql", server)
+  };
+  let var = var.filter(|var| !var.is_empty()).unwrap_or(&default);
+  let url = reqwest::Url::parse(var).map_err(|e| bad!("The GitHub API {:?} isn't a URL: {}", var, e))?;
   let host = url.host_str().unwrap_or_default();
   let ip = host.trim_start_matches('[').trim_end_matches(']').parse::<std::net::IpAddr>();
   let loopback = host == "localhost" || ip.is_ok_and(|ip| ip.is_loopback());
   match url.scheme() {
-    "https" => Ok(var.to_string()),
-    "http" if loopback => Ok(var.to_string()),
-    _ => bail!("GITHUB_GRAPHQL_URL {} would send the token in clear: use https.", var)
+    "https" => Ok(url),
+    "http" if loopback => Ok(url),
+    _ => bail!("The GitHub API at {} would get the token in clear: use https.", var)
   }
 }
 
@@ -421,8 +427,13 @@ mod test {
   /// The token goes to the GraphQL endpoint over https, or to this machine, as the tests do.
   #[test]
   fn graphql_url_needs_https_but_on_loopback() {
-    assert_eq!(graphql_url(None).unwrap(), "/graphql");
-    assert_eq!(graphql_url(Some("")).unwrap(), "/graphql");
+    const GITHUB: &str = "https://github.com";
+    for unset in [None, Some("")] {
+      assert_eq!(graphql_url(unset, GITHUB).unwrap().as_str(), "https://api.github.com/graphql");
+      let enterprise = graphql_url(unset, "https://ghe.example.com:8443").unwrap();
+      assert_eq!(enterprise.as_str(), "https://ghe.example.com:8443/api/graphql");
+    }
+    assert!(graphql_url(None, "http://ghe.example.com").is_err());
     for url in [
       "https://api.github.com/graphql",
       "https://ghe.example.com/api/graphql",
@@ -430,10 +441,10 @@ mod test {
       "http://localhost/graphql",
       "http://[::1]:8080/graphql"
     ] {
-      assert_eq!(graphql_url(Some(url)).unwrap(), url);
+      assert_eq!(graphql_url(Some(url), GITHUB).unwrap().as_str(), url);
     }
     for url in ["http://api.github.com/graphql", "http://10.0.0.1/graphql", "ftp://127.0.0.1/graphql", "api"] {
-      assert!(graphql_url(Some(url)).is_err(), "{}", url);
+      assert!(graphql_url(Some(url), GITHUB).is_err(), "{}", url);
     }
   }
 

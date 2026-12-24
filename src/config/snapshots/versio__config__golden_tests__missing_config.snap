@@ -26,6 +26,7 @@ sizes: {
     "fix": Patch,
     "perf": None,
     "refactor": None,
+    "revert": Patch,
     "style": None,
     "test": None,
 }

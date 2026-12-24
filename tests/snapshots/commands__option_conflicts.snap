@@ -13,8 +13,7 @@ expression: report
   error: the following required arguments were not provided:
     --vcs-level-min <VCS_LEVEL_MIN>
 get --prev
-  error: the following required arguments were not provided:
-    <--name <NAME>|--id <ID>|--exact <EXACT>>
+  error: Name or ID required for multi-project config.
 release --dry-run --pause commit
   error: the argument '--dry-run' cannot be used with '--pause <PAUSE>'
 release --dry-run --resume

@@ -24,7 +24,7 @@ pub fn find_last_commits(
     }
     let commit_id = commit_id?;
     let id = commit_id.to_string();
-    let prev = past.at(repo, &id)?;
+    let prev = past.at(repo, current, &id)?;
     for path in repo.files_of(commit_id)?.iter() {
       for prev_project in prev.candidates(path) {
         let proj_id = prev_project.id();

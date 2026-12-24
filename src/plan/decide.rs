@@ -25,6 +25,16 @@ pub struct Decided {
 }
 
 impl Decision {
+  /// Whether the project keeps the version of its previous release, for all its changes: such a release has nothing to
+  /// add to the changelog, which already has an entry for that version.
+  pub fn keeps_version(&self) -> bool {
+    match self {
+      Decision::Unchanged => true,
+      Decision::Forward { prev, current, .. } => Version::parse(prev).is_ok_and(|prev| prev == *current),
+      Decision::Fail | Decision::New | Decision::Bump { .. } => false
+    }
+  }
+
   /// The version the project is released at, which its major restrictions must allow: none if it isn't released.
   pub fn released(&self, curt: &str) -> Result<Option<Version>> {
     Ok(match self {
@@ -88,6 +98,18 @@ mod test {
     for (size, prev, curt, expected) in cases {
       assert_eq!(decide(size, prev, curt).unwrap(), expected, "{} from {:?} to {}", size, prev, curt);
     }
+  }
+
+  #[test]
+  fn keeps_version() {
+    let keeps = |size, prev, curt| decide(size, prev, curt).unwrap().keeps_version();
+    assert!(keeps(Size::Empty, Some("1.2.3"), "1.2.3"));
+    assert!(keeps(Size::None, Some("1.2.3"), "1.2.3"));
+    assert!(keeps(Size::None, Some("01.2.3"), "1.2.3"));
+    assert!(!keeps(Size::None, Some("1.2.3"), "1.3.0"));
+    assert!(!keeps(Size::Minor, Some("1.2.3"), "1.3.0"));
+    assert!(!keeps(Size::Patch, Some("1.2.3"), "1.2.3"));
+    assert!(!keeps(Size::None, None, "1.2.3"));
   }
 
   #[test]
