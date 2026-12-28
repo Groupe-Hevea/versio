@@ -21,13 +21,7 @@ fuzz_target!(|input: &[u8]| {
   let _ = covers(root, pattern, file);
 
   // `..` and absolute paths may lead out of the root, and a backslash is a separator on some platforms.
-  // YAML has no raw control characters: a config can't name such a root.
-  let plain = |path: &str| {
-    !path.contains(char::is_control)
-      && !path.starts_with('/')
-      && !path.contains('\\')
-      && !path.split('/').any(|part| part == "..")
-  };
+  let plain = |path: &str| !path.starts_with('/') && !path.contains('\\') && !path.split('/').any(|part| part == "..");
   if plain(root) && plain(file) && !normalized(file).is_empty() {
     let path = normalized(format!("{}/{}", root, file).trim_start_matches('/'));
     assert_eq!(covers(root, "**/*", &path), Some(true), "{:?} in {:?}", path, root);
