@@ -3,13 +3,13 @@ source: src/config/golden_tests.rs
 expression: report
 ---
 unknown location key:
-  error: line 5 column 25: unknown field `colour`, expected one of file, tags, json, yaml, toml, xml, pattern, format, optional, get, set
+  error: line 5 column 25: unknown field `colour`, expected one of `file`, `tags`, `json`, `yaml`, `toml`, `xml`, `pattern`, `format`, `optional`, `get`, `set`
  --> <input>:5:25
   |
 3 |     id: 1
 4 |     tag_prefix: p
 5 |     version: { file: f, colour: blue }
-  |                         ^ unknown field `colour`, expected one of file, tags, json, yaml, toml, xml, pattern, format, optional, get, set
+  |                         ^ unknown field `colour`, expected one of `file`, `tags`, `json`, `yaml`, `toml`, `xml`, `pattern`, `format`, `optional`, `get`, `set`
 file and tags:
   error: line 5 column 14: can't have both 'file' and 'tags' for location
  --> <input>:5:14
@@ -141,13 +141,13 @@ bad relative size:
 6 |     depends: { 2: { size: huge } }
   |                           ^ unknown relative size "huge", expected one of match, major, minor, patch, none
 bad floating tag:
-  error: line 6 column 21: unknown variant `patch`, expected one of major, minor
+  error: line 6 column 21: unknown variant `patch`, expected `major` or `minor`
  --> <input>:6:21
   |
 4 |     tag_prefix: p
 5 |     version: { file: f }
 6 |     floating_tags: [patch]
-  |                     ^ unknown variant `patch`, expected one of major, minor
+  |                     ^ unknown variant `patch`, expected `major` or `minor`
 floating tags without prefix:
   project 1 has floating_tags but no tag_prefix
 negative id:
@@ -173,21 +173,25 @@ malformed id:
 5 |     version: { file: f }
   |
 missing name:
-  error: line 4 column 5: missing field `name`
- --> <input>:4:5
+  error: line 2 column 5: missing field `name`
+ --> <input>:2:5
   |
+1 | projects:
 2 |   - id: 1
+  |     ^ missing field `name`
 3 |     tag_prefix: p
 4 |     version: { file: f }
-  |     ^ missing field `name`
-missing version:
-  error: line 4 column 5: missing field `version`
- --> <input>:4:5
   |
+missing version:
+  error: line 2 column 5: missing field `version`
+ --> <input>:2:5
+  |
+1 | projects:
 2 |   - name: p
+  |     ^ missing field `version`
 3 |     id: 1
 4 |     tag_prefix: p
-  |     ^ missing field `version`
+  |
 illegal tag prefix:
   illegal tag_prefix "a*b"
 duplicate id:
@@ -206,12 +210,12 @@ duplicate kind:
 3 |   minor: [FEAT]
   |
 unknown sizes key:
-  error: line 2 column 3: unknown field `huge`, expected one of use_angular, fail, major, minor, patch, none, empty
+  error: line 2 column 3: unknown field `huge`, expected one of `use_angular`, `fail`, `major`, `minor`, `patch`, `none`, `empty`
  --> <input>:2:3
   |
 1 | sizes:
 2 |   huge: [feat]
-  |   ^ unknown field `huge`, expected one of use_angular, fail, major, minor, patch, none, empty
+  |   ^ unknown field `huge`, expected one of `use_angular`, `fail`, `major`, `minor`, `patch`, `none`, `empty`
 unknown size:
   error: line 2 column 10: expected sequence start
  --> <input>:2:10
@@ -226,61 +230,61 @@ bad commit:
 1 | commit: "message"
   |         ^ expected mapping start
 unknown top-level key:
-  error: line 6 column 1: unknown field `colour`, expected one of options, projects, commit, sizes
+  error: line 6 column 1: unknown field `colour`, expected one of `options`, `projects`, `commit`, `sizes`
  --> <input>:6:1
   |
 4 |     tag_prefix: p
 5 |     version: { file: f }
 6 | colour: blue
-  | ^ unknown field `colour`, expected one of options, projects, commit, sizes
+  | ^ unknown field `colour`, expected one of `options`, `projects`, `commit`, `sizes`
 unknown project key:
-  error: line 6 column 5: unknown field `colour`, expected one of name, id, root, includes, excludes, depends, changelog, version, also, labels, tag_prefix, tag_prefix_separator, floating_tags, subs, hooks
+  error: line 6 column 5: unknown field `colour`, expected one of `name`, `id`, `root`, `includes`, `excludes`, `depends`, `changelog`, `version`, `also`, `labels`, `tag_prefix`, `tag_prefix_separator`, `floating_tags`, `subs`, `hooks`
  --> <input>:6:5
   |
 4 |     tag_prefix: p
 5 |     version: { file: f }
 6 |     colour: blue
-  |     ^ unknown field `colour`, expected one of name, id, root, includes, excludes, depends, changelog, version, also, labels, tag_prefix, tag_prefix_separator, floating_tags, subs, hooks
+  |     ^ unknown field `colour`, expected one of `name`, `id`, `root`, `includes`, `excludes`, `depends`, `changelog`, `version`, `also`, `labels`, `tag_prefix`, `tag_prefix_separator`, `floating_tags`, `subs`, `hooks`
 unknown changelog key:
-  error: line 6 column 27: unknown field `colour`, expected one of file, template
+  error: line 6 column 27: unknown field `colour`, expected `file` or `template`
  --> <input>:6:27
   |
 4 |     tag_prefix: p
 5 |     version: { file: f }
 6 |     changelog: { file: c, colour: blue }
-  |                           ^ unknown field `colour`, expected one of file, template
+  |                           ^ unknown field `colour`, expected `file` or `template`
 unknown options key:
-  error: line 6 column 12: unknown field `brnach`, expected one of prev_tag, branch
+  error: line 6 column 12: unknown field `brnach`, expected `prev_tag` or `branch`
  --> <input>:6:12
   |
 4 |     tag_prefix: p
 5 |     version: { file: f }
 6 | options: { brnach: main }
-  |            ^ unknown field `brnach`, expected one of prev_tag, branch
+  |            ^ unknown field `brnach`, expected `prev_tag` or `branch`
 unknown commit key:
-  error: line 6 column 11: unknown field `mesage`, expected one of message, author, email
+  error: line 6 column 11: unknown field `mesage`, expected one of `message`, `author`, `email`
  --> <input>:6:11
   |
 4 |     tag_prefix: p
 5 |     version: { file: f }
 6 | commit: { mesage: x }
-  |           ^ unknown field `mesage`, expected one of message, author, email
+  |           ^ unknown field `mesage`, expected one of `message`, `author`, `email`
 unknown depends key:
-  error: line 6 column 21: unknown field `sizes`, expected one of files, size
+  error: line 6 column 21: unknown field `sizes`, expected `files` or `size`
  --> <input>:6:21
   |
 4 |     tag_prefix: p
 5 |     version: { file: f }
 6 |     depends: { 2: { sizes: minor } }
-  |                     ^ unknown field `sizes`, expected one of files, size
+  |                     ^ unknown field `sizes`, expected `files` or `size`
 unknown subs key:
-  error: line 6 column 13: unknown field `dir`, expected one of dirs, tops
+  error: line 6 column 13: unknown field `dir`, expected `dirs` or `tops`
  --> <input>:6:13
   |
 4 |     tag_prefix: p
 5 |     version: { tags: { majors: [0] } }
 6 |     subs: { dir: v<> }
-  |             ^ unknown field `dir`, expected one of dirs, tops
+  |             ^ unknown field `dir`, expected `dirs` or `tops`
 subs dirs without placeholder:
   the subs dirs "v" of project 1 must hold "<>" once, where the major version is
 subs dirs with two placeholders:

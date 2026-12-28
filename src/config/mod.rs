@@ -141,7 +141,9 @@ impl ConfigFile {
   }
 
   pub(crate) fn read(data: &str) -> Result<ConfigFile> {
-    let mut file: ConfigFile = serde_saphyr::from_str(data)?;
+    // A quoted number or boolean, such as `use_angular: "true"`, is read as if it had no quotes.
+    let options = serde_saphyr::options! { coerce_quoted_scalars: true };
+    let mut file: ConfigFile = serde_saphyr::from_str_with_options(data, options)?;
     file.projects.iter_mut().for_each(Project::normalize_root);
     file.validate()?;
     Ok(file.indexed())
@@ -349,6 +351,14 @@ projects:
     assert!(!proj.version.is_optional());
     assert_eq!(FloatingTag::Major.truncate("1.2.3").unwrap(), "1");
     assert_eq!(FloatingTag::Minor.truncate("1.2.3").unwrap(), "1.2");
+  }
+
+  #[test]
+  fn test_quoted_numbers_and_booleans() {
+    let config = FLOATING.replace("id: 1", "id: \"1\"").replace("optional: true", "optional: \"true\"");
+    let config = ConfigFile::read(&config).unwrap();
+    assert_eq!(config.projects[0].id(), &ProjectId::from_id(1));
+    assert!(config.projects[0].also[0].is_optional());
   }
 
   #[test]

@@ -67,7 +67,11 @@ pub fn normalized(path: &str) -> String { crate::config::normalized(path) }
 
 /// Whether a project with this `root` and include pattern covers `file`; none if the pattern doesn't compile.
 pub fn covers(root: &str, include: &str, file: &str) -> Option<bool> {
-  let quoted = |text: &str| serde_json::Value::from(text).to_string();
+  // Every character is escaped: YAML refuses some as they are, such as control characters and U+FFFF.
+  let quoted = |text: &str| {
+    let escaped: String = text.chars().map(|c| format!("\\U{:08x}", u32::from(c))).collect();
+    format!("\"{}\"", escaped)
+  };
   let config = format!(
     "projects:\n  - {{ name: p, id: 1, root: {}, includes: [{}], version: {{ file: V }} }}\n",
     quoted(root),
