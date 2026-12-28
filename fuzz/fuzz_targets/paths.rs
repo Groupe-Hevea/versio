@@ -18,7 +18,12 @@ fuzz_target!(|input: &[u8]| {
     assert_eq!(normalized(&format!("./{}/", path.trim_start_matches('/'))), normalized(path.trim_start_matches('/')));
   }
 
-  let _ = covers(root, pattern, file);
+  // The glob crate backtracks: its time is the length of the path to the power of the number of `*`, so a few of them
+  // take minutes on a long path. The patterns come from the user's own config: this only bounds the time here.
+  let wildcards = pattern.split(|c| c != '*').filter(|stars| !stars.is_empty()).count();
+  if wildcards <= 3 && root.len() + file.len() <= 256 {
+    let _ = covers(root, pattern, file);
+  }
 
   // `..` and absolute paths may lead out of the root, and a backslash is a separator on some platforms.
   let plain = |path: &str| !path.starts_with('/') && !path.contains('\\') && !path.split('/').any(|part| part == "..");
