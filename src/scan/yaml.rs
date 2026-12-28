@@ -105,7 +105,7 @@ impl<'p> Receiver<'p> {
 
   fn handle(&mut self, ev: Event, span: Span) -> Result<()> {
     match ev {
-      Event::MappingStart(..) => {
+      Event::MappingStart { .. } => {
         self.before_object();
         match self.expecting()? {
           Expect::Map | Expect::None => (),
@@ -113,7 +113,7 @@ impl<'p> Receiver<'p> {
         }
         self.stack.push(Loc::Map(false));
       }
-      Event::SequenceStart(..) => {
+      Event::SequenceStart { .. } => {
         self.before_object();
         match self.expecting()? {
           Expect::Seq | Expect::None => (),
@@ -121,11 +121,11 @@ impl<'p> Receiver<'p> {
         }
         self.stack.push(Loc::Seq(0));
       }
-      Event::MappingEnd | Event::SequenceEnd => {
+      Event::MappingEnd { .. } | Event::SequenceEnd { .. } => {
         self.stack.pop();
         self.after_object(true)?;
       }
-      Event::Scalar(val, style, ..) => {
+      Event::Scalar { value: val, style, .. } => {
         self.before_object();
         match self.expecting()? {
           Expect::Scalar => {
@@ -135,10 +135,12 @@ impl<'p> Receiver<'p> {
             }
             let (start, end) = match style {
               // The value is written inside the quotes.
-              ScalarStyle::SingleQuoted | ScalarStyle::DoubleQuoted => (span.start.index() + 1, span.end.index() - 1),
+              ScalarStyle::SingleQuoted { .. } | ScalarStyle::DoubleQuoted { .. } => {
+                (span.start.index() + 1, span.end.index() - 1)
+              }
               // A block scalar takes in the line breaks after its value, which its chomping may drop from it, or add at
               // the end of the file. An empty one starts at its indicator: there's no place to write a version.
-              ScalarStyle::Literal | ScalarStyle::Folded => {
+              ScalarStyle::Literal { .. } | ScalarStyle::Folded { .. } => {
                 if val.is_empty() {
                   bail!("The value in YAML at {:?} is empty.", self.parts);
                 }
@@ -159,7 +161,7 @@ impl<'p> Receiver<'p> {
         self.after_object(false)?;
       }
       // An alias takes a place in its sequence or map like a value does, but there's no version to write in it.
-      Event::Alias(..) => {
+      Event::Alias { .. } => {
         self.before_object();
         match self.expecting()? {
           Expect::Scalar => bail!("No version in YAML at {:?}: the value is an alias.", self.parts),
