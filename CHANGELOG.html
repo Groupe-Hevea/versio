@@ -107,9 +107,169 @@ html {
 <body>
 
 <h1>Changelog</h1>
-<p>The latest release was 2026-12-21.</p>
+<p>The latest release was 2026-12-28.</p>
 
 <!-- ### VERSIO BEGIN CONTENT ### -->
+<!-- ### VERSIO CONTENT 2026-12-28 ### -->
+<div class="release">
+  <div class="release-head"><span class="caret caret-down"></span>Release 1.0.4 : 2026-12-28</div>
+  <div class="nested active">
+    
+    
+    <div class="pr">
+      <div class="pr-head"><span class="caret"></span><a href="https://github.com/Groupe-Hevea/versio/pull/15">PR 15</a> (none): build(deps): update dependency aquaproj/aqua-registry to v4.606.0</div>
+      <div class="nested">
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/053ba26fe49df234df9054eaf9af8ef2a45ac7e9">053ba26</a> (none): build(deps): update dependency aquaproj/aqua-registry to v4.606.0</div>
+          <pre class="msg nested">build(deps): update dependency aquaproj/aqua-registry to v4.606.0</pre>
+        </div>
+        
+      </div>
+    </div>
+    
+    <div class="pr">
+      <div class="pr-head"><span class="caret"></span><a href="https://github.com/Groupe-Hevea/versio/pull/21">PR 21</a> (patch): fix: releases, configs and init in the cases a full review found</div>
+      <div class="nested">
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/dc7125b42d88c6335f69226320fb4cd486ffac13">dc7125b</a> (none): build(renovate): release the updates of the Rust toolchain</div>
+          <pre class="msg nested">build(renovate): release the updates of the Rust toolchain
+
+The toolchain is part of the binaries, through its standard library: its
+updates are fixes, as those of the crates are.
+
+Co-Authored-By: Claude Opus 5.6 &lt;noreply@anthropic.com&gt;
+Claude-Session: https://claude.ai/code/session_01RS93V7CTDwR5BWtrD8ALdQ</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/beb6894ecf8cc94abba570dfa341c970460541e4">beb6894</a> (patch): fix: releases, configs and init in the cases a full review found</div>
+          <pre class="msg nested">fix: releases, configs and init in the cases a full review found
+
+- a release that keeps the version adds no second changelog entry for it
+- a past commit with a broken config is planned with the current config, with
+  a warning, instead of stopping every later release
+- `set` refuses a value that isn&#39;t a version
+- a changelog keeps its older entries when a message holds its end marker
+- patterns out of the root, roots with glob characters and `./` roots match
+- breaking change footers are found after CRLF line endings
+- `git revert` messages are of type `revert`, a patch with use_angular
+- a config without `sizes` gets the angular ones
+- `init` is deterministic, finds a go.mod at the top and skips the manifests
+  without a version, with a warning
+- the help, the version, the schema and the templates work with a broken config
+- subprojects keep the labels of their project
+- GitHub Enterprise Server remotes are recognized, and its API gets the token
+- an empty GITHUB_TOKEN leaves the token of the preferences
+- `get --prev` needs no name for a single project, `plan --id` refuses an
+  unknown one, and a dry run doesn&#39;t claim to write changelogs
+- the publishing docs tell what versio does; a fuzz target covers the paths
+
+Co-Authored-By: Claude Opus 5.6 &lt;noreply@anthropic.com&gt;
+Claude-Session: https://claude.ai/code/session_01RS93V7CTDwR5BWtrD8ALdQ</pre>
+        </div>
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/47f8cd3bdae4cb2365ea4991bb886315eb6f4fc1">47f8cd3</a> (none): ci: don&#39;t move the tag of a published release</div>
+          <pre class="msg nested">ci: don&#39;t move the tag of a published release
+
+A week without a version-raising commit made the scheduled release move the
+tag of the last version, which its immutable GitHub release refuses.
+
+Co-Authored-By: Claude Opus 5.6 &lt;noreply@anthropic.com&gt;
+Claude-Session: https://claude.ai/code/session_01RS93V7CTDwR5BWtrD8ALdQ</pre>
+        </div>
+        
+      </div>
+    </div>
+    
+    <div class="pr">
+      <div class="pr-head"><span class="caret"></span><a href="https://github.com/Groupe-Hevea/versio/pull/22">PR 22</a> (none): build(deps): update dependency aqua to v2.66.2</div>
+      <div class="nested">
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/7f86f0e925cddb6be3573fb5c05652ba6f014910">7f86f0e</a> (none): build(deps): update dependency aqua to v2.66.2</div>
+          <pre class="msg nested">build(deps): update dependency aqua to v2.66.2</pre>
+        </div>
+        
+      </div>
+    </div>
+    
+    <div class="pr">
+      <div class="pr-head"><span class="caret"></span><a href="https://github.com/Groupe-Hevea/versio/pull/24">PR 24</a> (none): build(deps): update github/codeql-action action to v4.39.7</div>
+      <div class="nested">
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/1216f07208908f5a4e7d70a4de1fc5475a6cec49">1216f07</a> (none): build(deps): update github/codeql-action action to v4.39.7</div>
+          <pre class="msg nested">build(deps): update github/codeql-action action to v4.39.7</pre>
+        </div>
+        
+      </div>
+    </div>
+    
+    <div class="pr">
+      <div class="pr-head"><span class="caret"></span><a href="https://github.com/Groupe-Hevea/versio/pull/26">PR 26</a> (none): build(deps): update dependency aqua to v2.66.5</div>
+      <div class="nested">
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/9ae0e66c2c1b41a8ed69f92503d8679c507eb72a">9ae0e66</a> (none): build(deps): update dependency aqua to v2.66.5</div>
+          <pre class="msg nested">build(deps): update dependency aqua to v2.66.5</pre>
+        </div>
+        
+      </div>
+    </div>
+    
+    <div class="pr">
+      <div class="pr-head"><span class="caret"></span><a href="https://github.com/Groupe-Hevea/versio/pull/27">PR 27</a> (patch): fix(deps): lock file maintenance</div>
+      <div class="nested">
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/4c3e2781fc3d1596041744ebab060d6f42ef6c06">4c3e278</a> (patch): fix(deps): lock file maintenance</div>
+          <pre class="msg nested">fix(deps): lock file maintenance</pre>
+        </div>
+        
+      </div>
+    </div>
+    
+    <div class="pr">
+      <div class="pr-head"><span class="caret"></span><a href="https://github.com/Groupe-Hevea/versio/pull/28">PR 28</a> (none): build(deps): update dependency aqua to v2.66.6</div>
+      <div class="nested">
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/b7a4e464cae772f047e2100310eb918277c35c36">b7a4e46</a> (none): build(deps): update dependency aqua to v2.66.6</div>
+          <pre class="msg nested">build(deps): update dependency aqua to v2.66.6</pre>
+        </div>
+        
+      </div>
+    </div>
+    
+    <div class="pr">
+      <div class="pr-head"><span class="caret"></span><a href="https://github.com/Groupe-Hevea/versio/pull/29">PR 29</a> (patch): fix(deps): lock file maintenance</div>
+      <div class="nested">
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/3b719ec194bf640f34842d7f534a391a6c12b3f6">3b719ec</a> (patch): fix(deps): lock file maintenance</div>
+          <pre class="msg nested">fix(deps): lock file maintenance</pre>
+        </div>
+        
+      </div>
+    </div>
+    
+    <div class="pr">
+      <div class="pr-head"><span class="caret"></span><a href="https://github.com/Groupe-Hevea/versio/pull/30">PR 30</a> (patch): fix(deps): lock file maintenance</div>
+      <div class="nested">
+        
+        <div class="commit">
+          <div class="commit-head"><span class="caret"></span>Commit <a href="https://github.com/Groupe-Hevea/versio/commit/2ddd28b5cc92e682494904ff3fb29c052143e710">2ddd28b</a> (patch): fix(deps): lock file maintenance</div>
+          <pre class="msg nested">fix(deps): lock file maintenance</pre>
+        </div>
+        
+      </div>
+    </div>
+    
+  </div>
+</div>
 <!-- ### VERSIO CONTENT 2026-12-21 ### -->
 <div class="release">
   <div class="release-head"><span class="caret caret-down"></span>Release 1.0.3 : 2026-12-21</div>
