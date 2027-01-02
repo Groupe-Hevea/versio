@@ -893,9 +893,9 @@ dependencies = [
 
 [[package]]
 name = "gix-chunk"
-version = "0.10.2"
+version = "0.10.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "60cd5f0e47ffae98bad241ccbc031693765004fb4c2a419f7fda2963232af1e3"
+checksum = "6491ce1c65345910d6d07eee62b283bbd7ca557491e8b25da681019ae65885cc"
 dependencies = [
  "gix-error",
 ]
@@ -1065,9 +1065,9 @@ dependencies = [
 
 [[package]]
 name = "gix-error"
-version = "0.5.3"
+version = "0.5.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "50ad6c42fa50280f382026ff838a8afa7ab2ad83e92349cab4392972baae69cd"
+checksum = "9e8860437504b089319977fd185628554dda02a9102206a154dc98dc29487bb4"
 dependencies = [
  "anyhow",
  "bstr",
@@ -1163,9 +1163,9 @@ dependencies = [
 
 [[package]]
 name = "gix-imara-diff"
-version = "0.3.4"
+version = "0.3.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "23347fa4a29a440eebf045d0bc21da465c0dc70434c2a4bcdfcc658f16c9e27e"
+checksum = "3481da7ff2466454d58b6a419da6435e318f867348a3549ed2e232928e43719a"
 dependencies = [
  "bstr",
  "hashbrown 0.17.2",
@@ -1215,9 +1215,9 @@ dependencies = [
 
 [[package]]
 name = "gix-macros"
-version = "0.2.2"
+version = "0.2.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "79ca2ec664aea06d549444f9cd35546dd1732b2ea188b48159cea4fbf2a05848"
+checksum = "f84868d61826fde25d2c81073b18497715dd3404193f9a76217d01a98cfd33d2"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -1325,9 +1325,9 @@ dependencies = [
 
 [[package]]
 name = "gix-packetline"
-version = "0.24.2"
+version = "0.24.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6e198121152a397ad1007e3334931b04b393fa17f6af34f17b33e376b15bf5ea"
+checksum = "6a0647aeec3e20ff77c9167e1a77290c8d26e755aaba900166f1e52fb5c05b16"
 dependencies = [
  "bstr",
  "faster-hex",
@@ -1573,9 +1573,9 @@ dependencies = [
 
 [[package]]
 name = "gix-trace"
-version = "0.3.2"
+version = "0.3.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1c96f84d731a96780e6a7ad5ee70b4ecc398499946b62617945fbaeb6ab878f8"
+checksum = "a01bcc1db215d9e2ce02b8bf95b08a4f7cea5d207d75b3abaaa9d9d9b6df8b14"
 
 [[package]]
 name = "gix-transport"
@@ -1646,9 +1646,9 @@ dependencies = [
 
 [[package]]
 name = "gix-validate"
-version = "0.13.2"
+version = "0.13.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5d6f293fd8abd9bd9bc1e0a23541f73607e932b5a2bde2246320da38edde5726"
+checksum = "720f3f7411f674b5dd8351612454eebed9b5570d3306ff5b6c6a40dbf5e47435"
 dependencies = [
  "bstr",
  "gix-error",
@@ -3436,18 +3436,18 @@ dependencies = [
 
 [[package]]
 name = "thiserror"
-version = "2.0.31"
+version = "2.0.32"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "57fbff919f794f6ba95147b59dae8081ef492bc1074df2c8b37ce353e448a76c"
+checksum = "9e8694ddce8283bcba300341399ee0ec1700ca7765170f9b03f85e5ec829a35c"
 dependencies = [
  "thiserror-impl",
 ]
 
 [[package]]
 name = "thiserror-impl"
-version = "2.0.31"
+version = "2.0.32"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "297f3dfdf5dc109245ee931890ac18b1c6f7402c64f9d30f011c9130f85afe1e"
+checksum = "dfb610aeb9fc84e5366be6490386efb0ea1525a3a194ddb143c6b2bfe6478a79"
 dependencies = [
  "proc-macro2",
  "quote",
