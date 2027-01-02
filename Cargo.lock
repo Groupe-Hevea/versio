@@ -884,9 +884,9 @@ dependencies = [
 
 [[package]]
 name = "gix-bitmap"
-version = "0.6.2"
+version = "0.6.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9543567ee22142c81fdf75b2811160bec749a5b9f48665e4763f88b1789b8612"
+checksum = "aaa40f9d780198d167ede36e6f357c7924cf36f24f3dce7188257ab5dc844c17"
 dependencies = [
  "gix-error",
 ]
