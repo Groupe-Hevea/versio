@@ -111,18 +111,18 @@
       "algorithm": "sha256"
     },
     {
-      "id": "github_release/github.com/taiki-e/cargo-llvm-cov/v0.9.2/cargo-llvm-cov-aarch64-apple-darwin.tar.gz",
-      "checksum": "5CD0BF7DA3CCEDD8CFBD7BF4EAAD9083D3F1D47E6633E0C5FAB2AEAE3D1B2D2E",
+      "id": "github_release/github.com/taiki-e/cargo-llvm-cov/v0.9.4/cargo-llvm-cov-aarch64-apple-darwin.tar.gz",
+      "checksum": "9E913B05B0C9760DD1149BE824AF3F57AA2F5123D546F6A15F200BD24F48AE21",
       "algorithm": "sha256"
     },
     {
-      "id": "github_release/github.com/taiki-e/cargo-llvm-cov/v0.9.2/cargo-llvm-cov-aarch64-unknown-linux-musl.tar.gz",
-      "checksum": "DAB1BFD1F25F7FCD3D6FC6ABF9D71B40217A7A103E1DA88C1A23111960AA4A40",
+      "id": "github_release/github.com/taiki-e/cargo-llvm-cov/v0.9.4/cargo-llvm-cov-aarch64-unknown-linux-musl.tar.gz",
+      "checksum": "B167BA9B715C7D250583B39E7F5C69EDE91E68EAFE0D40D2B447B13BB4278505",
       "algorithm": "sha256"
     },
     {
-      "id": "github_release/github.com/taiki-e/cargo-llvm-cov/v0.9.2/cargo-llvm-cov-x86_64-unknown-linux-musl.tar.gz",
-      "checksum": "8D863AB2DF1FB53D4F41052B3FA4627AC003D00C46A6388CE037D17472C504EF",
+      "id": "github_release/github.com/taiki-e/cargo-llvm-cov/v0.9.4/cargo-llvm-cov-x86_64-unknown-linux-musl.tar.gz",
+      "checksum": "BBB821CD0A04D712D80A667724B86139373FDF534E51CDBF158ECE6D90613267",
       "algorithm": "sha256"
     },
     {
@@ -156,8 +156,8 @@
       "algorithm": "sha256"
     },
     {
-      "id": "registries/github_content/github.com/aquaproj/aqua-registry/v4.596.0/registry.yaml",
-      "checksum": "6BA12426C6B8A03CDF60963E23BD6782DC660B68DDF4CCCC072B3F973D0DC4B3",
+      "id": "registries/github_content/github.com/aquaproj/aqua-registry/v4.606.0/registry.yaml",
+      "checksum": "6A9A3586DB7D9363205B983EDEB60EDAEA3643CCCC3E96BABF789CB6EF3D10F4",
       "algorithm": "sha256"
     }
   ]
