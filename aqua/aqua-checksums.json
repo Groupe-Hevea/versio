@@ -61,18 +61,18 @@
       "algorithm": "sha256"
     },
     {
-      "id": "github_release/github.com/rust-cross/cargo-zigbuild/v0.24.1/cargo-zigbuild-aarch64-apple-darwin.tar.xz",
-      "checksum": "E38D2A30AA8F4C27BF9E3CED266AAE1F47E4DBD6BE939852EC07D8662EEC408E",
+      "id": "github_release/github.com/rust-cross/cargo-zigbuild/v0.25.1/cargo-zigbuild-aarch64-apple-darwin.tar.xz",
+      "checksum": "3D4840346B8DBB613E8AEBC1ACAAC98CE5F34925D305D3F46F1305E19AD7E3E0",
       "algorithm": "sha256"
     },
     {
-      "id": "github_release/github.com/rust-cross/cargo-zigbuild/v0.24.1/cargo-zigbuild-aarch64-unknown-linux-gnu.tar.xz",
-      "checksum": "70BB4C9CC71A6D16211B9079996E3CD588671053312ADEFF4D043499ED887601",
+      "id": "github_release/github.com/rust-cross/cargo-zigbuild/v0.25.1/cargo-zigbuild-aarch64-unknown-linux-gnu.tar.xz",
+      "checksum": "87EBABB438BD71CC31C1A8602DD9E1D7C227F84AA120F85D57B3477D3BAB9C38",
       "algorithm": "sha256"
     },
     {
-      "id": "github_release/github.com/rust-cross/cargo-zigbuild/v0.24.1/cargo-zigbuild-x86_64-unknown-linux-gnu.tar.xz",
-      "checksum": "32581C8E13F27A807BB244AAAAC870522F5B51263C766CF77B1A99771CE9FA5C",
+      "id": "github_release/github.com/rust-cross/cargo-zigbuild/v0.25.1/cargo-zigbuild-x86_64-unknown-linux-gnu.tar.xz",
+      "checksum": "58B40E7992D49D967F0F024577D608524EF10DC125EA6EDC5AA9AB5828C80ECD",
       "algorithm": "sha256"
     },
     {
@@ -156,8 +156,8 @@
       "algorithm": "sha256"
     },
     {
-      "id": "registries/github_content/github.com/aquaproj/aqua-registry/v4.596.0/registry.yaml",
-      "checksum": "6BA12426C6B8A03CDF60963E23BD6782DC660B68DDF4CCCC072B3F973D0DC4B3",
+      "id": "registries/github_content/github.com/aquaproj/aqua-registry/v4.606.0/registry.yaml",
+      "checksum": "6A9A3586DB7D9363205B983EDEB60EDAEA3643CCCC3E96BABF789CB6EF3D10F4",
       "algorithm": "sha256"
     }
   ]
